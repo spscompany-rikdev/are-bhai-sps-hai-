@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Privacy guide</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.55 var(--font)}
+main{max-width:980px;margin:0 auto;padding:34px 20px 80px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:-.02em;display:flex;gap:12px;align-items:center}.sub{color:var(--mut);margin:0 0 20px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:5px;border-radius:14px;border:1px solid var(--line);background:var(--card-glass);backdrop-filter:blur(12px);width:fit-content;max-width:100%}
+.tabs a{padding:8px 14px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:600;cursor:pointer}.tabs a:hover{background:var(--hover)}.tabs a.on{background:var(--acc-soft);color:var(--acc)}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card-glass);backdrop-filter:blur(14px);box-shadow:var(--shadow);padding:18px 20px;margin:0 0 16px}
+.card h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.stat{padding:14px;border-radius:14px;background:var(--hover);text-align:left}.stat b{display:block;font-size:26px;letter-spacing:-.02em}.stat span{color:var(--mut);font-size:12.5px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row .t{flex:1;min-width:0}.row .t b{display:block}.row .t span{color:var(--mut);font-size:12.5px}
+.btn{height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:7px}.btn:hover{background:var(--hover)}.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}.btn.dng{color:var(--bad)}.btn:disabled{opacity:.5;cursor:default}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}.sw.on{background:var(--acc)}.sw.on::after{left:21px}
+html:not([data-anim=off]) .sw,html:not([data-anim=off]) .sw::after{transition:all .16s}
+input[type=text],input[type=search],select,textarea{height:36px;padding:0 12px;min-width:0}textarea{height:auto;padding:10px 12px;width:100%;box-sizing:border-box}
+.msg{margin:10px 0 0;color:var(--mut);min-height:20px}.msg.bad{color:var(--bad)}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+pre.log{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Consolas,monospace;max-height:420px;overflow:auto;margin:0;padding:12px;border-radius:12px;background:var(--hover)}
+.fav{width:18px;height:18px;border-radius:5px;flex:none}
+.chk{width:18px;height:18px;accent-color:var(--acc)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.act{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.act .btn{justify-content:flex-start;height:42px}
+html:not([data-anim=off]) .card{animation:up .4s cubic-bezier(.2,.8,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-anim=off] *{animation:none!important;transition:none!important}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<h1><span data-i="lock" data-s="28"></span>Privacy guide</h1><p class="sub">Six short steps. Each one shows what it does and lets you decide.</p>
+<div class="card"><div id="dots" class="bar" style="justify-content:center"></div><div id="step" style="min-height:190px"></div><div class="bar" style="justify-content:space-between;margin-top:14px"><button class="btn" id="back">Back</button><span><button class="btn" id="skip">Skip</button> <button class="btn pri" id="next">Next</button></span></div></div><div class="msg" id="msg"></div></main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function ic(n,s){return typeof window.icon==="function"?window.icon(n,s):""}
+function say(t,bad){var m=$("msg");if(m){m.textContent=t||"";m.className="msg"+(bad?" bad":"")}}
+function copy(t){function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(fb);else fb()}
+function openPage(n){sps.send("openPage",{name:n})}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
+
+var STEPS=[
+ ["Block trackers and ads",[["adblock","Ad blocker","Stops ads and ad networks from loading."],["tracking_protection","Tracker protection","Stops companies from following you from site to site."]]],
+ ["Stay on secure connections",[["https_only","HTTPS only","Upgrades web addresses to https and warns before a plain http page."],["threat_protection","Phishing and malware warnings","Blocks known dangerous sites before they load."]]],
+ ["Cookies",[["block_third_party_cookies","Block third-party cookies","Cookies from other sites than the one you visit are the main way of tracking."],["clear_cookies_on_exit","Clear cookies when the browser closes","You sign in again next time, nothing stays behind."]]],
+ ["Browser fingerprint",[["block_fingerprinting_canvas","Hide canvas fingerprint","Sites cannot identify you by how your graphics card draws."],["spoof_language","Hide your language list","Sites see a common language list instead of yours."]]],
+ ["Permissions",[["block_notifications","Block notification requests","No site asks to send you notifications."],["block_geolocation","Block location requests","No site asks where you are."],["block_popups","Block pop-ups","Stops windows that open without you asking."]]],
+ ["Passwords and data",[["password_manager_enabled","Offer to save passwords","Passwords stay encrypted on this computer."],["clear_history_on_exit","Clear history when the browser closes","Nothing about your browsing stays on the computer."]]]];
+var i=0,S={};
+function sw(k,on){return'<button class="sw'+(on?" on":"")+'" data-k="'+k+'" aria-label="'+k+'"></button>'}
+function draw(){var s=STEPS[i];$("dots").innerHTML=STEPS.map(function(_,k){return'<span style="width:'+(k===i?22:8)+'px;height:8px;border-radius:8px;background:'+(k===i?"var(--acc)":"var(--line)")+'"></span>'}).join("");
+  $("step").innerHTML='<h2 style="font-size:20px;text-transform:none;letter-spacing:0;color:var(--fg)">'+s[0]+'</h2>'+s[1].map(function(o){return'<div class="row"><div class="t"><b>'+o[1]+'</b><span>'+o[2]+'</span></div>'+sw(o[0],!!S[o[0]])+'</div>'}).join("");
+  $("back").style.visibility=i?"visible":"hidden";$("next").textContent=i===STEPS.length-1?"Finish":"Next";$("skip").style.visibility=i===STEPS.length-1?"hidden":"visible"}
+$("step").addEventListener("click",function(e){var b=e.target.closest(".sw");if(!b)return;var on=!b.classList.contains("on");b.classList.toggle("on",on);S[b.dataset.k]=on;sps.send("setSetting",{key:b.dataset.k,value:on})});
+$("next").onclick=function(){if(i<STEPS.length-1){i++;draw()}else{$("step").innerHTML='<div class="empty"><div style="font-size:42px">\u2705</div><h2 style="font-size:20px;text-transform:none;color:var(--fg)">Your privacy settings are saved</h2><p>Change them any time in Settings, or look at what was blocked on the dashboard.</p><button class="btn pri" onclick="openPage(\'dashboard\')">Open the dashboard</button></div>';$("dots").innerHTML="";$("back").style.visibility=$("next").style.visibility=$("skip").style.visibility="hidden"}};
+$("back").onclick=function(){if(i){i--;draw()}};$("skip").onclick=function(){i++;draw()};
+sps.send("getSettings",{}).then(function(r){S=r||{};draw();if(window.fillIcons)fillIcons()});
+
+</script></body></html>

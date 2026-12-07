@@ -1,0 +1,34 @@
+/* SPS design tokens: Windows 11 (Fluent) feel. Light/dark follow the system. */
+:root{
+  --frame:#e6e9f0;--bar:#f9fafc;--surface:#f1f3f8;--hover:rgba(30,40,60,.08);--press:rgba(30,40,60,.14);
+  --fg:#1b1d22;--mut:#5b6170;--line:rgba(40,50,80,.11);--acc:#3f6fd6;--acc-fg:#fff;--acc-soft:rgba(63,111,214,.12);
+  --ok:#157f3b;--warn:#a85a00;--bad:#d1291f;--card:#fcfdff;--card-glass:rgba(255,255,255,.66);--shadow:0 10px 32px rgba(40,55,95,.11);--r:12px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-scheme="light"]){
+  --frame:#1a1c21;--bar:#24262c;--surface:#1f2126;--hover:rgba(255,255,255,.09);--press:rgba(255,255,255,.15);
+  --fg:#eceef2;--mut:#a0a6b4;--line:rgba(255,255,255,.10);--acc:#7ea6f0;--acc-fg:#0b1220;--acc-soft:rgba(126,166,240,.16);
+  --ok:#6fd08c;--warn:#f2b45a;--bad:#ff8a80;--card:#282b32;--card-glass:rgba(40,43,50,.62);--shadow:0 10px 32px rgba(0,0,0,.38)}}
+:root[data-scheme="dark"]{
+  --frame:#1a1c21;--bar:#24262c;--surface:#1f2126;--hover:rgba(255,255,255,.09);--press:rgba(255,255,255,.15);
+  --fg:#eceef2;--mut:#a0a6b4;--line:rgba(255,255,255,.10);--acc:#7ea6f0;--acc-fg:#0b1220;--acc-soft:rgba(126,166,240,.16);
+  --ok:#6fd08c;--warn:#f2b45a;--bad:#ff8a80;--card:#282b32;--card-glass:rgba(40,43,50,.62);--shadow:0 10px 32px rgba(0,0,0,.38)}
+:root[data-scheme="light"]{
+  --frame:#e6e9f0;--bar:#f9fafc;--surface:#f1f3f8;--hover:rgba(30,40,60,.08);--press:rgba(30,40,60,.14);
+  --fg:#1b1d22;--mut:#5b6170;--line:rgba(40,50,80,.11);--acc:#3f6fd6;--acc-fg:#fff;--acc-soft:rgba(63,111,214,.12);
+  --ok:#157f3b;--warn:#a85a00;--bad:#d1291f;--card:#fcfdff;--card-glass:rgba(255,255,255,.66);--shadow:0 10px 32px rgba(40,55,95,.11);--r:12px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;}
+/* named themes: only colours; light/dark base comes from data-scheme */
+:root[data-theme="Midnight"]{--frame:#0b1020;--bar:#121a30;--surface:#0e1426;--card:#17203a;--acc:#7aa2ff;--acc-soft:rgba(122,162,255,.18)}
+:root[data-theme="Forest"]{--frame:#0f1a14;--bar:#16261d;--surface:#122018;--card:#1b2f23;--acc:#5fd08a;--acc-fg:#06140c;--acc-soft:rgba(95,208,138,.18)}
+:root[data-theme="Sunset"]{--frame:#f8e8dc;--bar:#fff7f1;--surface:#fdf0e6;--card:#fffaf6;--acc:#e0561f;--acc-soft:rgba(224,86,31,.14)}
+:root[data-theme="Ocean"]{--frame:#dcecf6;--bar:#f4fafe;--surface:#e8f3fa;--card:#fafdff;--acc:#0a7bbd;--acc-soft:rgba(10,123,189,.14)}
+:root[data-theme="Rose"]{--frame:#f7e4ea;--bar:#fff6f8;--surface:#fbedf1;--card:#fffafb;--acc:#c2185b;--acc-soft:rgba(194,24,91,.13)}
+:root[data-compact="1"] .tab{height:30px}:root[data-compact="1"] .btn-i{width:30px;height:30px}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--frame);color:var(--fg);font:13px/1.4 var(--font);-webkit-font-smoothing:antialiased;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.btn-i{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;color:var(--fg);transition:background .12s}
+.btn-i:hover:not(:disabled){background:var(--hover)}.btn-i:active:not(:disabled){background:var(--press)}.btn-i:disabled{opacity:.35;cursor:default}
+.btn-i.on{background:var(--acc-soft);color:var(--acc)}
+::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:10px;border:3px solid transparent;background-clip:content-box}

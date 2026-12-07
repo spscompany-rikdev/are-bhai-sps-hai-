@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Privacy dashboard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.55 var(--font)}
+main{max-width:980px;margin:0 auto;padding:34px 20px 80px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:-.02em;display:flex;gap:12px;align-items:center}.sub{color:var(--mut);margin:0 0 20px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:5px;border-radius:14px;border:1px solid var(--line);background:var(--card-glass);backdrop-filter:blur(12px);width:fit-content;max-width:100%}
+.tabs a{padding:8px 14px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:600;cursor:pointer}.tabs a:hover{background:var(--hover)}.tabs a.on{background:var(--acc-soft);color:var(--acc)}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card-glass);backdrop-filter:blur(14px);box-shadow:var(--shadow);padding:18px 20px;margin:0 0 16px}
+.card h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.stat{padding:14px;border-radius:14px;background:var(--hover);text-align:left}.stat b{display:block;font-size:26px;letter-spacing:-.02em}.stat span{color:var(--mut);font-size:12.5px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row .t{flex:1;min-width:0}.row .t b{display:block}.row .t span{color:var(--mut);font-size:12.5px}
+.btn{height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:7px}.btn:hover{background:var(--hover)}.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}.btn.dng{color:var(--bad)}.btn:disabled{opacity:.5;cursor:default}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}.sw.on{background:var(--acc)}.sw.on::after{left:21px}
+html:not([data-anim=off]) .sw,html:not([data-anim=off]) .sw::after{transition:all .16s}
+input[type=text],input[type=search],select,textarea{height:36px;padding:0 12px;min-width:0}textarea{height:auto;padding:10px 12px;width:100%;box-sizing:border-box}
+.msg{margin:10px 0 0;color:var(--mut);min-height:20px}.msg.bad{color:var(--bad)}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+pre.log{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Consolas,monospace;max-height:420px;overflow:auto;margin:0;padding:12px;border-radius:12px;background:var(--hover)}
+.fav{width:18px;height:18px;border-radius:5px;flex:none}
+.chk{width:18px;height:18px;accent-color:var(--acc)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.act{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.act .btn{justify-content:flex-start;height:42px}
+html:not([data-anim=off]) .card{animation:up .4s cubic-bezier(.2,.8,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-anim=off] *{animation:none!important;transition:none!important}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<h1><span data-i="shield" data-s="28"></span>Dashboard</h1><p class="sub">What SPS Browser blocked, how the browser is used, and what went wrong.</p>
+<div class="tabs" id="tabs"><a data-t="privacy">Privacy dashboard</a><a data-t="stats">Browser stats</a><a data-t="usage">Usage statistics</a><a data-t="threat">Threat watch</a><a data-t="crashes">Crash reports</a></div>
+<div id="v"></div><div class="msg" id="msg"></div></main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function ic(n,s){return typeof window.icon==="function"?window.icon(n,s):""}
+function say(t,bad){var m=$("msg");if(m){m.textContent=t||"";m.className="msg"+(bad?" bad":"")}}
+function copy(t){function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(fb);else fb()}
+function openPage(n){sps.send("openPage",{name:n})}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
+
+var PROT=[["adblock","Ad blocker","Blocks ads and ad networks"],["tracking_protection","Tracker protection","Blocks trackers and fingerprinting scripts"],["youtube_shield","YouTube ad shield","Skips ads in videos"],["https_only","HTTPS only","Upgrades web addresses to https"],["threat_protection","Phishing and malware protection","Blocks known dangerous sites"]];
+var cur="privacy",S={};
+function card(h,b){return'<div class="card"><h2>'+h+'</h2>'+b+'</div>'}
+function row(t,d,r){return'<div class="row"><div class="t"><b>'+t+'</b><span>'+d+'</span></div>'+r+'</div>'}
+function stat(n,l){return'<div class="stat"><b>'+n+'</b><span>'+l+'</span></div>'}
+function tog(k,on){return'<button class="sw'+(on?" on":"")+'" data-k="'+k+'" aria-label="'+k+'"></button>'}
+async function load(t){cur=t;[].forEach.call($("tabs").children,function(a){a.classList.toggle("on",a.dataset.t===t)});say("");
+  var st=await sps.send("getSettings",{}).catch(function(){return{}});S=st||{};
+  if(t==="privacy"){var r=await sps.send("stats",{}).catch(function(){return{}});r=r||{};var fs=await sps.send("filterStats",{}).catch(function(){return{}});fs=fs||{};
+    $("v").innerHTML=card("Blocked since the browser started",'<div class="grid">'+stat(r.blockedSession||0,"Total blocked")+stat(r.ads||0,"Ads")+stat(r.trackers||0,"Trackers")+stat(r.crypto||0,"Crypto miners")+stat(r.social||0,"Social trackers")+stat(r.other||0,"Other")+'</div><div class="msg">Sorted by the address of each blocked request. Blocklists: '+(r.adDomains||0)+' ad domains, '+(r.threatDomains||0)+' threat domains, '+(fs.rules||0)+' filter rules.</div>')+
+    card("Protections",PROT.map(function(p){return'<div class="row"><div class="t"><b>'+p[1]+'</b><span>'+p[2]+'</span></div>'+tog(p[0],S[p[0]]!==false&&!!S[p[0]])+'</div>'}).join(""))+
+    card("Go further",'<div class="bar"><button class="btn" data-p="privacy-guide">Privacy guide</button><button class="btn" data-p="security">Security log</button><button class="btn" data-p="tools#internals">Internals</button></div>')}
+  else if(t==="stats"){var tl=await sps.send("taskList",{}).catch(function(){return{}});var tabs=(tl&&(tl.tabs||tl.list))||(Array.isArray(tl)?tl:[]);
+    var bm=await sps.send("storeGet",{key:"bookmarks"}).catch(function(){return{}});var hi=await sps.send("storeGet",{key:"history"}).catch(function(){return{}});
+    var pr=await sps.send("profileList",{}).catch(function(){return{}});var inf=await sps.send("internalsInfo",{}).catch(function(){return{}});inf=inf||{};
+    $("v").innerHTML=card("Now",'<div class="grid">'+stat(tabs.length,"Open tabs")+stat(((bm&&bm.value)||[]).length,"Bookmarks")+stat(((hi&&hi.value)||[]).length,"History entries")+stat((pr&&pr.profiles||[]).length||1,"Profiles")+(inf.memoryMb?stat(inf.memoryMb+" MB","Memory in use"):"")+'</div>')+
+    card("Setup",'<div class="row"><div class="t"><b>Active profile</b></div><span>'+esc((pr&&pr.active)||"Default")+'</span></div><div class="row"><div class="t"><b>Version</b></div><span>'+esc(inf.app||"")+'</span></div><div class="row"><div class="t"><b>Engine</b></div><span>Chromium '+esc(inf.chromium||"")+'</span></div><div class="row"><div class="t"><b>Theme</b></div><span>'+esc(S.theme||S.dark_mode||"System")+'</span></div>')}
+  else if(t==="usage"){$("v").innerHTML=card("Usage statistics",'<div class="row"><div class="t"><b>Share anonymous usage statistics</b><span>Off by default. SPS Browser has no accounts and no analytics: this version contains no sender, so nothing leaves your computer whatever this switch says. The switch only records your choice for a future release; it will never be turned on for you.</span></div>'+tog("send_usage_stats",!!S.send_usage_stats)+'</div>')}
+  else if(t==="threat"){var ts=await sps.send("threatWatchStatus",{}).catch(function(){return{}})||{};
+    var when=ts.checked?new Date(ts.checked*1000).toLocaleString():"not yet";
+    h=card("Attacks on the web engine",'<div class="grid">'+stat(ts.exposed?"Alert":"Clear","Right now")+stat(esc(ts.engine||"?"),"Your engine version")+stat(esc(ts.fixed||"-"),"Fixed in")+stat(esc(when),"Last check")+'</div>'+
+      (ts.exposed?'<div class="msg bad">Attackers are using '+esc(ts.cves||"a hole")+' (news of '+esc(ts.date||"")+'). Your engine is older than the fix, so update SPS Browser as soon as a new version is offered.'+((ts.actions||[]).length?' For your safety: '+esc(ts.actions.join("; "))+'.':'')+'</div>':'<div class="msg">No active attack on this engine version is known. The check reads the public Chrome release notes once a day and sends nothing about you.</div>')+
+      '<div class="bar" style="margin-top:12px"><button class="btn pri" id="tw">Check now</button><button class="btn" data-p="about">Update and repair</button></div>')+
+      card("Switches",row("Daily watch","Reads the public release notes of Chrome.",tog("threat_watch",S.threat_watch!==false))+row("Protect me automatically","Switches risky features off while an attack is active and gives them back after the update.",tog("threat_auto_protect",S.threat_auto_protect!==false)));
+    $("v").innerHTML=h;$("tw").onclick=function(){say("Checking...");sps.send("threatWatchRun",{}).then(function(){setTimeout(function(){load("threat")},2500)})};if(window.fillIcons)fillIcons();return}
+  else{var r2=await sps.send("errorLog",{}).catch(function(){return{}});r2=r2||{};
+    $("v").innerHTML=card("Crash and error log",'<div class="bar"><button class="btn" id="cp">Copy</button><button class="btn" id="op">Show the file</button><button class="btn dng" id="cl">Clear</button></div><pre class="log" id="log">'+esc(r2.text||r2.log||"No crashes or errors were recorded. Good.")+'</pre><div class="msg">Reports stay on your computer. To send one, copy it into the Support form (Help &gt; Support).</div>');
+    $("cp").onclick=function(){copy(r2.text||r2.log||"");say("Copied.")};$("op").onclick=function(){sps.send("errorLog",{open:true})};$("cl").onclick=function(){sps.send("errorLog",{clear:true}).then(function(){load("crashes")})}}
+  if(window.fillIcons)fillIcons()}
+$("tabs").onclick=function(e){var a=e.target.closest("a");if(a){location.hash=a.dataset.t}};
+window.addEventListener("hashchange",function(){load((location.hash||"#privacy").slice(1))});
+$("v").addEventListener("click",function(e){var b=e.target.closest(".sw");if(b){var on=!b.classList.contains("on");b.classList.toggle("on",on);sps.send("setSetting",{key:b.dataset.k,value:on}).then(function(r){if(r&&r.ok===false)say("This setting could not be saved.",true)})}var p=e.target.closest("[data-p]");if(p)openPage(p.dataset.p)});
+load((location.hash||"#privacy").slice(1));
+
+</script></body></html>

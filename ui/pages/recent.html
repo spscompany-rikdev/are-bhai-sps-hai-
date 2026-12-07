@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Recently closed</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.55 var(--font)}
+main{max-width:980px;margin:0 auto;padding:34px 20px 80px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:-.02em;display:flex;gap:12px;align-items:center}.sub{color:var(--mut);margin:0 0 20px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:5px;border-radius:14px;border:1px solid var(--line);background:var(--card-glass);backdrop-filter:blur(12px);width:fit-content;max-width:100%}
+.tabs a{padding:8px 14px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:600;cursor:pointer}.tabs a:hover{background:var(--hover)}.tabs a.on{background:var(--acc-soft);color:var(--acc)}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card-glass);backdrop-filter:blur(14px);box-shadow:var(--shadow);padding:18px 20px;margin:0 0 16px}
+.card h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.stat{padding:14px;border-radius:14px;background:var(--hover);text-align:left}.stat b{display:block;font-size:26px;letter-spacing:-.02em}.stat span{color:var(--mut);font-size:12.5px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row .t{flex:1;min-width:0}.row .t b{display:block}.row .t span{color:var(--mut);font-size:12.5px}
+.btn{height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:7px}.btn:hover{background:var(--hover)}.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}.btn.dng{color:var(--bad)}.btn:disabled{opacity:.5;cursor:default}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}.sw.on{background:var(--acc)}.sw.on::after{left:21px}
+html:not([data-anim=off]) .sw,html:not([data-anim=off]) .sw::after{transition:all .16s}
+input[type=text],input[type=search],select,textarea{height:36px;padding:0 12px;min-width:0}textarea{height:auto;padding:10px 12px;width:100%;box-sizing:border-box}
+.msg{margin:10px 0 0;color:var(--mut);min-height:20px}.msg.bad{color:var(--bad)}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+pre.log{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Consolas,monospace;max-height:420px;overflow:auto;margin:0;padding:12px;border-radius:12px;background:var(--hover)}
+.fav{width:18px;height:18px;border-radius:5px;flex:none}
+.chk{width:18px;height:18px;accent-color:var(--acc)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.act{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.act .btn{justify-content:flex-start;height:42px}
+html:not([data-anim=off]) .card{animation:up .4s cubic-bezier(.2,.8,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-anim=off] *{animation:none!important;transition:none!important}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<h1><span data-i="history" data-s="28"></span>Recently closed</h1><p class="sub">Tabs and windows you closed, and your saved session snapshot.</p>
+<div class="card"><h2>Tabs</h2><div id="t"></div></div><div class="card"><h2>Windows</h2><div id="w"></div></div><div class="card"><h2>Session snapshot</h2><div class="row"><div class="t"><b id="si">Checking...</b><span>A snapshot is one saved set of your open web tabs, for example before you try something.</span></div><button class="btn" id="ss">Save now</button><button class="btn pri" id="sr">Restore</button></div></div><div class="msg" id="msg"></div></main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function ic(n,s){return typeof window.icon==="function"?window.icon(n,s):""}
+function say(t,bad){var m=$("msg");if(m){m.textContent=t||"";m.className="msg"+(bad?" bad":"")}}
+function copy(t){function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(fb);else fb()}
+function openPage(n){sps.send("openPage",{name:n})}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
+
+async function load(){var r=await sps.send("closedList",{})||{};
+  $("t").innerHTML=(r.tabs||[]).length?r.tabs.map(function(t){return'<div class="row"><img class="fav" alt="" src="https://www.google.com/s2/favicons?domain='+encodeURIComponent(host(t.url))+'&sz=32" onerror="this.style.visibility=\'hidden\'"><div class="t"><b>'+esc(t.title||t.url)+'</b><span>'+esc(t.url)+'</span></div><button class="btn" data-t="'+t.i+'">Reopen</button></div>'}).join(""):'<div class="empty">No closed tabs yet.</div>';
+  $("w").innerHTML=(r.windows||[]).length?r.windows.map(function(w){return'<div class="row"><div class="t"><b>Window with '+w.count+' tab'+(w.count===1?"":"s")+'</b><span>'+esc(w.first)+'</span></div><button class="btn" data-w="'+w.i+'">Reopen</button></div>'}).join(""):'<div class="empty">No closed windows.</div>';
+  var s=await sps.send("snapshotInfo",{})||{};$("si").textContent=s.count?s.count+" tab(s) saved on "+new Date(s.time*1000).toLocaleString():"No snapshot saved yet.";$("sr").disabled=!s.count}
+document.addEventListener("click",async function(e){var b=e.target.closest("button");if(!b)return;var r;
+  if(b.dataset.t!=null)r=await sps.send("closedOpen",{i:+b.dataset.t});else if(b.dataset.w!=null)r=await sps.send("reopenWindow",{i:+b.dataset.w});else if(b.id==="ss")r=await sps.send("snapshotSave",{});else if(b.id==="sr")r=await sps.send("snapshotRestore",{});else return;
+  say(r&&r.message,r&&r.ok===false);load()});
+load();
+
+</script></body></html>

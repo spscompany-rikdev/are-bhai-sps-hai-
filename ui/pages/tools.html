@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>SPS Tools</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.5 system-ui,sans-serif}
+.w{display:flex;max-width:1100px;margin:0 auto;min-height:100vh}
+nav{width:200px;padding:22px 10px;position:sticky;top:0;align-self:flex-start;flex:none}
+nav button{display:flex;gap:9px;align-items:center;width:100%;text-align:left;border:0;background:none;color:var(--fg);padding:9px 12px;border-radius:10px;cursor:pointer;font:inherit}
+nav button.on,nav button:hover{background:var(--acc-soft)}
+main{flex:1;padding:22px 18px 60px;min-width:0}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 8px}
+.mut{color:var(--mut);font-size:12.5px}.card{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px;margin:8px 0}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.row>div{min-width:0}.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:560px}
+button.b{height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;font:13px system-ui}
+button.b:hover{background:var(--acc-soft)}table{border-collapse:collapse;width:100%}td{padding:5px 8px;border-bottom:1px solid var(--line);font-size:13px;word-break:break-all}td:first-child{color:var(--mut);width:36%}
+a{color:var(--acc);cursor:pointer}.down{color:#1a8f4c}.up{color:#c0392b}
+html:not([data-anim=off]) button.b,html:not([data-anim=off]) nav button{transition:background .12s,transform .12s}html:not([data-anim=off]) button.b:active{transform:scale(.96)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--fg);color:var(--surface);padding:9px 16px;border-radius:10px;opacity:0;pointer-events:none}#toast.on{opacity:1}
+@media(max-width:700px){.w{flex-direction:column}nav{width:auto;display:flex;flex-wrap:wrap;position:static}nav button{width:auto}}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><div class="w"><nav id="nav"></nav><main><h1 id="h"></h1><div class="mut" id="sub"></div><div id="body"></div></main></div><div id="toast"></div>
+<script>window.SPS_SETTINGS_CMD="uiSettings";</script>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+var S=[["media","Media hub","play"],["prices","Price tracker","tag"],["journeys","Journeys","history"],["backup","Backup and restore","download"],["import","Import bookmarks","folder"],["internals","Internals","gear"]];
+var $=function(i){return document.getElementById(i)},cur="media",timer=0;
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function toast(t){var e=$("toast");e.textContent=t;e.className="on";clearTimeout(toast.t);toast.t=setTimeout(function(){e.className=""},2600)}
+function nav(){$("nav").innerHTML=S.map(function(s){return'<button data-s="'+s[0]+'" class="'+(s[0]===cur?"on":"")+'">'+(window.icon?icon(s[2],16):"")+'<span>'+s[1]+'</span></button>'}).join("")}
+$("nav").onclick=function(e){var b=e.target.closest("button");if(b)go(b.dataset.s)};
+function go(s){cur=s;clearTimeout(timer);nav();history.replaceState(null,"","#"+s);var f={media:media,prices:prices,journeys:journeys,backup:backup,import:imp,internals:internals}[s];var n=S.filter(function(x){return x[0]===s})[0];$("h").textContent=n[1];$("sub").textContent="";f()}
+function media(){$("sub").textContent="Tabs with audio or video. Updates every 3 seconds.";
+ function draw(){sps.send("mediaList",{}).then(function(r){if(cur!=="media")return;var l=(r&&r.items)||[];$("body").innerHTML=l.length?l.map(function(i){return'<div class="card row"><div><div class="t">'+esc(i.title||"Tab")+'</div><div class="mut">'+(i.playing?"Playing":"Paused")+(i.muted?" · muted":"")+" · speed "+i.speed+'x</div></div><div>'+
+ '<button class="b" data-a="'+(i.playing?"pause":"play")+'" data-i="'+i.id+'">'+(i.playing?"Pause":"Play")+'</button> <button class="b" data-a="back10" data-i="'+i.id+'">-10s</button> <button class="b" data-a="fwd10" data-i="'+i.id+'">+10s</button> <button class="b" data-a="'+(i.muted?"unmute":"mute")+'" data-i="'+i.id+'">'+(i.muted?"Unmute":"Mute")+'</button> <button class="b" data-a="speed" data-v="'+(i.speed>=2?1:i.speed+0.25)+'" data-i="'+i.id+'">Speed</button> <button class="b" data-a="go" data-i="'+i.id+'">Go to tab</button></div></div>'}).join(""):'<div class="mut" style="padding:30px 0">No tab is playing media.</div>';timer=setTimeout(function(){if(cur==="media")draw()},3000)})}
+ $("body").onclick=function(e){var b=e.target.closest("button[data-a]");if(!b||cur!=="media")return;sps.send("mediaControl",{id:+b.dataset.i,action:b.dataset.a,value:b.dataset.v||""}).then(function(){setTimeout(draw,200)})};draw()}
+function prices(){$("sub").textContent="Track the page you came from with the button below, or use Tools > Track price in the menu. Checking fetches each page once and compares.";
+ function draw(){sps.send("priceList",{}).then(function(r){if(cur!=="prices")return;var l=(r&&r.items)||[];$("body").innerHTML='<div class="card row"><span class="mut">'+l.length+' tracked</span><span><button class="b" id="addp">Track the page I came from</button> <button class="b" id="chk">Check prices now</button></span></div>'+l.map(function(i){var d=i.last-i.prev;return'<div class="card row"><div><div class="t"><a data-u="'+esc(i.url)+'">'+esc(i.title||i.url)+'</a></div><div class="mut">First '+i.first+' '+esc(i.cur)+' · now <b>'+i.last+'</b> '+(d?'<span class="'+(d<0?"down":"up")+'">'+(d<0?"down ":"up ")+Math.abs(d).toFixed(2)+'</span>':"unchanged")+'</div></div><button class="b" data-r="'+esc(i.url)+'">Remove</button></div>'}).join("")})}
+ $("body").onclick=function(e){var a=e.target.closest("a[data-u]"),r=e.target.closest("button[data-r]");if(a)sps.send("openUrl",{url:a.dataset.u});if(r)sps.send("priceRemove",{url:r.dataset.r}).then(draw);if(e.target.id==="addp"){e.target.disabled=true;sps.send("priceAdd",{}).then(function(x){toast(x&&x.ok?"Price tracked.":((x&&x.message)||"Could not track this page."));draw()}).catch(function(){e.target.disabled=false})}if(e.target.id==="chk"){e.target.textContent="Checking…";sps.send("priceCheck",{}).then(function(x){toast(x.changed+" changed of "+x.checked);draw()})}};draw()}
+function journeys(){$("sub").textContent="Your history grouped by site, most recent first.";sps.send("historyGroups",{}).then(function(r){var g=(r&&r.groups)||[];
+ $("body").innerHTML='<div class="card row"><span class="mut">'+(r?r.total:0)+' entries</span><span><button class="b" data-f="json">Export JSON</button> <button class="b" data-f="html">Export HTML</button></span></div>'+g.map(function(x){return'<div class="card"><div class="row"><b>'+esc(x.host)+'</b><span class="mut">'+x.count+' visits</span></div>'+x.items.map(function(i){return'<div class="t"><a data-u="'+esc(i.url)+'">'+esc(i.title||i.url)+'</a></div>'}).join("")+'</div>'}).join("")});
+ $("body").onclick=function(e){var a=e.target.closest("a[data-u]"),f=e.target.closest("button[data-f]");if(a)sps.send("openUrl",{url:a.dataset.u});if(f)sps.send("historyExport",{format:f.dataset.f}).then(function(x){toast("Saved: "+x.path)})}}
+function backup(){$("sub").textContent="Bookmarks, history, notes, settings and site rules. Passwords are not included (use the vault's own export).";
+ $("body").innerHTML='<div class="card row"><div>Save a backup file to your Downloads folder</div><button class="b" id="ex">Create backup</button></div><div class="card row"><div>Restore from a backup file</div><span><input type="file" id="fi" accept=".json"> <button class="b" id="im">Restore</button></span></div>';
+ $("ex").onclick=function(){sps.send("backupExport",{}).then(function(x){toast("Saved: "+x.path)})};
+ $("im").onclick=function(){var f=$("fi").files[0];if(!f){toast("Choose a file first");return}if(!confirm("Restore this backup? It replaces the matching parts of your data."))return;f.text().then(function(t){return sps.send("backupImport",{data:t})}).then(function(x){toast(x.ok?"Restored "+x.restored+" parts. Restart the browser.":x.message)})}}
+function imp(){$("sub").textContent="Bookmarks of other browsers found on this computer. Only bookmarks are read, and nothing is deleted.";sps.send("browserImportList",{}).then(function(r){var l=(r&&r.browsers)||[];
+ $("body").innerHTML=l.length?l.map(function(b,i){return'<div class="card row"><div><b>'+esc(b.name)+'</b><div class="mut t">'+esc(b.path)+'</div></div><button class="b" data-p="'+i+'">Import bookmarks</button></div>'}).join(""):'<div class="mut" style="padding:30px 0">No other browser with bookmarks was found.</div>';
+ $("body").onclick=function(e){var b=e.target.closest("button[data-p]");if(!b)return;sps.send("browserImport",{path:l[+b.dataset.p].path}).then(function(x){toast(x.ok?x.added+" bookmarks added":x.message)})}})}
+function tbl(o){var k=Object.keys(o||{});return k.length?'<table>'+k.sort().map(function(x){return'<tr><td>'+esc(x)+'</td><td>'+esc(typeof o[x]==="object"?JSON.stringify(o[x]):o[x])+'</td></tr>'}).join("")+'</table>':'<div class="mut">Nothing set.</div>'}
+function internals(){$("sub").textContent="Components, network, sync, memory and policy, read only.";sps.send("internalsInfo",{}).then(function(r){if(!r)return;
+ var comp={"Chromium (CEF)":r.chromium,"CEF":r.cef,"SPS Browser":r.app,"Profile folder":r.dataDir,"Portable mode":r.portable?"yes":"no","Crashed last run":r.crashedLastRun?"yes":"no"};
+ var mem={"Browser memory":r.memoryMb+" MB","Tabs":r.tabs,"Sleeping tabs":r.sleeping,"Frozen tabs":r.frozen};
+ var dat={"Bookmarks":r.bookmarks,"History entries":r.history,"Extensions":r.extensions,"Sites with own rules":r.siteRules,"HSTS sites":r.hsts};
+ $("body").innerHTML="<h2>Components</h2>"+tbl(comp)+"<h2>Memory and discards</h2>"+tbl(mem)+"<h2>Data</h2>"+tbl(dat)+"<h2>Network settings</h2>"+tbl(r.net)+"<h2>Sync settings</h2>"+tbl(r.sync)+"<h2>Content and security policy settings</h2>"+tbl(r.policy)+(r.policyFile?"<h2>Policy file ("+esc(r.policyPath)+")</h2>"+tbl(r.policyFile):"")})}
+var h=(location.hash||"").slice(1);go(S.some(function(s){return s[0]===h})?h:"media");
+</script></body></html>

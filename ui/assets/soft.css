@@ -1,0 +1,18 @@
+/* SPS soft look for pages: calm tinted background with a blur, glass cards, quiet motion.  Linked after theme.css by every full page.
+   Nothing here moves by itself, so it does not tire the eye; hover motion is switched off by the animation setting. */
+:root{--soft-a:rgba(120,150,230,.30);--soft-b:rgba(238,190,160,.24);--soft-c:rgba(160,205,225,.26);--page-r:16px}
+@media (prefers-color-scheme:dark){:root:not([data-scheme="light"]){--soft-a:rgba(90,120,210,.20);--soft-b:rgba(150,100,170,.14);--soft-c:rgba(70,140,160,.14)}}
+:root[data-scheme="dark"]{--soft-a:rgba(90,120,210,.20);--soft-b:rgba(150,100,170,.14);--soft-c:rgba(70,140,160,.14)}
+html,body{background:var(--surface)}
+body::before{content:"";position:fixed;inset:-12%;z-index:-1;pointer-events:none;filter:blur(46px);
+  background:radial-gradient(52vmax 40vmax at 6% -6%,var(--soft-a),transparent 62%),radial-gradient(46vmax 38vmax at 100% 8%,var(--soft-b),transparent 62%),radial-gradient(60vmax 46vmax at 48% 118%,var(--soft-c),transparent 62%)}
+body{position:relative;isolation:isolate;line-height:1.55}
+.card,.panel,.hero,.box,.tile,.sec,.group,.pane-card{background:var(--card-glass)!important;-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);border:1px solid var(--line);border-radius:var(--page-r);box-shadow:var(--shadow)}
+h1,h2,h3{font-weight:650;letter-spacing:-.01em}
+a{color:var(--acc)}
+::selection{background:var(--acc-soft)}
+input,select,textarea{border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc-soft);outline-offset:1px;border-color:var(--acc)}
+html:not([data-anim=off]) button,html:not([data-anim=off]) .card,html:not([data-anim=off]) .tile{transition:transform .16s ease,background .16s ease,box-shadow .16s ease,border-color .16s ease}
+html[data-anim=off] body::before{filter:blur(46px)}
+@media (prefers-reduced-transparency:reduce){.card,.panel,.hero,.box,.tile,.sec,.group,.pane-card{background:var(--card)!important;backdrop-filter:none}}

@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Profiles</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto}
+body{margin:0;background:radial-gradient(900px 420px at 50% -10%,var(--acc-soft),transparent 70%),var(--surface);color:var(--fg);font:14px/1.5 var(--font)}
+main{max-width:860px;margin:0 auto;padding:54px 22px 70px;text-align:center}
+img.l{width:60px;height:60px;border-radius:16px;box-shadow:0 8px 22px rgba(0,0,0,.25)}
+h1{font-size:30px;letter-spacing:-.02em;margin:16px 0 4px}.sub{color:var(--mut);margin:0 0 30px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:16px;justify-items:stretch}
+.card{position:relative;border:1px solid var(--line);background:var(--card);border-radius:20px;padding:22px 14px 16px;cursor:pointer;text-align:center;box-shadow:var(--shadow);font:inherit;color:inherit}
+.card:hover{border-color:var(--acc)}.card.act{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft),var(--shadow)}
+.av{width:68px;height:68px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;font-size:28px;font-weight:700;color:#fff}
+.nm{font-weight:650;font-size:15px;word-break:break-word}.tag{font-size:12px;color:var(--mut);margin-top:2px}
+.x{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;border:0;background:transparent;color:var(--mut);cursor:pointer;display:grid;place-items:center}
+.x:hover{background:var(--hover);color:var(--bad)}
+.add{border-style:dashed;display:grid;place-content:center;gap:8px;min-height:160px;color:var(--mut)}
+.add .av{background:var(--acc-soft)!important;color:var(--acc)}
+.row{display:flex;gap:8px;justify-content:center;margin-top:12px}
+input{height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;padding:0 12px;font:inherit;min-width:200px}
+.btn{height:38px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:var(--acc);color:var(--acc-fg);font-weight:600;cursor:pointer}
+.msg{margin-top:14px;color:var(--mut);min-height:20px}.msg.bad{color:var(--bad)}
+html:not([data-anim=off]) .card{transition:transform .16s,border-color .16s,box-shadow .16s;animation:up .45s cubic-bezier(.2,.8,.2,1) both}
+html:not([data-anim=off]) .card:hover{transform:translateY(-4px)}
+html:not([data-anim=off]) .card:active{transform:scale(.97)}
+@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+html[data-anim=off] *{animation:none!important;transition:none!important}
+.skel{height:160px;border-radius:20px;background:linear-gradient(90deg,var(--line),transparent,var(--line));background-size:200% 100%;animation:sh 1.2s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<img class="l" src="../assets/logo.png" alt="SPS Browser">
+<h1>Who is browsing?</h1><p class="sub">Each profile keeps its own logins, cookies and cache. Choose one to open a fresh tab in it.</p>
+<div class="grid" id="grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+<div class="row" id="addrow" hidden><input id="nn" maxlength="24" placeholder="Profile name, for example Work" aria-label="New profile name"><button class="btn" id="mk">Add profile</button></div>
+<div class="msg" id="msg"></div>
+</main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var COL=["#1a73e8","#e8453c","#0f9d58","#f29900","#9334e6","#12a4af","#d93f87","#5f6368"];
+function colorOf(n){var h=0;for(var i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))>>>0;return COL[h%COL.length]}
+function say(t,bad){var m=$("msg");m.textContent=t||"";m.className="msg"+(bad?" bad":"")}
+function draw(r){
+  var act=r.active||"Default";
+  var h=(r.profiles||["Default"]).map(function(n,i){return'<div class="card'+(n===act?" act":"")+'" role="button" tabindex="0" data-n="'+esc(n)+'" style="animation-delay:'+(i*50)+'ms"><div class="av" style="background:'+colorOf(n)+'">'+esc(n.charAt(0).toUpperCase())+'</div><div class="nm">'+esc(n)+'</div><div class="tag">'+(n===act?"In use":"Open")+'</div>'+(n==="Default"?"":'<button class="x" data-d="'+esc(n)+'" title="Remove profile" aria-label="Remove profile '+esc(n)+'">'+icon("trash",15)+'</button>')+'</div>'}).join("");
+  h+='<div class="card add" role="button" tabindex="0" id="addc"><div class="av">'+icon("plus",30)+'</div><div class="nm">Add profile</div></div>';
+  $("grid").innerHTML=h;
+}
+function load(){sps.send("profileList",{}).then(function(r){draw(r||{})})}
+function pick(n){sps.send("profileSwitch",{name:n}).then(function(){say("Opened a fresh tab in \u201c"+n+"\u201d.");load()})}
+$("grid").addEventListener("click",function(e){
+  var d=e.target.closest("[data-d]");
+  if(d){e.stopPropagation();var n=d.dataset.d;if(!confirm("Remove the profile \u201c"+n+"\u201d from the list? Its saved files stay on disk."))return;sps.send("profileDelete",{name:n}).then(function(r){say(r&&r.ok===false?r.message:"Profile removed.",r&&r.ok===false);load()});return}
+  if(e.target.closest("#addc")){$("addrow").hidden=false;$("nn").focus();return}
+  var c=e.target.closest(".card[data-n]");if(c)pick(c.dataset.n)});
+$("grid").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){var t=e.target;if(t.id==="addc"){$("addrow").hidden=false;$("nn").focus()}else if(t.dataset&&t.dataset.n){e.preventDefault();pick(t.dataset.n)}}});
+function make(){var n=$("nn").value.trim();if(!n)return;sps.send("profileCreate",{name:n}).then(function(r){if(r&&r.error){say("Use letters, numbers, space, - or _ (up to 24). A name that exists is refused.",true);return}$("nn").value="";$("addrow").hidden=true;say("Profile \u201c"+n+"\u201d added.");load()}).catch(function(){say("Use letters, numbers, space, - or _ (up to 24). A name that exists is refused.",true)})}
+$("mk").onclick=make;$("nn").addEventListener("keydown",function(e){if(e.key==="Enter")make()});
+load();
+</script></body></html>

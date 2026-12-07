@@ -1,0 +1,86 @@
+/* SPS animation system.  Everything is driven by attributes on <html> that anim.js sets from the settings:
+     data-anim="on|off"                master switch (setting "animations"; also off when the OS or "reduce_motion" asks for less motion)
+     data-anim-style="smooth|snappy|bouncy|fade|none"
+     --as  speed factor (setting "animation_speed", 0.25 .. 3; bigger = faster)
+     data-a-tab-open / -tab-close / -panel / -page / -ripple / -dropdown / -tabswitch = "1" when that group is on */
+:root{--as:1;--ease:cubic-bezier(.2,.8,.2,1);--d-fast:calc(120ms/var(--as));--d-med:calc(220ms/var(--as));--d-slow:calc(360ms/var(--as))}
+html[data-anim-style=snappy]{--ease:cubic-bezier(.3,1,.4,1);--d-fast:calc(80ms/var(--as));--d-med:calc(140ms/var(--as));--d-slow:calc(220ms/var(--as))}
+html[data-anim-style=bouncy]{--ease:cubic-bezier(.34,1.56,.64,1);--d-med:calc(300ms/var(--as));--d-slow:calc(460ms/var(--as))}
+html[data-anim-style=fade]{--ease:ease-out}
+html[data-anim=off] *,html[data-anim-style=none] *{animation-duration:0s!important;transition-duration:0s!important}
+
+/* ── tabs ── */
+@keyframes tabIn{from{opacity:0;transform:translateY(8px) scaleX(.6);max-width:0}to{opacity:1;transform:none;max-width:220px}}
+@keyframes tabInFade{from{opacity:0}to{opacity:1}}
+@keyframes tabOut{from{opacity:1;max-width:220px}to{opacity:0;max-width:0;min-width:0;padding:0;margin:0;transform:scaleX(.5)}}
+html[data-a-tab-open="1"] .tab.enter{animation:tabIn var(--d-med) var(--ease) both}
+html[data-anim-style=fade][data-a-tab-open="1"] .tab.enter{animation:tabInFade var(--d-med) ease-out both}
+html[data-a-tab-close="1"] .tab.leave{animation:tabOut var(--d-med) var(--ease) forwards;pointer-events:none;overflow:hidden}
+html[data-a-tabswitch="1"] .tab{transition:background var(--d-fast) var(--ease),color var(--d-fast) var(--ease),box-shadow var(--d-fast) var(--ease)}
+html[data-a-tabswitch="1"] .tab.act{animation:tabPop var(--d-med) var(--ease)}
+@keyframes tabPop{from{transform:translateY(2px)}to{transform:none}}
+.tab.sel{background:var(--acc-soft)!important;box-shadow:inset 0 0 0 1.5px var(--acc)}
+
+/* ── drop-downs / 3-dot menu: a small window that grows out of its button ── */
+@keyframes dropPop{from{opacity:0;transform:translateY(-6px) scale(.96);transform-origin:top right}to{opacity:1;transform:none}}
+@keyframes dropFade{from{opacity:0}to{opacity:1}}
+html[data-a-dropdown="1"] #drop.on,html[data-a-dropdown="1"] .menu-pop{animation:dropPop var(--d-med) var(--ease) both}
+html[data-anim-style=fade][data-a-dropdown="1"] #drop.on{animation:dropFade var(--d-med) ease-out both}
+html[data-a-dropdown="1"] #drop.on .it{animation:itemIn var(--d-med) var(--ease) both}
+html[data-a-dropdown="1"] #drop.on .it:nth-child(2){animation-delay:calc(15ms/var(--as))}
+html[data-a-dropdown="1"] #drop.on .it:nth-child(3){animation-delay:calc(30ms/var(--as))}
+html[data-a-dropdown="1"] #drop.on .it:nth-child(4){animation-delay:calc(45ms/var(--as))}
+html[data-a-dropdown="1"] #drop.on .it:nth-child(n+5){animation-delay:calc(60ms/var(--as))}
+@keyframes itemIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+
+/* ── strips (find bar, notification bar) ── */
+@keyframes stripIn{from{opacity:0;transform:translateY(-100%)}to{opacity:1;transform:none}}
+html[data-a-panel="1"] .strip.on{animation:stripIn var(--d-med) var(--ease) both}
+
+/* ── side panel ── */
+@keyframes panelIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes viewIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+html[data-a-panel="1"] body.panel-root{animation:panelIn var(--d-med) var(--ease) both}
+html[data-a-page="1"] main>*{animation:viewIn var(--d-med) var(--ease) both}
+html[data-a-page="1"] main>*:nth-child(2){animation-delay:calc(25ms/var(--as))}
+html[data-a-page="1"] main>*:nth-child(3){animation-delay:calc(50ms/var(--as))}
+html[data-a-page="1"] main>*:nth-child(n+4){animation-delay:calc(75ms/var(--as))}
+
+/* ── dialogs, toasts ── */
+@keyframes modalIn{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:none}}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+html:not([data-anim=off]) .modal-card,html:not([data-anim=off]) .dlg{animation:modalIn var(--d-med) var(--ease) both}
+html:not([data-anim=off]) .toast{animation:toastIn var(--d-med) var(--ease) both}
+
+/* ── ripple ── */
+.ripple-host{position:relative;overflow:hidden}
+.rip{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;opacity:.22;transform:scale(0);animation:rip calc(520ms/var(--as)) ease-out forwards}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+
+/* ── toggles, rows ── */
+.sw{transition:background var(--d-fast) var(--ease)}.sw::after{transition:transform var(--d-med) var(--ease)}
+@keyframes flash{from{background:var(--acc-soft)}to{background:transparent}}
+.flash{animation:flash 900ms ease-out}
+
+/* ── page fade-in for the new-tab page and the settings page ── */
+@keyframes pageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+html[data-a-page="1"] .page-in{animation:pageIn var(--d-slow) var(--ease) both}
+@media (prefers-reduced-motion:reduce){html:not([data-anim-force]) *{animation-duration:0s!important;transition-duration:0s!important}}
+
+/* ── 3-dot menu button: the dots spin, shrink away and turn into the SPS logo; closing the menu plays it backwards ── */
+.morph{position:relative}
+.morph .ic-dots{transition:transform calc(520ms/var(--as)) var(--ease),opacity calc(260ms/var(--as)) ease}
+.morph .mlogo{position:absolute;inset:3px;border-radius:9px;background:url(logo_64.png) center/contain no-repeat;opacity:0;transform:rotate(-200deg) scale(.1);
+  transition:transform calc(520ms/var(--as)) var(--ease),opacity calc(260ms/var(--as)) ease;pointer-events:none}
+.morph.on{background:transparent!important}
+.morph.on .ic-dots{transform:rotate(360deg) scale(.1);opacity:0}
+.morph.on .mlogo{opacity:1;transform:none}
+.morph:hover:not(.on) .ic-dots{transform:rotate(90deg)}
+html[data-anim=off] .morph.on .ic-dots{transform:none}
+
+/* icon_style = filled: closed shapes get a soft fill (the default is outline only) */
+html[data-icons=filled] .ic path,html[data-icons=filled] .ic circle,html[data-icons=filled] .ic rect{fill:currentColor;fill-opacity:.16}
+
+/* touch_mode: bigger targets */
+html[data-touch="1"] .btn-i{width:44px;height:44px}html[data-touch="1"] #drop .it{height:44px}html[data-touch="1"] .tab{height:40px}html[data-touch="1"] #url{font-size:16px}
+html[data-touch="1"] .row,html[data-touch="1"] .nav-i{min-height:44px}

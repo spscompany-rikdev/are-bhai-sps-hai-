@@ -1,0 +1,114 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tools pack</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.55 var(--font)}
+main{max-width:980px;margin:0 auto;padding:34px 20px 80px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:-.02em;display:flex;gap:12px;align-items:center}.sub{color:var(--mut);margin:0 0 20px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:5px;border-radius:14px;border:1px solid var(--line);background:var(--card-glass);backdrop-filter:blur(12px);width:fit-content;max-width:100%}
+.tabs a{padding:8px 14px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:600;cursor:pointer}.tabs a:hover{background:var(--hover)}.tabs a.on{background:var(--acc-soft);color:var(--acc)}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card-glass);backdrop-filter:blur(14px);box-shadow:var(--shadow);padding:18px 20px;margin:0 0 16px}
+.card h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.stat{padding:14px;border-radius:14px;background:var(--hover);text-align:left}.stat b{display:block;font-size:26px;letter-spacing:-.02em}.stat span{color:var(--mut);font-size:12.5px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row .t{flex:1;min-width:0}.row .t b{display:block}.row .t span{color:var(--mut);font-size:12.5px}
+.btn{height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:7px}.btn:hover{background:var(--hover)}.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}.btn.dng{color:var(--bad)}.btn:disabled{opacity:.5;cursor:default}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}.sw.on{background:var(--acc)}.sw.on::after{left:21px}
+html:not([data-anim=off]) .sw,html:not([data-anim=off]) .sw::after{transition:all .16s}
+input[type=text],input[type=search],select,textarea{height:36px;padding:0 12px;min-width:0}textarea{height:auto;padding:10px 12px;width:100%;box-sizing:border-box}
+.msg{margin:10px 0 0;color:var(--mut);min-height:20px}.msg.bad{color:var(--bad)}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+pre.log{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Consolas,monospace;max-height:420px;overflow:auto;margin:0;padding:12px;border-radius:12px;background:var(--hover)}
+.fav{width:18px;height:18px;border-radius:5px;flex:none}
+.chk{width:18px;height:18px;accent-color:var(--acc)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.act{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.act .btn{justify-content:flex-start;height:42px;text-align:left}
+html:not([data-anim=off]) .card{animation:up .4s cubic-bezier(.2,.8,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-anim=off] *{animation:none!important;transition:none!important}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<h1><span data-i="tool" data-s="28"></span>Tools pack</h1><p class="sub">Bulk actions for tabs and pages, a tab organizer and one-click helpers.</p>
+<div class="tabs" id="tabs"><a data-t="pack">Tools pack</a><a data-t="organizer">Tab organizer</a></div><div id="v"></div><div class="msg" id="msg"></div></main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script><script src="../assets/qr.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function ic(n,s){return typeof window.icon==="function"?window.icon(n,s):""}
+function say(t,bad){var m=$("msg");if(m){m.textContent=t||"";m.className="msg"+(bad?" bad":"")}}
+function copy(t){function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(fb);else fb()}
+function openPage(n){sps.send("openPage",{name:n})}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
+
+var TABS=[],cur="pack",sel={};
+async function tabs(){var r=await sps.send("taskList",{}).catch(function(){return{}});TABS=(r&&(r.tabs||r.list))||(Array.isArray(r)?r:[]);return TABS}
+function ids(f){return TABS.filter(f||function(){return true}).map(function(t){return t.id})}
+function bulk(act,list){return sps.send("tabsBulk",{act:act,ids:list})}
+function toast(r,ok){say(typeof r==="string"?r:((r&&r.message)||ok||"Done."),r&&r.ok===false)}
+var G=[
+["Tabs",[
+ ["Bookmark all tabs","bookmark",async function(){await tabs();await bulk("bookmark",ids());toast(0,"All tabs bookmarked.")}],
+ ["Close duplicate tabs","close",async function(){await sps.send("closeDuplicates",{});toast(0,"Duplicates closed.")}],
+ ["Close tabs to the left","back",async function(){await tabs();var a=TABS.findIndex(function(t){return t.active});await bulk("close",TABS.slice(0,Math.max(0,a)).filter(function(t){return!t.pinned}).map(function(t){return t.id}));toast(0,"Done.")}],
+ ["Close tabs to the right","forward",async function(){await tabs();var a=TABS.findIndex(function(t){return t.active});await bulk("close",TABS.slice(a+1).filter(function(t){return!t.pinned}).map(function(t){return t.id}));toast(0,"Done.")}],
+ ["Close other tabs","window",async function(){await tabs();await bulk("close",TABS.filter(function(t){return!t.active&&!t.pinned}).map(function(t){return t.id}));toast(0,"Done.")}],
+ ["Close blank tabs","trash",async function(){await sps.send("closeBlank",{});toast(0,"Blank tabs closed.")}],
+ ["Reload all tabs","reload",async function(){var r=await sps.send("reloadAll",{});toast(0,(r&&r.n||0)+" tab(s) reloading.")}],
+ ["Stop loading in all tabs","stop",async function(){var r=await sps.send("tabsStop",{});toast(0,"Stopped.")}],
+ ["Pin all tabs","pin",async function(){await tabs();await bulk("pin",ids());toast(0,"Pinned.")}],
+ ["Unpin all tabs","pin",async function(){await tabs();await bulk("unpin",ids());toast(0,"Unpinned.")}],
+ ["Mute all tabs","mute",async function(){await tabs();await bulk("mute",ids());toast(0,"Muted.")}],
+ ["Unmute all tabs","volume",async function(){await tabs();await bulk("unmute",ids());toast(0,"Unmuted.")}],
+ ["Duplicate all tabs","copy",async function(){await tabs();await bulk("duplicate",ids());toast(0,"Duplicated.")}],
+ ["Sleep other tabs","moon",async function(){await tabs();await bulk("sleep",TABS.filter(function(t){return!t.active}).map(function(t){return t.id}));toast(0,"Sleeping.")}],
+ ["Reset zoom in all tabs","search",async function(){await sps.send("tabsZoomReset",{});toast(0,"Zoom reset.")}]]],
+["Order",[
+ ["Sort tabs by title","sort",async function(){await sps.send("sortTabsBy",{by:"title"});toast(0,"Sorted by title.")}],
+ ["Sort tabs by address","sort",async function(){await sps.send("sortTabsBy",{by:"url"});toast(0,"Sorted by address.")}],
+ ["Sort tabs by site","sort",async function(){await sps.send("sortTabsBy",{by:"domain"});toast(0,"Sorted by site.")}],
+ ["Reverse tab order","sort",async function(){await sps.send("tabsReverse",{});toast(0,"Reversed.")}],
+ ["Group tabs by site","layers",async function(){await groupBySite();toast(0,"Grouped by site.")}],
+ ["Move this tab first","up",async function(){await tabs();var a=TABS.find(function(t){return t.active});if(a&&TABS.length>1)await sps.send("tabMove",{id:a.id,before:TABS[0].id});toast(0,"Moved.")}],
+ ["Move this tab last","down2",async function(){await tabs();var a=TABS.find(function(t){return t.active});if(a)await sps.send("tabMove",{id:a.id,before:0});toast(0,"Moved.")}]]],
+["Copy and share",[
+ ["Copy all addresses","copy",async function(){await tabs();copy(TABS.map(function(t){return t.url}).join("\n"));toast(0,"Addresses copied.")}],
+ ["Copy as Markdown list","copy",async function(){await tabs();copy(TABS.map(function(t){return"- ["+(t.title||t.url).replace(/[\[\]]/g,"")+"]("+t.url+")"}).join("\n"));toast(0,"Markdown copied.")}],
+ ["Copy as JSON","code",async function(){await tabs();copy(JSON.stringify(TABS.map(function(t){return{title:t.title,url:t.url}}),null,2));toast(0,"JSON copied.")}],
+ ["Copy this page as Markdown link","copy",async function(){await tabs();var a=TABS.find(function(t){return t.active});if(a){copy("["+(a.title||a.url)+"]("+a.url+")");toast(0,"Link copied.")}}],
+ ["Show QR code of this page","qr",async function(){await tabs();var a=TABS.find(function(t){return t.active});if(!a)return;var q=window.SPSQR?SPSQR.svg(a.url,6,2):"";$("v").insertAdjacentHTML("afterbegin",'<div class="card" id="qrc"><h2>Scan with your phone</h2><div style="display:grid;place-items:center;background:#fff;border-radius:14px;padding:14px;width:fit-content;margin:auto">'+q+'</div><div class="bar" style="justify-content:center;margin-top:10px"><button class="btn" onclick="this.closest(\'.card\').remove()">Close</button></div></div>')}],
+ ["Open links from the clipboard","external",function(){$("v").insertAdjacentHTML("afterbegin",'<div class="card" id="clipc"><h2>Paste links</h2><textarea id="clip" rows="4" placeholder="Paste addresses here, one per line"></textarea><div class="bar" style="margin-top:8px"><button class="btn pri" id="clipgo">Open all</button><button class="btn" onclick="this.closest(\'.card\').remove()">Cancel</button></div></div>');$("clip").focus();$("clipgo").onclick=function(){sps.send("openMulti",{text:$("clip").value}).then(function(){$("clipc").remove();toast(0,"Opened.")})}}]]],
+["Windows and sessions",[
+ ["New window","newwin",async function(){await sps.send("newWindow",{});toast(0,"Opened.")}],
+ ["Reopen closed window","history",async function(){var r=await sps.send("reopenWindow",{});toast(r)}],
+ ["Save session snapshot","download",async function(){var r=await sps.send("snapshotSave",{});toast(r)}],
+ ["Restore session snapshot","upload",async function(){var r=await sps.send("snapshotRestore",{});toast(r)}],
+ ["Recently closed tabs and windows","history",function(){openPage("recently-closed")}]]],
+["Page",[
+ ["Scroll to top","up",async function(){var r=await sps.send("pageScroll",{to:"top"});toast(r,"Done.")}],
+ ["Scroll to bottom","down2",async function(){var r=await sps.send("pageScroll",{to:"bottom"});toast(r,"Done.")}],
+ ["Quick note with this page","note",async function(){await tabs();var a=TABS.find(function(t){return t.active});if(!a)return;var n=await sps.send("notesGet",{}).catch(function(){return{}});var list=(n&&n.notes)||[];var r=await sps.send("notesSave",{notes:list.concat([{id:String(Date.now()),title:a.title||a.url,content:a.url,pinned:false,ts:Date.now()/1000}])}).catch(function(){return null});toast(r&&r.ok===false?r:0,"Added to your notes.")}],
+ ["Show or hide the bookmarks bar","bookmark",async function(){var s=await sps.send("getSettings",{});await sps.send("setSetting",{key:"show_bookmarks_bar",value:!(s&&s.show_bookmarks_bar)});toast(0,"Done.")}]]],
+["Browser",[
+ ["Extensions","puzzle",function(){openPage("extensions")}],
+ ["Keyboard shortcuts and help","keyboard",function(){openPage("help")}],
+ ["Privacy dashboard","shield",function(){openPage("dashboard")}],
+ ["Task manager","list",function(){openPage("tasks")}]]]];
+async function groupBySite(){await tabs();var by={};TABS.forEach(function(t){if(!t.pinned&&/^https?:/.test(t.url)){var h=host(t.url);(by[h]=by[h]||[]).push(t.id)}});
+  for(var h in by){if(by[h].length>1)await sps.send("tabGroup",{ids:by[h],name:h})}}
+function pack(){var h="";G.forEach(function(g,gi){h+='<div class="card"><h2>'+g[0]+'</h2><div class="act">'+g[1].map(function(a,i){return'<button class="btn" data-g="'+gi+'" data-n="'+i+'"><span data-i="'+a[1]+'" data-s="16"></span>'+a[0]+'</button>'}).join("")+'</div></div>'});$("v").innerHTML=h;if(window.fillIcons)fillIcons()}
+async function organizer(){await tabs();sel={};
+  $("v").innerHTML='<div class="card"><div class="bar"><input type="search" id="f" placeholder="Filter tabs..." aria-label="Filter tabs" style="flex:1;min-width:160px"><button class="btn" data-o="all">Select all</button><button class="btn" data-o="none">None</button></div><div class="bar"><button class="btn" data-o="close">Close</button><button class="btn" data-o="bookmark">Bookmark</button><button class="btn" data-o="pin">Pin</button><button class="btn" data-o="sleep">Sleep</button><button class="btn" data-o="mute">Mute</button><button class="btn" data-o="group">Group together</button></div><div id="tl"></div></div>';
+  var draw=function(){var q=($("f").value||"").toLowerCase();var l=TABS.filter(function(t){return!q||((t.title||"")+" "+t.url).toLowerCase().indexOf(q)>=0});
+    $("tl").innerHTML=l.length?l.map(function(t){return'<label class="row"><input type="checkbox" class="chk" data-id="'+t.id+'"'+(sel[t.id]?" checked":"")+'><div class="t"><b>'+esc(t.title||"Untitled")+'</b><span>'+esc(t.url)+(t.active?" \u00b7 current":"")+(t.pinned?" \u00b7 pinned":"")+'</span></div></label>'}).join(""):'<div class="empty">No tabs match.</div>'};
+  $("f").oninput=draw;draw();
+  $("v").onclick=async function(e){var c=e.target.closest(".chk");if(c){sel[c.dataset.id]=c.checked;return}var b=e.target.closest("[data-o]");if(!b)return;var o=b.dataset.o,chosen=Object.keys(sel).filter(function(k){return sel[k]}).map(Number);
+    if(o==="all"){TABS.forEach(function(t){sel[t.id]=true});draw();return}if(o==="none"){sel={};draw();return}
+    if(!chosen.length){say("Select some tabs first.",true);return}
+    if(o==="group")await sps.send("tabGroup",{ids:chosen,name:"Group"});else await bulk(o,chosen);
+    say("Done: "+chosen.length+" tab(s).");await organizer()}}
+async function load(t){cur=t;[].forEach.call($("tabs").children,function(a){a.classList.toggle("on",a.dataset.t===t)});say("");if(t==="organizer")await organizer();else pack()}
+$("tabs").onclick=function(e){var a=e.target.closest("a");if(a)location.hash=a.dataset.t};
+window.addEventListener("hashchange",function(){load((location.hash||"#pack").slice(1))});
+$("v").addEventListener("click",async function(e){var b=e.target.closest("[data-g]");if(!b)return;b.disabled=true;try{await G[+b.dataset.g][1][+b.dataset.n][2]()}catch(x){say("That did not work: "+x,true)}b.disabled=false});
+load((location.hash||"#pack").slice(1));
+
+</script></body></html>

@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><title>SPS side bar</title>
+<link rel="stylesheet" href="assets/theme.css"><link rel="stylesheet" href="assets/icons.css"><link rel="stylesheet" href="assets/anim.css">
+<style>
+html,body{margin:0;height:100%}
+body{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;font-size:13px}
+header{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+header b{flex:1}
+.list{flex:1;overflow:auto;padding:6px}
+h3{margin:10px 8px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.row{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:8px;cursor:pointer;color:var(--fg)}
+.row:hover{background:var(--hover)}.row.act{background:var(--acc-soft);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .x{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;opacity:0;border:0;background:none;color:inherit}.row:hover .x{opacity:.8}.row .x:hover{background:var(--press)}
+.row img{width:16px;height:16px;border-radius:4px}
+.row.g{box-shadow:inset 3px 0 0 var(--gc)}
+.fold{display:flex;align-items:center;gap:6px;padding:4px 8px;font-weight:600;color:var(--mut);cursor:pointer}
+.sub{margin-left:12px}
+.add{margin:6px;height:32px;border-radius:8px;border:1px dashed var(--line);background:none;color:var(--mut);cursor:pointer}.add:hover{background:var(--hover);color:var(--fg)}
+.mut{color:var(--mut);padding:6px 10px}
+</style></head><body>
+<header><span data-i="sidebar" data-s="16"></span><b id="ttl">Side bar</b><button class="btn-i" id="nt" title="New tab" data-i="plus" style="width:28px;height:28px"></button><button class="btn-i" id="cl" title="Hide" data-i="close" style="width:28px;height:28px"></button></header>
+<div class="list" id="l"></div>
+<script src="assets/icons.js"></script><script src="assets/bridge.js"></script><script src="assets/anim.js"></script>
+<script>
+var $=function(i){return document.getElementById(i)},S={tabs:[],groups:{}},BM=[],open={};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function draw(){
+  var U=window.SPS_UI||{},h="";
+  if(U.vertical){
+    h+="<h3>Tabs ("+S.tabs.length+")</h3>";
+    S.tabs.forEach(function(t){var g=U.groups!==false?t.group:"";
+      h+='<div class="row'+(t.active?" act":"")+(g?" g":"")+'" data-id="'+t.id+'"'+(g?' style="--gc:var(--g-'+((S.groups||{})[g]||"blue")+')"':"")+' title="'+esc(t.title)+'">'+
+        (t.favicon?'<img src="'+esc(t.favicon)+'" onerror="this.style.display=\'none\'">':icon(t.internal?"shield":"globe",14))+'<span class="t">'+esc(t.title||"New tab")+"</span>"+
+        (t.audible?icon("volume",14):"")+(t.muted?icon("mute",14):"")+'<button class="x" data-x="'+t.id+'" title="Close tab">'+icon("close",12)+"</button></div>"});
+  }
+  if(U.bmTree!==false){
+    var top=BM.filter(function(b){return!b.folder}),f={};BM.forEach(function(b){if(b.folder)(f[b.folder]=f[b.folder]||[]).push(b)});
+    h+="<h3>Bookmarks</h3>";
+    if(!BM.length)h+='<div class="mut">No bookmarks yet. Press Ctrl+D on a page.</div>';
+    Object.keys(f).forEach(function(n){h+='<div class="fold" data-f="'+esc(n)+'">'+icon("layers",14)+esc(n)+" ("+f[n].length+")</div>";if(open[n])h+='<div class="sub">'+f[n].map(bm).join("")+"</div>"});
+    h+=top.map(bm).join("");
+  }
+  $("l").innerHTML=h;
+  $("ttl").textContent=U.vertical?"Tabs":"Side bar";
+}
+function bm(b){return'<div class="row" data-u="'+esc(b.url)+'" title="'+esc(b.url)+'">'+icon("globe",14)+'<span class="t">'+esc(b.title||b.url)+"</span></div>"}
+$("l").addEventListener("click",function(e){
+  var x=e.target.closest("[data-x]");if(x){e.stopPropagation();sps.send("close",{id:+x.dataset.x});return}
+  var r=e.target.closest(".row");if(r){if(r.dataset.id)sps.send("activate",{id:+r.dataset.id});else if(r.dataset.u){var U=window.SPS_UI||{};if(U.bmBg)sps.send("openUrl",{url:r.dataset.u,bg:true});else sps.send("navigate",{text:r.dataset.u})}return}
+  var f=e.target.closest(".fold");if(f){open[f.dataset.f]=!open[f.dataset.f];draw()}
+});
+$("nt").onclick=function(){sps.send("newTab")};
+$("cl").onclick=function(){var U=window.SPS_UI||{};if(U.vertical)sps.send("setSetting",{key:"vertical_tabs",value:false});else sps.send("sidebarToggle")};
+sps.on("state",function(s){S=s;draw();clearTimeout(window._b);window._b=setTimeout(function(){store.get("bookmarks",[]).then(function(v){BM=Array.isArray(v)?v:[];draw()})},200)});
+window.addEventListener("spsui",draw);
+sps.send("uiReady");
+</script></body></html>

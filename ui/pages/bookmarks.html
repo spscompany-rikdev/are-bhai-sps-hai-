@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Bookmarks</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.55 var(--font)}
+main{max-width:980px;margin:0 auto;padding:34px 20px 80px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:-.02em;display:flex;gap:12px;align-items:center}.sub{color:var(--mut);margin:0 0 20px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:5px;border-radius:14px;border:1px solid var(--line);background:var(--card-glass);backdrop-filter:blur(12px);width:fit-content;max-width:100%}
+.tabs a{padding:8px 14px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:600;cursor:pointer}.tabs a:hover{background:var(--hover)}.tabs a.on{background:var(--acc-soft);color:var(--acc)}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card-glass);backdrop-filter:blur(14px);box-shadow:var(--shadow);padding:18px 20px;margin:0 0 16px}
+.card h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.stat{padding:14px;border-radius:14px;background:var(--hover);text-align:left}.stat b{display:block;font-size:26px;letter-spacing:-.02em}.stat span{color:var(--mut);font-size:12.5px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row .t{flex:1;min-width:0}.row .t b{display:block}.row .t span{color:var(--mut);font-size:12.5px}
+.btn{height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:7px}.btn:hover{background:var(--hover)}.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}.btn.dng{color:var(--bad)}.btn:disabled{opacity:.5;cursor:default}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}.sw.on{background:var(--acc)}.sw.on::after{left:21px}
+html:not([data-anim=off]) .sw,html:not([data-anim=off]) .sw::after{transition:all .16s}
+input[type=text],input[type=search],select,textarea{height:36px;padding:0 12px;min-width:0}textarea{height:auto;padding:10px 12px;width:100%;box-sizing:border-box}
+.msg{margin:10px 0 0;color:var(--mut);min-height:20px}.msg.bad{color:var(--bad)}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+pre.log{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Consolas,monospace;max-height:420px;overflow:auto;margin:0;padding:12px;border-radius:12px;background:var(--hover)}
+.fav{width:18px;height:18px;border-radius:5px;flex:none}
+.chk{width:18px;height:18px;accent-color:var(--acc)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.act{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.act .btn{justify-content:flex-start;height:42px}
+html:not([data-anim=off]) .card{animation:up .4s cubic-bezier(.2,.8,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-anim=off] *{animation:none!important;transition:none!important}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<h1><span data-i="star" data-s="28"></span>Bookmarks</h1><p class="sub" id="cnt"></p>
+<div class="card"><div class="bar"><input type="search" id="q" placeholder="Search bookmarks..." aria-label="Search bookmarks" style="flex:1;min-width:180px"><select id="fd" aria-label="Folder"></select><button class="btn" id="nf">New folder</button><button class="btn" id="open">Open all shown</button><button class="btn" id="imp">Import</button><button class="btn" id="exp">Export</button><button class="btn dng" id="rm">Delete shown</button></div><div id="l"></div></div><div class="msg" id="msg"></div></main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function ic(n,s){return typeof window.icon==="function"?window.icon(n,s):""}
+function say(t,bad){var m=$("msg");if(m){m.textContent=t||"";m.className="msg"+(bad?" bad":"")}}
+function copy(t){function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(fb);else fb()}
+function openPage(n){sps.send("openPage",{name:n})}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
+
+var B=[],q="",fd="";
+async function load(){var r=await sps.send("storeGet",{key:"bookmarks"}).catch(function(){return{}});B=((r&&r.value)||[]).filter(function(b){return b&&b.url});draw()}
+function save(){return sps.send("storeSet",{key:"bookmarks",value:B})}
+function shown(){var s=q.toLowerCase();return B.map(function(b,i){return{b:b,i:i}}).filter(function(x){return(!fd||(x.b.folder||"")===fd)&&(!s||((x.b.title||"")+" "+x.b.url).toLowerCase().indexOf(s)>=0)})}
+function draw(){var folders=Array.from(new Set(B.map(function(b){return b.folder||""}).filter(Boolean))).sort();
+  $("fd").innerHTML='<option value="">All folders</option>'+folders.map(function(f){return'<option'+(f===fd?" selected":"")+' value="'+esc(f)+'">'+esc(f)+'</option>'}).join("");
+  var l=shown();$("cnt").textContent=B.length+" bookmark"+(B.length===1?"":"s")+(l.length!==B.length?" \u00b7 "+l.length+" shown":"");
+  $("l").innerHTML=l.length?l.map(function(x){return'<div class="row" data-ix="'+x.i+'"><img class="fav" alt="" src="https://www.google.com/s2/favicons?domain='+encodeURIComponent(host(x.b.url))+'&sz=32" onerror="this.style.visibility=\'hidden\'"><div class="t"><b>'+esc(x.b.title||x.b.url)+'</b><span>'+esc(x.b.url)+(x.b.folder?" \u00b7 "+esc(x.b.folder):"")+'</span></div><button class="btn" data-a="go">Open</button><button class="btn" data-a="ed">Edit</button><button class="btn dng" data-a="del">Delete</button></div>'}).join(""):'<div class="empty">'+(B.length?"No bookmark matches.":"No bookmarks yet. Press Ctrl+D on a page to add one.")+'</div>'}
+$("q").oninput=function(){q=$("q").value;draw()};$("fd").onchange=function(){fd=$("fd").value;draw()};
+$("l").addEventListener("click",async function(e){var b=e.target.closest("[data-a]");if(!b)return;var row=b.closest(".row"),i=+row.dataset.ix,it=B[i];
+  if(b.dataset.a==="go")sps.send("openUrl",{url:it.url});
+  else if(b.dataset.a==="del"){B.splice(i,1);await save();draw()}
+  else{row.innerHTML='<div class="t" style="display:grid;gap:6px"><input type="text" id="et" value="'+esc(it.title||"")+'" aria-label="Title"><input type="text" id="eu" value="'+esc(it.url)+'" aria-label="Address"><input type="text" id="ef" value="'+esc(it.folder||"")+'" placeholder="Folder (optional)" aria-label="Folder"></div><button class="btn pri" id="es">Save</button><button class="btn" id="ec">Cancel</button>';
+    $("es").onclick=async function(){var u=$("eu").value.trim();if(!/^https?:\/\//i.test(u)){say("The address must start with http:// or https://",true);return}it.title=$("et").value.trim()||u;it.url=u;var f=$("ef").value.trim();if(f)it.folder=f;else delete it.folder;await save();say("Saved.");draw()};$("ec").onclick=draw}});
+$("nf").onclick=async function(){var n=prompt("Folder name");if(!n||!n.trim())return;fd=n.trim();var tl=await sps.send("taskList",{});var a=((tl&&(tl.tabs||tl.list))||[]).find(function(t){return t.active});say("Folder \u201c"+fd+"\u201d is ready: "+(a?"move a bookmark into it with Edit.":"use Edit on a bookmark to put it in.")+" Empty folders are not kept.");draw()};
+$("open").onclick=function(){var l=shown();if(l.length>20&&!confirm("Open "+l.length+" tabs?"))return;sps.send("openMulti",{text:l.map(function(x){return x.b.url}).join("\n")});say("Opening "+l.length+" bookmark(s).")};
+$("rm").onclick=async function(){var l=shown();if(!l.length||!confirm("Delete "+l.length+" bookmark(s)?"))return;var del=new Set(l.map(function(x){return x.i}));B=B.filter(function(_,i){return!del.has(i)});await save();draw()};
+$("exp").onclick=function(){var h='<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n'+B.map(function(b){return'<DT><A HREF="'+esc(b.url)+'">'+esc(b.title||b.url)+'</A>'}).join("\n")+'\n</DL><p>\n';copy(h);say("Bookmarks copied as an HTML file text. Paste it into a file to keep it, or use Settings > Export.")};
+$("imp").onclick=function(){sps.send("bmImport",{}).then(function(r){say((r&&r.message)||"Import finished.");load()})};
+load();
+
+</script></body></html>

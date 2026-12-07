@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Task manager</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css"><link rel="stylesheet" href="../assets/fav.css">
+<style>
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:22px 18px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:26px 0 8px}
+.mut{color:var(--mut);font-size:12.5px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 12px;font-size:12.5px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:7px}
+.row .t{flex:1;min-width:0}.row .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t span{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:11.5px;padding:2px 9px;border-radius:999px;background:var(--acc-soft);color:var(--fg)}
+button.b{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;font:inherit}
+button.b:hover{background:var(--acc-soft)}button.b.dng{color:var(--bad)}button.b:disabled{opacity:.45;cursor:default}
+html:not([data-anim=off]) button.b{transition:background var(--d-fast,.12s),transform var(--d-fast,.12s)}html:not([data-anim=off]) button.b:active{transform:scale(.97)}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:300px;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--fg);color:var(--surface);padding:9px 16px;border-radius:10px;opacity:0;pointer-events:none}
+#toast.on{opacity:1}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc)}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<h1>Task manager</h1>
+<div class="mut">Every open tab, what state it is in, and the memory the browser uses. Private tabs are shown without title or address.</div>
+<div id="off" class="row" hidden>The task manager is turned off. Turn it on in Settings &gt; Performance.</div>
+<div id="sum" class="chips"></div>
+<div id="mon" hidden><div class="mut" id="monTxt"></div><div class="bar"><i id="monBar" style="width:0"></i></div></div>
+<h2>Tabs</h2><div id="list"></div>
+<h2>Error log</h2>
+<div class="chips"><button class="b" id="logOpen"><span data-i="file" data-s="16"></span>Open file</button><button class="b" id="logRef"><span data-i="refresh" data-s="16"></span>Refresh</button><button class="b dng" id="logClr"><span data-i="trash" data-s="16"></span>Clear</button></div>
+<pre id="log">Loading…</pre>
+<div id="toast"></div>
+</main>
+<script>window.SPS_SETTINGS_CMD = "uiSettings";</script>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script><script src="../assets/fav.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function toast(m){var t=$("toast");t.textContent=m;t.className="on";clearTimeout(toast.t);toast.t=setTimeout(function(){t.className=""},3200)}
+var peak=0,timer=0;
+function load(){
+  sps.send("taskList",{}).then(function(r){
+    if(!r||r.disabled){$("off").hidden=false;$("list").innerHTML="";$("sum").innerHTML="";return}
+    $("off").hidden=true;
+    var tabs=r.tabs||[];peak=Math.max(peak,r.memoryMb||0);
+    $("sum").innerHTML='<span class="chip">'+tabs.length+' tabs</span><span class="chip">'+(r.memoryMb||0)+' MB in use</span>'+(r.energy?'<span class="chip">Energy saver on</span>':'')+(r.wake?'<span class="chip">Wake lock on</span>':'');
+    $("mon").hidden=!r.monitor;
+    if(r.monitor){$("monTxt").textContent="Memory now "+(r.memoryMb||0)+" MB, highest since this page opened "+peak+" MB";$("monBar").style.width=Math.min(100,Math.round((r.memoryMb||0)*100/Math.max(peak,1)))+"%"}
+    $("list").innerHTML=tabs.map(function(t){
+      var web=!t.internal&&!t.priv&&t.url;
+      var ic=t.priv?window.SPSFav.letter("P",18):t.internal?window.SPSFav.letter("S",18):window.SPSFav.html(t.url,18);
+      return '<div class="row" data-id="'+t.id+'">'+ic+'<div class="t"><b>'+esc(t.title||"Tab")+'</b><span>'+esc(t.url||"")+'</span></div>'
+        +(t.audible?'<span class="st">Sound</span>':'')+(t.pinned?'<span class="st">Pinned</span>':'')+'<span class="st">'+esc(t.state)+'</span>'
+        +'<button class="b" data-a="'+(t.state==="sleeping"?"taskWake":"taskSleep")+'" '+(t.state==="active"||t.internal?'disabled':'')+'>'+(t.state==="sleeping"?"Wake":"Sleep")+'</button>'
+        +'<button class="b dng" data-a="taskClose">End</button></div>';
+    }).join("")||'<div class="mut">No tabs.</div>';
+  });
+}
+$("list").addEventListener("click",function(e){
+  var b=e.target.closest("button[data-a]");if(!b||b.disabled)return;
+  var id=+b.closest(".row").getAttribute("data-id");
+  sps.send(b.getAttribute("data-a"),{id:id}).then(function(r){if(r&&r.message)toast(r.message);setTimeout(load,300)});
+});
+function loadLog(){sps.send("errorLog",{}).then(function(r){$("log").textContent=(r&&r.text)||"No errors recorded."})}
+$("logRef").onclick=loadLog;
+$("logOpen").onclick=function(){sps.send("errorLog",{open:true})};
+$("logClr").onclick=function(){sps.send("errorLog",{clear:true}).then(loadLog)};
+if(window.fillIcons)fillIcons();
+load();loadLog();timer=setInterval(load,3000);
+</script></body></html>

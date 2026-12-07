@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><title>SPS status</title>
+<link rel="stylesheet" href="assets/theme.css"><link rel="stylesheet" href="assets/icons.css"><link rel="stylesheet" href="assets/anim.css">
+<style>
+html,body{margin:0;height:26px;overflow:hidden}
+body{display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--bar);border-top:1px solid var(--line);font-size:12px;color:var(--mut);white-space:nowrap}
+#link{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
+.pill{padding:1px 8px;border-radius:10px;background:var(--hover)}
+#sp[hidden],#pv[hidden]{display:none}
+</style></head><body>
+<span id="link">Ready</span><span class="pill" id="bl" hidden></span><span class="pill" id="sp" hidden>Private</span><span class="pill" id="tc"></span>
+<script src="assets/icons.js"></script><script src="assets/bridge.js"></script><script src="assets/anim.js"></script>
+<script>
+var $=function(i){return document.getElementById(i)},idle="Ready";
+sps.on("link",function(t){$("link").dataset.hover=t?"1":"";$("link").textContent=t||idle});
+sps.on("state",function(s){
+  var U=window.SPS_UI||{};
+  $("tc").hidden=U.tabCount===false;$("tc").textContent=(s.tabs||[]).length+((s.tabs||[]).length===1?" tab":" tabs");
+  $("bl").hidden=!s.blocked;$("bl").textContent=s.blocked+" blocked";
+  $("sp").hidden=!s.priv;
+  idle=s.nav&&s.nav.loading?"Loading...":"Ready";
+  if(!$("link").dataset.hover)$("link").textContent=idle;
+});
+sps.send("uiReady");
+</script></body></html>

@@ -1,0 +1,239 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Extensions</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css"><link rel="stylesheet" href="../assets/fav.css">
+<style>
+html,body{height:100%;margin:0}body{background:var(--surface);color:var(--fg);font-family:var(--font);overflow:auto}
+.wrap{max-width:900px;margin:0 auto;padding:28px 20px 60px}
+h1{margin:0 0 4px;font-size:26px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}.sub{color:var(--mut);margin:0 0 20px;font-size:14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto}
+.tab{border:0;background:none;color:var(--mut);font:600 14px var(--font);padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;transition:color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease)}
+.tab:hover{color:var(--fg)}.tab.on{color:var(--acc);border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:16px}.card p{margin:4px 0 12px;color:var(--mut);font-size:13.5px;line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],textarea,select{background:var(--bar);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:0 12px;font:14px var(--font);outline:0;user-select:text;box-sizing:border-box;transition:border-color var(--d-fast) var(--ease),box-shadow var(--d-fast) var(--ease)}
+input[type=text],select{height:38px}input[type=text]{flex:1;min-width:200px}textarea{padding:10px 12px;width:100%}
+input:focus,textarea:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+button.b{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 16px;border-radius:19px;border:1px solid var(--line);background:var(--bar);color:var(--fg);font:600 13.5px var(--font);cursor:pointer;transition:background var(--d-fast) var(--ease),transform var(--d-fast) var(--ease),filter var(--d-fast) var(--ease)}
+button.b:hover{background:var(--hover)}button.b:active{transform:scale(.97)}button.b.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}button.b.pri:hover{filter:brightness(1.08)}button.b.dng{color:var(--bad)}button.b:disabled{opacity:.55;cursor:default}
+html[data-anim=off] button.b,html[data-anim=off] .tab{transition:none}html[data-anim=off] button.b:active{transform:none}
+.ext{flex-wrap:wrap;display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--card);margin-bottom:10px;transition:border-color var(--d-fast) var(--ease),box-shadow var(--d-med) var(--ease)}
+.ext:hover{border-color:var(--acc);box-shadow:0 4px 18px rgba(15,23,42,.08)}.ext.off{opacity:.7}
+.ext .nm{font-weight:650;font-size:15px}.ext .ver{color:var(--mut);font-size:12px;margin-left:6px;font-weight:400}.ext .ds{color:var(--mut);font-size:13px;margin:3px 0;line-height:1.4}.ext .warn{color:var(--warn,#b45309);font-size:12.5px;margin-top:4px}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}.chip{font-size:11.5px;padding:2px 8px;border-radius:9px;background:var(--hover);color:var(--mut)}.chip.acc{background:var(--acc-soft);color:var(--acc)}
+.ext .main{flex:1;min-width:0}.ext .acts{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.sw{width:40px;height:23px;border-radius:12px;border:0;background:var(--line);position:relative;cursor:pointer;transition:background var(--d-fast) var(--ease)}.sw i{position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform var(--d-fast) var(--ease)}.sw.on{background:var(--acc)}.sw.on i{transform:translateX(17px)}
+.ib{height:32px;padding:0 10px;border-radius:9px;border:0;background:none;color:var(--mut);cursor:pointer;display:inline-flex;align-items:center;gap:5px;font:13px var(--font)}.ib:hover{background:var(--hover);color:var(--fg)}.ib.sure{color:var(--bad)}
+.empty{text-align:center;color:var(--mut);padding:44px 10px}
+label.f{display:block;font-size:12.5px;color:var(--mut);margin:12px 0 5px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;background:var(--bar);color:var(--fg);padding:0 14px;height:36px;font:13.5px var(--font);cursor:pointer}.seg button.on{background:var(--acc);color:var(--acc-fg)}
+#code{font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;min-height:260px;resize:vertical;tab-size:2;white-space:pre}
+.hint{color:var(--mut);font-size:12px;margin-top:5px;line-height:1.45}.hint code,.card p code{background:var(--hover);padding:1px 5px;border-radius:5px;font-size:12px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(10px);background:var(--fg);color:var(--surface);padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;max-width:min(560px,90vw);font-size:13.5px;transition:opacity var(--d-med) var(--ease),transform var(--d-med) var(--ease);z-index:9}
+#toast.on{opacity:1;transform:translateX(-50%)}#toast.bad{background:var(--bad);color:#fff}
+.pane{display:none}.pane.on{display:block}html[data-anim=on] .pane.on{animation:fade var(--d-med) var(--ease) both}@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (max-width:620px){.ext{flex-direction:column}.ext .acts{justify-content:flex-start}}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body>
+<div class="wrap">
+  <h1><span data-i="puzzle" data-s="28"></span>Extensions</h1>
+  <p class="sub">Install extensions from the Chrome Web Store, add your own files, or write an extension right here.</p>
+  <div class="tabs" role="tablist"><button class="tab on" data-p="list" role="tab">Installed</button><button class="tab" data-p="add" role="tab">Add</button><button class="tab" data-p="write" role="tab" id="tabw">Write your own</button></div>
+
+  <section class="pane on" id="p-list"><div class="row" style="margin-bottom:12px"><button class="b" id="upd"><span data-i="download" data-s="16"></span>Check for updates</button><span class="hint" id="updm" style="margin:0"></span></div><div id="list"></div></section>
+
+  <section class="pane" id="p-add">
+    <div class="card"><h2>Chrome Web Store</h2>
+      <p>Open an extension on the Chrome Web Store, copy its address (or just its id) and paste it here. Or open the extension's page in a tab and use the puzzle button in the toolbar: <b>Add ... to SPS Browser</b>.</p>
+      <div class="row"><input type="text" id="store" placeholder="https://chromewebstore.google.com/detail/... or a 32-letter id" aria-label="Chrome Web Store link or id"><button class="b pri" id="storego">Add to SPS Browser</button><button class="b" id="storeopen"><span data-i="external" data-s="16"></span>Open the Chrome Web Store</button></div>
+      <p class="hint" style="margin-bottom:0">SPS Browser runs the page scripts, styles and block rules of an extension (ad blockers, dark modes, page tweaks, readers). An extension's background worker, toolbar popup and options page are not run; the extension tells you when it has those.</p>
+    </div>
+    <div class="card"><h2>From a file, a link or a folder</h2>
+      <p>A <code>.zip</code> or <code>.crx</code> package, an https link to one (for example a GitHub release), an old SPS <code>.json</code> package, or an unpacked folder on this computer.</p>
+      <div class="row"><input type="file" id="file" accept=".zip,.crx,.json" hidden><button class="b" id="pick"><span data-i="upload" data-s="16"></span>Choose a file</button><span class="hint" id="picked" style="margin:0"></span></div>
+      <div class="row" style="margin-top:10px"><input type="text" id="src" placeholder="https://example.com/extension.zip or C:\extensions\my-extension" aria-label="Link or folder"><button class="b" id="srcgo">Add</button></div>
+      <p class="hint" style="margin-bottom:0">Folders need "Allow unpacked extensions" in Settings > Sync and extensions.</p>
+    </div>
+  </section>
+
+  <section class="pane" id="p-write">
+    <div class="card"><h2 id="wtitle">Write an extension</h2>
+      <p>Your extension is plain JavaScript or CSS. It runs on the sites you list, or when you click its button. It is saved in your profile and can be exported as a file.</p>
+      <label class="f" for="name">Name</label><input type="text" id="name" maxlength="60" placeholder="My extension" style="width:100%">
+      <label class="f" for="desc">Description (optional)</label><input type="text" id="desc" maxlength="200" style="width:100%">
+      <div class="row" style="margin-top:12px;gap:18px;align-items:flex-end">
+        <div><label class="f" style="margin-top:0">Type</label><div class="seg" id="segtype"><button data-v="js" class="on">JavaScript</button><button data-v="css">CSS</button></div></div>
+        <div><label class="f" style="margin-top:0">Runs</label><div class="seg" id="segrun"><button data-v="page" class="on">On matching sites</button><button data-v="click">When I click its button</button></div></div>
+        <div><label class="f" style="margin-top:0" for="runat">Start</label><select id="runat"><option value="document_idle">After the page loads</option><option value="document_start">Before the page loads</option></select></div>
+      </div>
+      <div id="sitesbox"><label class="f" for="match">Sites</label><input type="text" id="match" placeholder="example.com, *.github.com, https://news.site/*  (empty or * = every site)" style="width:100%"><div class="hint">Use a site name like <code>example.com</code> (also covers its subdomains), a path like <code>example.com/docs/*</code>, a full pattern like <code>https://*.example.com/*</code>, or <code>*</code> for every site. Separate several with commas.</div></div>
+      <label class="f" for="code">Code</label><textarea id="code" spellcheck="false" placeholder="document.body.style.outline = '3px solid orange';"></textarea>
+      <div class="row" style="margin-top:12px"><label style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px"><button class="sw" id="tb" role="switch" aria-checked="false" type="button"><i></i></button>Show a button for it in the toolbar</label><span style="flex:1"></span>
+        <select id="example" aria-label="Insert an example"><option value="">Insert an example &hellip;</option><option value="links">Highlight every link (JavaScript)</option><option value="dark">Simple dark page (CSS)</option><option value="focus">Hide sticky bars and pop-ups (CSS)</option></select></div>
+      <div class="row" style="margin-top:14px"><button class="b pri" id="save"><span data-i="check" data-s="16"></span><span id="savetxt">Save extension</span></button><button class="b" id="export" hidden><span data-i="download" data-s="16"></span>Export</button><button class="b" id="reset">New</button></div>
+    </div>
+  </section>
+</div>
+<div id="toast" role="status"></div>
+<script>window.SPS_SETTINGS_CMD = "uiSettings";</script>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script><script src="../assets/fav.js"></script>
+<script>
+var $ = function (i) { return document.getElementById(i); };
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+fillIcons(document);
+var EXT = [], CFG = {}, W = { id: "", type: "js", run: "page", toolbar: false }, pinned = [];
+var EXAMPLES = {
+  links: { type: "js", name: "Highlight links", code: "// Draws an orange outline around every link on the page.\ndocument.querySelectorAll('a[href]').forEach(function (a) {\n  a.style.outline = '2px solid orange';\n  a.style.outlineOffset = '2px';\n});\n" },
+  dark: { type: "css", name: "Simple dark page", code: "html { filter: invert(1) hue-rotate(180deg); background: #fff; }\nimg, video, picture, canvas, svg { filter: invert(1) hue-rotate(180deg); }\n" },
+  focus: { type: "css", name: "Hide sticky bars and pop-ups", code: "[class*=\"cookie\" i], [id*=\"cookie\" i], [class*=\"popup\" i], [class*=\"modal-backdrop\" i], [class*=\"newsletter\" i] { display: none !important; }\nbody { overflow: auto !important; }\n" }
+};
+function toast(msg, bad) { var t = $("toast"); t.textContent = msg; t.className = "on" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(function () { t.className = ""; }, bad ? 6000 : 3500); }
+function reply(r) { toast((r && r.message) || (r && r.ok === false ? "That did not work." : "Done."), !(r && r.ok)); return r; }
+function show(p) {
+  [].forEach.call(document.querySelectorAll(".tab"), function (b) { b.classList.toggle("on", b.dataset.p === p); b.setAttribute("aria-selected", b.dataset.p === p); });
+  [].forEach.call(document.querySelectorAll(".pane"), function (s) { s.classList.toggle("on", s.id === "p-" + p); });
+  try { history.replaceState(null, "", p === "write" ? "#new" : "#"); } catch (e) {}
+}
+[].forEach.call(document.querySelectorAll(".tab"), function (b) { b.addEventListener("click", function () { show(b.dataset.p); }); });
+
+$("upd").addEventListener("click", function () { var b = $("upd"); b.disabled = true; $("updm").textContent = "Checking the Chrome Web Store..."; sps.send("extCheckUpdates", {}).then(function (r) { b.disabled = false; r = r || {}; $("updm").textContent = r.message || ""; if (r.updated) load(); }).catch(function () { b.disabled = false; $("updm").textContent = "Could not check."; }); });
+function load() {
+  sps.send("extShortcutGet").then(function (d) { KEYS = d || {}; }).catch(function () {});
+  return Promise.all([sps.send("extList"), sps.send("uiSettings")]).then(function (a) {
+    EXT = (a[0] && a[0].list) || []; CFG = a[0] || {}; pinned = (a[1] && a[1].pinned) || [];
+    draw();
+  });
+}
+function srcLabel(x) { return x.custom ? "Written here" : x.source === "store" ? "Chrome Web Store" : x.source === "folder" ? "Folder" : x.source === "link" ? "Link" : "File"; }
+var KEYS = {};
+var PERM = { storage: "Keep its own settings on this computer", tabs: "See the address and title of your tabs", activeTab: "Use the page you click it on", scripting: "Run its scripts in pages", cookies: "Read and change cookies", history: "Read your history", bookmarks: "Read and change your bookmarks", downloads: "Manage downloads", notifications: "Show notifications", webRequest: "Watch the requests pages make", declarativeNetRequest: "Block or change requests (like an ad blocker)", clipboardWrite: "Copy to your clipboard", clipboardRead: "Read your clipboard", contextMenus: "Add items to the right-click menu", alarms: "Run timers", "<all_urls>": "Read and change every web site" };
+function showPerms(x) {
+  var l = (x.perms || []).filter(function (p) { return typeof p === "string"; }), sites = x.custom ? [x.match || "every site"] : [];
+  var h = '<b>' + esc(x.name) + '</b> can:<ul style="margin:8px 0 0;padding-left:20px">' + (l.length ? l.map(function (p) { return "<li><b>" + esc(p) + "</b>: " + esc(PERM[p] || (/^(https?|\*):/.test(p) ? "Read and change pages on " + p : "Use the \u201c" + p + "\u201d feature")) + "</li>"; }).join("") : "<li>Nothing special: no extra permissions.</li>") + (sites.length ? "<li>Run on: <b>" + esc(sites.join(", ")) + "</b></li>" : "") + (x.scripts ? "<li>Run " + (x.scripts | 0) + " script group(s) in the pages it matches</li>" : "") + "</ul>";
+  var box = document.getElementById("permbox"); if (!box) { box = document.createElement("div"); box.id = "permbox"; box.className = "warn"; box.style.cssText = "margin:12px 0;padding:14px 16px;border-radius:14px"; $("list").parentNode.insertBefore(box, $("list")); }
+  box.innerHTML = h + '<p><button class="b" id="permx">Close</button></p>'; document.getElementById("permx").onclick = function () { box.remove(); }; box.scrollIntoView({ block: "nearest" });
+}
+function draw() {
+  $("list").innerHTML = EXT.length ? EXT.map(function (x) {
+    var on = !!x.enabled, perms = (x.perms || []).filter(function (p) { return typeof p === "string"; }).slice(0, 8);
+    return '<div class="ext' + (on ? "" : " off") + '" data-id="' + esc(x.id) + '">' + SPSFav.letter(x.name || "?", 44) +
+      '<div class="main"><div><span class="nm">' + esc(x.name) + '</span><span class="ver">' + esc(x.version || "") + '</span></div>' +
+      (x.description ? '<div class="ds">' + esc(x.description) + '</div>' : "") + (x.note ? '<div class="warn">' + esc(x.note) + '</div>' : "") +
+      '<div class="chips"><span class="chip acc">' + srcLabel(x) + '</span>' + (KEYS[x.id] ? '<span class="chip">' + esc(KEYS[x.id].replace(/\+/g, " + ")) + '</span>' : "") + (x.custom ? '<span class="chip">' + (x.run === "click" ? "runs when you click it" : "runs on " + esc(x.match || "every site")) + '</span>' : '<span class="chip">' + (x.scripts | 0) + ' script group' + ((x.scripts | 0) === 1 ? "" : "s") + '</span>' + ((x.rules | 0) ? '<span class="chip">' + (x.rules | 0) + ' block rules</span>' : "")) +
+      perms.map(function (p) { return '<span class="chip">' + esc(p) + '</span>'; }).join("") + '</div></div>' +
+      '<div class="acts">' + (x.custom && x.run === "click" && on ? '<button class="ib" data-a="run" title="Run on the current page"><span data-i="play" data-s="15"></span>Run</button>' : "") +
+      (CFG.dev && x.src_path !== undefined ? '<button class="ib" data-a="reload" title="Copy the folder again">Reload</button>' : "") + (CFG.dev ? '<button class="ib" data-a="manifest">Manifest</button>' : "") +
+      (x.custom ? '<button class="ib" data-a="edit"><span data-i="edit" data-s="15"></span>Edit</button><button class="ib" data-a="export"><span data-i="download" data-s="15"></span>Export</button>' : "") +
+      '<button class="ib" data-a="perm" title="What this extension may do">Permissions</button><button class="ib" data-a="keys" title="A keyboard shortcut that runs it">Shortcut</button>' +
+      '<button class="ib" data-a="del"><span data-i="trash" data-s="15"></span>Remove</button>' +
+      '<button class="sw' + (on ? " on" : "") + '" role="switch" aria-checked="' + on + '" data-a="tog" title="' + (on ? "Turn off" : "Turn on") + '"><i></i></button></div></div>';
+  }).join("") : '<div class="empty"><div style="font-size:44px;opacity:.5" data-i="puzzle" data-s="44"></div><p><b>No extensions yet</b></p><p>Add one from the Chrome Web Store, or write your own.</p><div class="row" style="justify-content:center"><button class="b pri" data-go="add">Add an extension</button><button class="b" data-go="write">Write your own</button></div></div>';
+  fillIcons($("list"));
+}
+$("list").addEventListener("click", function (e) {
+  var go = e.target.closest("[data-go]"); if (go) { show(go.dataset.go); return; }
+  var b = e.target.closest("[data-a]"), row = e.target.closest(".ext"); if (!b || !row) return;
+  var id = row.dataset.id, x = EXT.filter(function (y) { return y.id === id; })[0]; if (!x) return;
+  var a = b.dataset.a;
+  if (a === "perm") { showPerms(x); return; }
+  if (a === "keys") { var k = prompt("Keyboard shortcut for " + x.name + "\n\nUse Ctrl or Alt plus a letter, digit or F-key, for example Ctrl+Shift+K. Leave empty to remove it.", KEYS[id] || ""); if (k === null) return; sps.send("extShortcutSet", { id: id, keys: k.trim() }).then(function (r) { toast((r && r.message) || "Done."); sps.send("extShortcutGet").then(function (d) { KEYS = d || {}; draw(); }); }); return; }
+  if (a === "tog") sps.send("extToggle", { id: id, enabled: !x.enabled }).then(load);
+  else if (a === "run") sps.send("extRun", { id: id }).then(reply);
+  else if (a === "edit") openEditor(id);
+  else if (a === "reload") sps.send("extReload", { id: id }).then(function (r) { reply(r); load(); });
+  else if (a === "manifest") sps.send("extManifest", { id: id }).then(function (r) { if (!r || !r.ok) return reply(r); var old = row.querySelector("pre.mf"); if (old) { old.remove(); return; } var pre = document.createElement("pre"); pre.className = "mf"; pre.style.cssText = "flex-basis:100%;max-height:260px;overflow:auto;margin:8px 0 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap"; pre.textContent = r.text; row.appendChild(pre); });
+  else if (a === "export") sps.send("extExport", { id: id }).then(function (r) { if (!r || !r.ok) return reply(r); download((x.name || "extension").replace(/[^\w.-]+/g, "_") + ".json", r.json); });
+  else if (a === "del") {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.classList.add("sure"); b.textContent = "Sure? Click again"; setTimeout(function () { if (b.isConnected) { b.dataset.sure = ""; b.classList.remove("sure"); b.innerHTML = '<span data-i="trash" data-s="15"></span>Remove'; fillIcons(b); } }, 3000); }
+    else sps.send("extRemove", { id: id }).then(function () { toast(x.name + " was removed."); load(); });
+  }
+});
+function download(name, text) {
+  var u = URL.createObjectURL(new Blob([text], { type: "application/json" })), a = document.createElement("a");
+  a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000);
+}
+
+// ---- add ----
+$("storeopen").addEventListener("click", function () { sps.send("openUrl", { url: "https://chromewebstore.google.com/" }); });
+function installFrom(cmd, args, btn) {
+  btn.disabled = true; toast("Working \u2026");
+  return sps.send(cmd, args).then(function (r) { reply(r); btn.disabled = false; if (r && r.ok) load(); return r; }).catch(function () { btn.disabled = false; toast("That did not work.", true); });
+}
+$("storego").addEventListener("click", function () { var v = $("store").value.trim(); if (!v) { toast("Paste a Chrome Web Store link or id first.", true); return; } installFrom("extInstallStore", { text: v }, $("storego")).then(function (r) { if (r && r.ok) { $("store").value = ""; show("list"); } }); });
+$("store").addEventListener("keydown", function (e) { if (e.key === "Enter") $("storego").click(); });
+$("srcgo").addEventListener("click", function () { var v = $("src").value.trim(); if (!v) { toast("Type a link or a folder first.", true); return; } installFrom("extInstallPackage", { src: v }, $("srcgo")).then(function (r) { if (r && r.ok) { $("src").value = ""; show("list"); } }); });
+$("src").addEventListener("keydown", function (e) { if (e.key === "Enter") $("srcgo").click(); });
+$("pick").addEventListener("click", function () { $("file").click(); });
+$("file").addEventListener("change", function () {
+  var f = this.files[0]; if (!f) return;
+  if (f.size > 8 * 1024 * 1024) { toast("This file is bigger than 8 MB. Use its folder or a link instead.", true); this.value = ""; return; }
+  $("picked").textContent = f.name;
+  var rd = new FileReader();
+  rd.onload = function () {
+    var s = String(rd.result), b64 = s.slice(s.indexOf(",") + 1);
+    installFrom("extInstallData", { b64: b64 }, $("pick")).then(function (r) { $("file").value = ""; $("picked").textContent = ""; if (r && r.ok) show("list"); });
+  };
+  rd.onerror = function () { toast("The file could not be read.", true); };
+  rd.readAsDataURL(f);
+});
+
+// ---- write ----
+function seg(id, key) {
+  $(id).addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; W[key] = b.dataset.v; syncForm(); });
+}
+seg("segtype", "type"); seg("segrun", "run");
+function syncForm() {
+  [].forEach.call($("segtype").children, function (b) { b.classList.toggle("on", b.dataset.v === W.type); });
+  [].forEach.call($("segrun").children, function (b) { b.classList.toggle("on", b.dataset.v === W.run); });
+  $("sitesbox").style.display = W.run === "click" ? "none" : "";
+  $("runat").disabled = W.run === "click";
+  $("tb").classList.toggle("on", W.toolbar); $("tb").setAttribute("aria-checked", W.toolbar);
+  $("code").placeholder = W.type === "css" ? "body { background: #fffbe6; }" : "document.body.style.outline = '3px solid orange';";
+  $("wtitle").textContent = W.id ? "Edit extension" : "Write an extension"; $("savetxt").textContent = W.id ? "Save changes" : "Save extension"; $("export").hidden = !W.id;
+}
+$("tb").addEventListener("click", function () { W.toolbar = !W.toolbar; syncForm(); });
+function resetEditor() { W = { id: "", type: "js", run: "page", toolbar: false }; $("name").value = ""; $("desc").value = ""; $("match").value = ""; $("code").value = ""; $("runat").value = "document_idle"; $("example").value = ""; syncForm(); }
+$("reset").addEventListener("click", resetEditor);
+$("example").addEventListener("change", function () {
+  var ex = EXAMPLES[this.value]; if (!ex) return;
+  if ($("code").value.trim()) { toast("The code box is not empty. Click New first, or clear it.", true); this.value = ""; return; }
+  W.type = ex.type; if (!$("name").value.trim()) $("name").value = ex.name; $("code").value = ex.code; this.value = ""; syncForm();
+});
+$("code").addEventListener("keydown", function (e) {
+  if (e.key !== "Tab" || e.ctrlKey || e.altKey) return;
+  e.preventDefault(); var s = this.selectionStart, t = this.selectionEnd; this.value = this.value.slice(0, s) + "  " + this.value.slice(t); this.selectionStart = this.selectionEnd = s + 2;
+});
+function openEditor(id) {
+  sps.send("extGet", { id: id }).then(function (r) {
+    if (!r || !r.ok) { reply(r); return; }
+    var x = r.ext;
+    W = { id: x.id, type: x.type === "css" ? "css" : "js", run: x.run === "click" ? "click" : "page", toolbar: pinned.indexOf(x.id) >= 0 };
+    $("name").value = x.name || ""; $("desc").value = x.description || ""; $("match").value = x.match || ""; $("code").value = x.code || ""; $("runat").value = x.run_at || "document_idle";
+    syncForm(); show("write");
+    try { history.replaceState(null, "", "#edit-" + x.id); } catch (e) {}
+  });
+}
+$("save").addEventListener("click", function () {
+  var btn = this;
+  if (!$("name").value.trim()) { toast("Give the extension a name.", true); $("name").focus(); return; }
+  if (!$("code").value.trim()) { toast("Write some code first.", true); $("code").focus(); return; }
+  btn.disabled = true;
+  sps.send("extSave", { id: W.id, name: $("name").value, description: $("desc").value, type: W.type, run: W.run, run_at: $("runat").value, match: $("match").value, code: $("code").value, toolbar: W.toolbar }).then(function (r) {
+    btn.disabled = false; reply(r);
+    if (r && r.ok) {
+      W.id = r.id;
+      pinnedWith(r.id, W.toolbar);
+      load(); syncForm();
+    }
+  }).catch(function () { btn.disabled = false; toast("Could not save.", true); });
+});
+function pinnedWith(id, on) { var p = pinned.filter(function (x) { return x !== id; }); if (on) p.push(id); pinned = p; return p; }
+$("export").addEventListener("click", function () { if (!W.id) return; sps.send("extExport", { id: W.id }).then(function (r) { if (!r || !r.ok) return reply(r); download(($("name").value || "extension").replace(/[^\w.-]+/g, "_") + ".json", r.json); }); });
+
+load().then(function () {
+  var h = location.hash || "";
+  if (h.indexOf("#edit-") === 0) openEditor(h.slice(6));
+  else if (h === "#new") { resetEditor(); show("write"); }
+  else if (h === "#add") show("add");
+});
+syncForm();
+</script></body></html>

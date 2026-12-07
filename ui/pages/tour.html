@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Welcome to SPS Browser</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto}
+body{background:var(--surface);color:var(--fg);margin:0;font:15px/1.6 var(--font);min-height:100%;display:grid;place-items:center}
+.deck{width:min(640px,92vw);padding:34px 36px 26px;border:1px solid var(--line);border-radius:26px;background:var(--card-glass);backdrop-filter:blur(18px);box-shadow:var(--shadow);margin:30px 0}
+.ic{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:var(--acc-soft);color:var(--acc);margin-bottom:16px}
+h1{font-size:26px;margin:0 0 8px;letter-spacing:-.02em}p{margin:0;color:var(--mut)}p b,p kbd{color:var(--fg)}
+kbd{font:12.5px ui-monospace,Consolas,monospace;padding:2px 7px;border-radius:7px;border:1px solid var(--line);background:var(--card)}
+.step{min-height:170px}
+.dots{display:flex;gap:7px;justify-content:center;margin:20px 0 16px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--acc);width:22px;border-radius:8px}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.btn{height:40px;padding:0 20px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}.btn[hidden]{visibility:hidden;display:inline-block}
+.skip{color:var(--mut);background:none;border:0;cursor:pointer;font:inherit}.skip:hover{color:var(--fg)}
+html:not([data-anim=off]) .step{animation:in .35s cubic-bezier(.2,.8,.2,1)}@keyframes in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+</style></head><body><div class="deck" role="dialog" aria-label="Welcome tour">
+<div class="step" id="step"></div><div class="dots" id="dots"></div>
+<div class="nav"><button class="skip" id="skip">Skip tour</button><span><button class="btn" id="back">Back</button> <button class="btn pri" id="next">Next</button></span></div></div>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+var S=[["spark","Welcome to SPS Browser","A quick one-minute tour so you know where everything is. Use <b>Next</b> and <b>Back</b>, the <kbd>\u2190</kbd> <kbd>\u2192</kbd> keys, or skip any time with <kbd>Esc</kbd>. Replay it later from <b>Help &gt; Take the tour</b>."],
+["home","Your new tab page","Search the web, jump to your favourite sites, see recent pages and bookmarks, and open the private on-device AI assistant."],
+["window","Tabs","Every page opens in a tab. <kbd>Ctrl+T</kbd> new tab, <kbd>Ctrl+W</kbd> close, <kbd>Ctrl+Shift+T</kbd> reopen a closed tab, <kbd>Ctrl+Tab</kbd> switch tabs."],
+["sidebar","Side bar and panels","One click to bookmarks, history, downloads, passwords, notes, extensions and the privacy shield. Show or hide the side bar with <kbd>Ctrl+B</kbd>."],
+["search","Address and search bar","Type a web address or a search. Press <kbd>Ctrl+L</kbd> to jump here. Try <b>@history</b>, <b>@downloads</b> or <b>@settings</b> as shortcuts."],
+["lock","Site security","The lock tells you whether a site is secure. Click it for connection details, permissions and the trust check of the site."],
+["bolt","Quick panel and Easy access","The lightning button switches protections and sleeps tabs in one click. The sliders button shows media controls, photo tools or page tools for the page in front."],
+["wrench","SPS Lab and tools","Page X-Ray, Change Radar and more than 90 small tools. Everything runs on your computer."],
+["download","Downloads","A full manager with speed, time left, pause, resume and retry. Open it any time with <kbd>Ctrl+J</kbd>."],
+["shield","Private and safe","No accounts, no analytics, no telemetry. Passwords, history and notes stay on your computer."],
+["globe","Make it your default?","Open links from other programs in SPS Browser. You can do it now or later from <b>Help &gt; Default browser</b>.","default-browser","Set up default browser"],
+["check","You are all set","<kbd>Ctrl+D</kbd> bookmark, <kbd>Ctrl+F</kbd> find, <kbd>Ctrl+H</kbd> history, <kbd>F12</kbd> developer tools, <kbd>F1</kbd> help. Enjoy browsing: safe, private and fast."]];
+var i=0;
+function draw(){var s=S[i];$("step").innerHTML='<div class="ic"><span data-i="'+s[0]+'" data-s="30"></span></div><h1>'+s[1]+'</h1><p>'+s[2]+'</p>'+(s[3]?'<p style="margin-top:14px"><button class="btn" id="go">'+s[4]+'</button></p>':"");
+  $("dots").innerHTML=S.map(function(_,k){return'<i class="'+(k===i?"on":"")+'"></i>'}).join("");
+  $("back").hidden=i===0;$("next").textContent=i===S.length-1?"Start browsing":"Next";$("skip").style.visibility=i===S.length-1?"hidden":"visible";
+  var g=$("go");if(g)g.onclick=function(){sps.send("openPage",{name:s[3]})};if(window.fillIcons)fillIcons()}
+function done(){sps.send("tourDone",{});sps.send("home",{})}
+$("next").onclick=function(){if(i<S.length-1){i++;draw()}else done()};$("back").onclick=function(){if(i>0){i--;draw()}};$("skip").onclick=done;
+document.addEventListener("keydown",function(e){if(e.key==="ArrowRight")$("next").click();else if(e.key==="ArrowLeft")$("back").click();else if(e.key==="Escape")done()});
+draw();
+</script></body></html>

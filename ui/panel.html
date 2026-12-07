@@ -1,0 +1,159 @@
+<!doctype html><html><head><meta charset="utf-8"><title>SPS panel</title>
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="stylesheet" href="assets/icons.css">
+<link rel="stylesheet" href="assets/anim.css">
+<style>
+html,body{background:var(--bar)}
+body{display:flex;flex-direction:column;border-left:1px solid var(--line)}
+header{height:52px;display:flex;align-items:center;gap:6px;padding:0 10px 0 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:15px;font-weight:650;flex:1}
+nav{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{height:30px;padding:0 12px;border-radius:15px;color:var(--mut);white-space:nowrap;font-weight:550;display:flex;align-items:center;gap:6px}
+nav button:hover{background:var(--hover)}nav button.on{background:var(--acc-soft);color:var(--acc)}
+main{flex:1;overflow:auto;padding:14px 16px 20px;user-select:text}
+h2{display:flex;align-items:center;gap:6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:18px 0 8px;font-weight:650}h2:first-child{margin-top:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:8px 0}
+.row{display:flex;align-items:center;gap:10px;min-height:38px;border-radius:8px;padding:0 8px;cursor:pointer}.row:hover{background:var(--hover)}
+.row small{color:var(--mut);margin-left:auto;white-space:nowrap;padding-left:10px}.row span.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:14px;padding:3px 11px;font-weight:650;font-size:12px}
+.pill.ok{background:rgba(21,127,59,.12);color:var(--ok)}.pill.medium{background:rgba(168,90,0,.14);color:var(--warn)}.pill.high{background:var(--bad);color:#fff}.pill.none{background:var(--hover);color:var(--mut)}
+.primary{background:var(--acc);color:var(--acc-fg);border-radius:8px;height:34px;padding:0 16px;font-weight:600}.primary:hover{filter:brightness(1.08)}
+.ghost{border:1px solid var(--line);border-radius:8px;height:34px;padding:0 14px}.ghost:hover{background:var(--hover)}
+input[type=text],input[type=search],input[type=password],textarea,select{width:100%;background:var(--bg,var(--surface));border:1px solid var(--line);border-radius:8px;padding:8px 11px;color:var(--fg);font:13px var(--font);outline:0;user-select:text}
+input:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+textarea{min-height:90px;resize:vertical}
+.tool{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;cursor:pointer}.tool:hover{background:var(--hover)}.tool b{display:block;font-weight:600}.tool span{color:var(--mut);font-size:12px}
+.sw{width:38px;height:22px;border-radius:11px;background:var(--line);position:relative;flex:none;transition:background .15s}.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw.on{background:var(--acc)}.sw.on::after{left:19px}
+.msg{padding:9px 12px;border-radius:12px;margin:8px 0;white-space:pre-wrap;line-height:1.5}.msg.u{background:var(--acc-soft);margin-left:30px}.msg.a{background:var(--surface);border:1px solid var(--line);margin-right:10px}
+.mut{color:var(--mut)}pre{white-space:pre-wrap;word-break:break-word;font:12px/1.5 Consolas,monospace}
+.toast{position:fixed;left:16px;right:16px;bottom:14px;background:var(--fg);color:var(--bar);padding:10px 14px;border-radius:10px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1}
+.aimodes{display:grid;grid-template-columns:1fr 1fr;gap:6px}.aimode{height:34px;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600}.aimode:hover{background:var(--hover)}.aimode.on{background:var(--acc-soft);color:var(--acc);border-color:var(--acc)}
+.aidesc{margin:8px 2px;font-size:12px}.airow{display:flex;gap:6px;margin-bottom:8px}.aiph{font-size:11px;color:var(--mut);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em}
+.aith{margin:4px 0;color:var(--mut);font-size:12px}.aith div{white-space:pre-wrap;padding:6px 0}.aistep{border-left:3px solid var(--line);padding:4px 8px;margin:6px 0;font-size:12px}.aistep.ok{border-color:var(--ok)}.aistep.error,.aistep.denied,.aistep.blocked{border-color:var(--bad)}.aistep span{color:var(--mut)}
+.aifile{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0}.aifile span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.aiask{border:1px solid var(--acc);border-radius:8px;padding:8px;margin:6px 0}.aierr{color:var(--bad);margin:6px 0}.aitxt{white-space:pre-wrap}.aic{background:var(--bg,var(--hover));border-radius:6px;padding:8px}.aipage{display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px}
+ul{padding-left:18px}li{margin:4px 0}
+</style><link rel="stylesheet" href="assets/soft.css"></head><body class="panel-root">
+<header><h1 id="title">Menu</h1><button class="btn-i" id="close" title="Close panel" data-i="close"></button></header>
+<nav id="nav"></nav><main id="main"></main><div class="toast" id="toast"></div>
+<script src="assets/icons.js"></script><script src="assets/bridge.js"></script><script src="assets/anim.js"></script><script src="assets/lab_tools.js"></script><script src="assets/lab_text.js"></script><script src="assets/multilist.js"></script><script src="assets/ai.js"></script><script src="assets/ai_panel.js"></script>
+<script>
+var $=function(i){return document.getElementById(i)},send=sps.send;
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove("on")},2600)}
+var TABS=[["menu","Menu","dots"],["privacy","Privacy","shield"],["downloads","Downloads","download"],["passwords","Passwords","key"],["history","History","history"],["bookmarks","Bookmarks","bookmark"],["reading","Reading list","book"],["more","More","layers"],["trust","Trust","lock"],["ai","AI","spark"],["lab","Lab","wrench"],["auto","Automate","zap"],["settings","Settings","sliders"]];
+var cur="menu",STATE={},SET={},LAB=null;
+$("close").onclick=function(){send("panel",{name:""})};
+function nav(){$("nav").innerHTML=TABS.map(function(t){return'<button data-p="'+t[0]+'" class="'+(t[0]===cur?'on':'')+'">'+icon(t[2],15)+t[1]+'</button>'}).join("")}
+$("nav").onclick=function(e){var b=e.target.closest("button");if(b)show(b.dataset.p)};
+sps.on("panel",function(n){if(n)show(n)});
+sps.on("state",function(s){STATE=s});
+function show(p){cur=p;nav();$("title").textContent=TABS.filter(function(t){return t[0]===p})[0][1];$("main").scrollTop=0;({menu:vMenu,trust:vTrust,ai:vAi,lab:vLab,auto:vAuto,history:vHist,bookmarks:vBm,settings:vSet,privacy:vPriv,downloads:vDownloads,passwords:vPass,reading:vReading,more:vMore})[p]()}
+function row(i,t,s,id){return'<div class="row" data-a="'+id+'">'+icon(i,17)+'<span class="t">'+t+'</span><small>'+(s||"")+'</small></div>'}
+function bindRows(fn){$("main").querySelectorAll("[data-a]").forEach(function(r){r.onclick=function(){fn(r.dataset.a)}})}
+/* ---------- menu ---------- */
+function vMenu(){
+  send('updateInfo').then(function(u){if(u&&u.ok){var d=document.createElement('div');d.className='card';d.innerHTML='<b>Update '+esc(u.version)+' is available</b><div class="mut">'+esc(u.notes||'')+'</div><div class="mut" style="margin:6px 0">Signed by the SPS maintainer. SHA-256: <code>'+esc(u.sha256.slice(0,16))+'…</code></div><button class="primary" id="upd">Download update</button>';$('main').prepend(d);$('upd').onclick=function(){send('openUrl',{url:u.url})}}});
+  $("main").innerHTML='<h2>Browse</h2>'+row('plus','New tab','Ctrl+T','newTab')+row('mask','New private tab','Ctrl+Shift+N','priv')+row('user','New guest tab (nothing saved)','','guest')+row('history','History','Ctrl+H','h')+row('bookmark','Bookmarks','Ctrl+D','b')+row('book','Reading list','','rl')+row('download','Downloads','Ctrl+J','dl')+row('key','Passwords','','pw')+row('shield','Privacy and blocker','','pv')+row('layers','More page tools, notes, shortcuts','','mo')+
+  '<h2>Page</h2>'+row('search','Find in page','Ctrl+F','find')+row('print','Print','Ctrl+P','print')+row('code','Developer tools','F12','dev')+
+  '<h2>SPS</h2>'+row('shield','Trust Center','Ctrl+Shift+T','t')+row('wrench','SPS Lab ('+((LAB&&(LAB.page.length+LAB.text.length))||89)+' tools)','','l')+row('spark','AI assistant','','ai')+row('zap','Automation','','au')+row('edit','Notes','','notes')+row('edit','Quick note','','qnote')+row('sliders','Settings','','s')+row('reload','Check for updates','','chk')+row('info','About SPS Browser','','about')+'<h2>Tools</h2>'+row('folder','Open file...','Ctrl+O','of')+row('tool','Tools pack','','tp')+row('layers','Tab organizer','','org')+row('history','Recently closed','','rc')+row('star','Bookmark manager','','bmm')+row('shield','Privacy dashboard','','pd')+row('lock','Privacy guide','','pg')+row('sync','Profile sync','','ps')+row('alert','Crash reports','','cr')+row('siren','Emergency controls','','em')+row('sun','Theme store','','thm')+row('shield','Scan a file for malware','','sf')+row('trash','Wipe all browser data','','wp')+row('close','Quit SPS Browser','','qt')+'<h2>Help</h2>'+row('info','Help and shortcuts','F1','hp')+row('chat','Support (report a problem)','','sup')+row('spark','What\'s New','','wn')+row('play','Take the tour','','tour')+row('globe','Set as default browser','','dflt')+row('checksq','Terms and Conditions','','terms')+row('lock','Privacy Policy','','priv')+row('book','Licenses (GPL-3.0)','','lic')+row('layers','Third-party software','','third');
+  bindRows(function(a){({newTab:function(){send("newTab")},priv:function(){send("newPrivate")},guest:function(){send("newGuest")},find:function(){send("cmdId",{id:18})},rl:function(){show("reading")},dl:function(){show("downloads")},pw:function(){show("passwords")},pv:function(){show("privacy")},mo:function(){show("more")},h:function(){show("history")},b:function(){show("bookmarks")},print:function(){send("print")},dev:function(){send("devtools")},t:function(){show("trust")},l:function(){show("lab")},ai:function(){show("ai")},au:function(){show("auto")},s:function(){show("settings")},chk:function(){send('checkUpdate');toast('Checking…')},about:function(){send("openInternal",{url:"sps://about"})},tp:function(){send("openInternal",{url:"sps://toolspack"})},org:function(){send("openInternal",{url:"sps://organizer"})},rc:function(){send("openInternal",{url:"sps://recently-closed"})},bmm:function(){send("openInternal",{url:"sps://bookmark-manager"})},pd:function(){send("openInternal",{url:"sps://dashboard"})},pg:function(){send("openInternal",{url:"sps://privacy-guide"})},ps:function(){send("openInternal",{url:"sps://sync-manager"})},cr:function(){send("openInternal",{url:"sps://crash-reports"})},of:function(){send("openFile",{})},em:function(){send("openInternal",{url:"sps://controls#emergency"})},thm:function(){send("openInternal",{url:"sps://themes"})},sf:function(){send("openInternal",{url:"sps://scan-file"})},wp:function(){send("openInternal",{url:"sps://wipe"})},qt:function(){send("quitBrowser")},hp:function(){send("openInternal",{url:"sps://help"})},sup:function(){send("openInternal",{url:"sps://support"})},wn:function(){send("openInternal",{url:"sps://whats-new"})},tour:function(){send("openInternal",{url:"sps://tour"})},dflt:function(){send("openInternal",{url:"sps://default-browser"})},terms:function(){send("openInternal",{url:"sps://terms"})},priv:function(){send("openInternal",{url:"sps://privacy"})},lic:function(){send("openInternal",{url:"sps://licenses"})},third:function(){send("openInternal",{url:"sps://third-party"})},notes:function(){send("openInternal",{url:"sps://notes"})},qnote:function(){send("openInternal",{url:"sps://notes#quick"})}})[a]()})}
+/* ---------- trust ---------- */
+var ENFORCED={block_popups:1,block_third_cookies:1,do_not_track:1,block_credential_harvesting:1,warn_executable_downloads:1,block_double_extension_downloads:1,https_only:1,check_for_updates:1};
+function vTrust(){
+  $("main").innerHTML='<div class="mut">Checking…</div>';
+  send("trustInfo").then(function(t){
+    if(!t)return;var c=t.check||{level:"none",lines:[]},lbl={ok:"No problem found",medium:"Be careful",high:"Danger: do not log in",none:"No web page open"}[c.level];
+    var h='<h2>This page</h2><div class="card"><span class="pill '+c.level+'">'+icon(c.level==="high"||c.level==="medium"?'warn':'check',14)+lbl+'</span>';
+    if(c.lines&&c.lines.length)h+='<ul>'+c.lines.map(function(l){return'<li>'+esc(l)+'</li>'}).join("")+'</ul>';
+    if(c.registrable)h+='<div class="mut">Real site: <b style="color:var(--fg)">'+esc(c.registrable)+'</b>'+(c.financial?' · banking / payment type':'')+'</div>';
+    h+='</div><h2>Your protection: '+t.audit.score+' / 100</h2><div class="card">';
+    if(t.audit.weak.length){h+='<div class="mut">Weaker than the banking-safe setting:</div><ul>'+t.audit.weak.map(function(w){return'<li>'+esc(w.why)+(ENFORCED[w.key]?'':' <span class="mut">(not available in this version yet)</span>')+'</li>'}).join("")+'</ul><button class="primary" id="fix">Apply banking-safe settings</button>'}
+    else h+='All banking-safe protections are on.';
+    h+='</div><h2>Engine</h2><div class="card">'+esc(t.engine)+'<div class="mut" style="margin-top:6px">Security fixes for the web engine arrive with a new SPS Browser version. Keep automatic updates on.</div></div>'+
+    '<h2>Banking checklist</h2><div class="card"><ul><li>Type your bank\'s address yourself or use your own bookmark. Never click links in SMS, e-mail or chat.</li><li>The padlock alone does not prove a site is real: check the <b>Real site</b> name above.</li><li>Use two-step login. Never share an OTP, PIN or CVV.</li><li>If the computer has malware, no browser can protect you.</li></ul></div>';
+    $("main").innerHTML=h;var f=$("fix");if(f)f.onclick=function(){send("harden").then(function(){toast("Settings applied");vTrust()})};
+  })}
+/* ---------- lab ---------- */
+function loadLab(){LAB=window.LAB_DATA;return Promise.resolve(LAB)}
+function vLab(){
+  loadLab().then(function(L){
+    var cats={};L.page.forEach(function(t,i){(cats[t.cat]=cats[t.cat]||[]).push([t,i])});
+    var h='<input type="search" id="q" placeholder="Search '+(L.page.length+L.text.length)+' tools…"><div id="list"></div><div id="out"></div>';$("main").innerHTML=h;
+    function draw(q){q=(q||"").toLowerCase();var o="";
+      Object.keys(cats).forEach(function(c){var items=cats[c].filter(function(p){return!q||(p[0].name+p[0].hint).toLowerCase().indexOf(q)>=0});if(items.length){o+='<h2>On this page · '+esc(c)+'</h2>'+items.map(function(p){return'<div class="tool" data-pg="'+p[1]+'">'+icon('wrench',16)+'<div><b>'+esc(p[0].name)+'</b><span>'+esc(p[0].hint)+'</span></div></div>'}).join("")}});
+      var tx=L.text.map(function(t,i){return[t,i]}).filter(function(p){return!q||(p[0].name+p[0].hint).toLowerCase().indexOf(q)>=0});
+      if(tx.length)o+='<h2>Text and number tools</h2>'+tx.map(function(p){return'<div class="tool" data-tx="'+p[1]+'">'+icon('code',16)+'<div><b>'+esc(p[0].name)+'</b><span>'+esc(p[0].hint)+'</span></div></div>'}).join("");
+      var ex=EXTRA.filter(function(x){return!q||(x.name+x.hint).toLowerCase().indexOf(q)>=0});
+      if(ex.length)o+='<h2>More tools</h2>'+ex.map(function(x){return'<div class="tool" data-ex="'+x.id+'">'+icon(x.icon,16)+'<div><b>'+esc(x.name)+'</b><span>'+esc(x.hint)+'</span></div></div>'}).join("");
+      $("list").innerHTML=o;}
+    draw("");$("q").oninput=function(){draw(this.value)};
+    $("list").onclick=function(e){var a=e.target.closest(".tool");if(!a)return;if(a.dataset.ex)runExtra(a.dataset.ex);else if(a.dataset.pg!=null)runPage(L.page[+a.dataset.pg]);else openText(L.text[+a.dataset.tx])};
+  })}
+var EXTRA=[{id:"radar_remember",icon:"eye",name:"Change Radar: remember this page",hint:"Keep this page's text on this computer to compare later"},{id:"radar_check",icon:"eye",name:"Change Radar: what changed?",hint:"Compare this page with the version you remembered"},{id:"radar_list",icon:"eye",name:"Change Radar: remembered pages",hint:"Open or forget the pages you remembered"},
+ {id:"checksum",icon:"shield",name:"File checksum checker",hint:"MD5, SHA-1, SHA-256, SHA-512 of a file; compare with the published one"},{id:"timer",icon:"clock",name:"Timer and stopwatch",hint:"Countdown (pomodoro 25 min) or stopwatch"},{id:"sendtab",icon:"qr",name:"Send tab to phone (QR)",hint:"Scan a QR picture of this page with your phone; copy all tab links; open pasted links"},{id:"savetext",icon:"download",name:"Save page text to a file",hint:"Save the text of this page as a .txt file"}];
+function radarDB(){return send("storeGet",{key:"change_radar"}).then(function(v){return(v&&v.value)||{}})}
+function pageNow(){return send("pageText").then(function(p){if(!p||!p.text||!/^https?:/.test(p.url||""))throw new Error("Open a web page first.");return p})}
+function runExtra(id){
+  if(id==="radar_remember")pageNow().then(function(p){return radarDB().then(function(db){db[LabText.radarKey(p.url)]={url:p.url,ts:Date.now()/1000,text:p.text.slice(0,200000)};var it=Object.keys(db).sort(function(a,b){return db[b].ts-db[a].ts}).slice(0,150),n={};it.forEach(function(k){n[k]=db[k]});return send("storeSet",{key:"change_radar",value:n})})}).then(function(){toast("Change Radar: remembered this page (kept only on your computer).")}).catch(function(e){toast(e.message)});
+  else if(id==="radar_check")pageNow().then(function(p){return radarDB().then(function(db){var o=db[LabText.radarKey(p.url)];if(!o){out("Change Radar","You have not remembered this page yet.\nOpen SPS Lab -> Change Radar: remember this page first.");return}out("Change Radar",LabText.radarReport(o,p.text))})}).catch(function(e){toast(e.message)});
+  else if(id==="radar_list")radarDB().then(function(db){var k=Object.keys(db).sort(function(a,b){return db[b].ts-db[a].ts});$("out").innerHTML='<h2>Change Radar - remembered pages</h2><div class="card">'+(k.length?k.map(function(x,i){return'<div class="row" style="display:flex;gap:6px;align-items:center;margin:4px 0"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" title="'+esc(db[x].url)+'">'+esc(db[x].url)+'</span><button class="ghost" data-o="'+i+'">Open</button><button class="ghost" data-f="'+i+'">Forget</button></div>'}).join(""):'<span class="mut">Nothing remembered yet.</span>')+'<div style="margin-top:8px"><button class="ghost" id="fa">Forget all</button></div></div>';
+    $("out").onclick=function(e){var b=e.target.closest("button");if(!b)return;if(b.id==="fa"){send("storeSet",{key:"change_radar",value:{}}).then(function(){runExtra("radar_list")})}else if(b.dataset.o!=null)send("openUrl",{url:db[k[+b.dataset.o]].url});else if(b.dataset.f!=null){delete db[k[+b.dataset.f]];send("storeSet",{key:"change_radar",value:db}).then(function(){runExtra("radar_list")})}};$("out").scrollIntoView()});
+  else if(id==="checksum"){$("out").innerHTML='<h2>File checksum checker</h2><div class="card"><div class="mut">Check that a download is exactly the file the author published. The file never leaves this computer.</div><input type="file" id="cf" style="margin:8px 0"><div class="mut">Expected hash (optional):</div><input type="text" id="ce" placeholder="paste the SHA-256 from the website"><div style="margin-top:8px"><button class="primary" id="cg">Calculate and compare</button></div><pre id="cr"></pre></div>';
+    $("cg").onclick=function(){var f=$("cf").files[0];if(!f){$("cr").textContent="Choose a file first.";return}if(f.size>1.5e9){$("cr").textContent="That file is too big for this tool (limit 1.5 GB).";return}
+      $("cr").textContent="Reading…";f.arrayBuffer().then(function(b){return LabText.hashAll(new Uint8Array(b)).then(function(h){var o=["File: "+f.name,"Size: "+f.size+" bytes",""].concat(["md5","sha1","sha256","sha512"].map(function(k){return(k.toUpperCase()+"       ").slice(0,7)+" "+h[k]})),e=$("ce").value.replace(/[^0-9a-fA-F]/g,"").toLowerCase();
+        if(e)o.push("",[h.sha256,h.sha1,h.md5,h.sha512].indexOf(e)>=0?"MATCH - the file is exactly the published one.":"DIFFERENT - do NOT run this file; download it again from the official site.");$("cr").textContent=o.join("\n")})}).catch(function(e){$("cr").textContent="Could not read the file: "+e.message})};$("out").scrollIntoView()}
+  else if(id==="timer"){$("out").innerHTML='<h2>Timer and stopwatch</h2><div class="card" style="text-align:center"><div id="tl" style="font-size:48px;font-weight:700">00:00</div><div style="display:flex;gap:6px;justify-content:center;margin-top:8px"><input type="number" id="tm" min="1" max="600" value="25" style="width:80px"> min <button class="primary" id="t1">Start timer</button><button class="ghost" id="t2">Stopwatch</button><button class="ghost" id="t3">Stop</button></div><div class="mut" style="margin-top:8px">Pomodoro idea: 25 minutes of work, then a 5 minute break.</div></div>';
+    var iv=null,sec=0,left=0,up=false;function sh(n){n=Math.max(0,n);var h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60,p=function(x){return("0"+x).slice(-2)};$("tl").textContent=n<3600?p(Math.floor(n/60))+":"+p(s):h+":"+p(m)+":"+p(s)}
+    function st(){clearInterval(iv);iv=null}function go(){st();iv=setInterval(function(){if(!$("tl")){st();return}if(up){sec++;sh(sec);return}left--;sh(left);if(left<=0){st();toast("Timer: time is up!")}},1000)}
+    $("t1").onclick=function(){up=false;left=Math.max(1,Math.min(600,+$("tm").value||25))*60;sh(left);go()};$("t2").onclick=function(){up=true;sec=0;sh(0);go()};$("t3").onclick=st;$("out").scrollIntoView()}
+  else if(id==="sendtab")sendTab();
+  else if(id==="savetext")pageNow().then(function(p){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([p.text],{type:"text/plain"}));a.download=((p.url.replace(/^https?:\/\//,"").replace(/[^a-z0-9]+/gi,"_").slice(0,50))||"page")+".txt";document.body.appendChild(a);a.click();a.remove();toast("Saving page text…")}).catch(function(e){toast(e.message)})}
+function sendTab(){
+  send("tabUrls").then(function(r){
+    r=r||{urls:[]};var url=r.current||"",title=(r.title||"").replace(/\u{1F4A4}/gu,"").trim(),qr="";
+    if(!url)qr='<div class="mut">This tab has no web address to send.</div>';
+    else if(SPSQR.byteLength(url)>SPSQR.MAX_BYTES)qr='<div class="mut">The address is too long for a QR picture. Use "Copy link".</div>';
+    else try{qr='<div id="qrimg" style="width:280px;max-width:100%;margin:8px auto;border-radius:8px;overflow:hidden;line-height:0">'+SPSQR.svg(url,280)+'</div><div class="mut" id="qrn" style="text-align:center">'+esc((title||url).slice(0,70))+'</div>'}catch(e){qr='<div class="mut">QR could not be drawn ('+esc(e.message)+'). Use "Copy link".</div>'}
+    $("out").innerHTML='<h2>Send tab to phone</h2><div class="card"><div class="mut">Scan this with your phone camera (or any QR app) to open the page there. Nothing is uploaded: the address is inside the picture.</div>'+qr+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="ghost" id="qc"'+(url?"":" disabled")+'>Copy link</button><button class="ghost" id="qs"'+(url?"":" disabled")+'>Save QR picture</button><button class="ghost" id="qa"'+(r.urls.length?"":" disabled")+'>Copy all tabs ('+r.urls.length+')</button></div>'+
+      '<div class="mut" style="margin:12px 0 6px">Received links or a list of tabs? Paste them here and open them:</div><textarea id="qp" placeholder="https://...&#10;https://..." style="height:70px"></textarea><button class="ghost" id="qo" style="margin-top:6px">Open the pasted links in new tabs</button></div>';
+    var note=function(t){var n=$("qrn");if(n)n.textContent=t;toast(t)};
+    $("qc").onclick=function(){navigator.clipboard.writeText(url).then(function(){note("Link copied.")})};
+    $("qa").onclick=function(){navigator.clipboard.writeText(r.urls.join("\n")).then(function(){note(r.urls.length+" tab link(s) copied. Paste them on the other device.")})};
+    $("qs").onclick=function(){var c=document.createElement("canvas");SPSQR.draw(c,url,560);c.toBlob(function(b){var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="tab_qr.png";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000)},"image/png")};
+    $("qo").onclick=function(){var L=SPSQR.splitUrls($("qp").value);if(!L.length){toast("No web links found in the text.");return}L.slice(0,30).forEach(function(u){send("openUrl",{url:u})});toast("Opened "+Math.min(30,L.length)+" link(s)"+(L.length>30?" (the first 30)":""))};
+    $("out").scrollIntoView()});
+}
+function out(title,text){$("out").innerHTML='<h2>'+esc(title)+'</h2><div class="card"><pre>'+esc(text)+'</pre><button class="ghost" id="cp">Copy</button></div>';$("cp").onclick=function(){navigator.clipboard.writeText(text).then(function(){toast("Copied")})};$("out").scrollIntoView()}
+function runPage(t){
+  var js=t.js;
+  function go(){send("runJs",{code:js}).then(function(r){
+    var v=r&&r.value;if(v==null||v==="")v=(r&&r.error)||"Done.";v=String(v);
+    if(t.kind==="xray"){var rep;try{rep=LabText.xrayReport(JSON.parse(v))}catch(e){rep=v}out(t.name,rep);return}
+    if(t.kind==="report"||t.kind==="copy"||t.kind==="save")out(t.name,v);else toast(t.name+": "+v.slice(0,120));})}
+  if(t.kind==="prompt"){uiPrompt(t.name+" — word or phrase (empty clears):","").then(function(w){if(w===null)return;js=js.split("\u0001ARG\u0001").join(w.replace(/\\/g,"\\\\").replace(/'/g,"\\'").replace(/"/g,'\\"'));go()});return}
+  go()}
+function openText(t){
+  $("out").innerHTML='<h2>'+esc(t.name)+'</h2><div class="card"><div class="mut" style="margin-bottom:6px">'+esc(t.label_a)+'</div><textarea id="ta">'+esc(t.default)+'</textarea>'+(t.label_b?'<div class="mut" style="margin:8px 0 6px">'+esc(t.label_b)+'</div><textarea id="tb" style="min-height:60px"></textarea>':'')+'<div style="margin-top:8px"><button class="primary" id="go">Run</button></div><pre id="res" style="margin-top:10px"></pre></div>';
+  $("go").onclick=function(){LabText.run(t.name,$("ta").value,$("tb")?$("tb").value:"").then(function(r){$("res").textContent=r}).catch(function(e){$("res").textContent=String(e.message||e)})};$("out").scrollIntoView()}
+/* ---------- agent (Python helper) ---------- */
+var AG=null;
+function agentInfo(){return AG?Promise.resolve(AG):send("agentInfo").then(function(i){AG=i;return i})}
+function agent(path,body){return agentInfo().then(function(i){if(!i||!i.enabled)throw new Error("helper-off");return fetch("http://127.0.0.1:"+i.port+path,{method:"POST",headers:{"Authorization":"Bearer "+i.token,"Content-Type":"application/json"},body:JSON.stringify(body||{})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.status);return j})})})}
+function agentErr(e){if(e.message==="helper-off"){toast("The Python helper is off. Turn it on in Settings.");return}toast("Helper: "+e.message)}
+/* ---------- ai (ui/assets/ai.js + ai_panel.js) ---------- */
+function vAi(){SPSAIPanel.mount($("main"),{toast:toast})}
+/* ---------- automation ---------- */
+function vAuto(){
+  $("main").innerHTML='<div class="card">Automation runs <b>your own</b> Python scripts from the <code>scripts</code> folder and drives the open tabs through Chromium\'s DevTools protocol. Scripts run only on this computer and only when you press Run.</div><div id="scripts" class="mut">Loading…</div><h2>Example</h2><div class="card"><pre>from sps import Browser\nb = Browser()\nb.goto("https://example.org")\nprint(b.title())</pre></div>';
+  agent("/v1/auto/list",{}).then(function(r){$("scripts").innerHTML=r.scripts.length?r.scripts.map(function(s){return'<div class="row" data-a="'+esc(s)+'">'+icon('zap',16)+'<span class="t">'+esc(s)+'</span><small>Run</small></div>'}).join(""):'No scripts yet. Put .py files into: <code>'+esc(r.dir)+'</code>';
+    $("scripts").querySelectorAll("[data-a]").forEach(function(e){e.onclick=function(){toast("Running "+e.dataset.a+"…");agent("/v1/auto/run",{script:e.dataset.a}).then(function(r){toast("Finished (exit "+r.code+")");$("scripts").insertAdjacentHTML("afterend",'<div class="card"><pre>'+esc((r.stdout||"")+(r.stderr||""))+'</pre></div>')}).catch(agentErr)}})}).catch(function(e){$("scripts").textContent=e.message==="helper-off"?"The Python helper is off. Turn it on in Settings.":e.message})}
+/* ---------- history / bookmarks ---------- */
+function list(key,empty,icn,clear){
+  store.get(key,[]).then(function(L){var h=L.length?L.slice().reverse().slice(0,200).map(function(x,i){return'<div class="row" data-a="'+esc(x.url)+'">'+icon(icn,16)+'<span class="t">'+esc(x.title||x.url)+'</span><small>'+esc((x.url.split("/")[2]||""))+'</small></div>'}).join(""):'<div class="mut">'+empty+'</div>';
+    $("main").innerHTML=(L.length?'<button class="ghost" id="clr" style="margin-bottom:8px">'+clear+'</button>':'')+h;bindRows(function(u){send("openUrl",{url:u})});var c=$("clr");if(c)c.onclick=function(){store.set(key,[]).then(function(){list(key,empty,icn,clear)})}})}
+/* ---------- settings: see assets/panel_features.js ---------- */
+var LABELS={https_only:"Upgrade to https",block_popups:"Block pop-ups",block_third_cookies:"Block third-party cookies",do_not_track:"Send Do-Not-Track",block_credential_harvesting:"Warn on look-alike bank/login sites",warn_executable_downloads:"Warn before programs (.exe, .msi…)",block_double_extension_downloads:"Block invoice.pdf.exe style downloads",check_for_updates:"Check for updates automatically"};
+window.addEventListener("load",function(){fillIcons();nav();show("menu");send("panelReady");loadLab()});
+</script><script src="assets/qr.js"></script><script src="assets/pw_tools.js"></script><script src="assets/panel_features.js"></script></body></html>

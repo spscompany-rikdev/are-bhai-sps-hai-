@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Controls</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.55 var(--font)}
+main{max-width:980px;margin:0 auto;padding:34px 20px 80px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:-.02em;display:flex;gap:12px;align-items:center}.sub{color:var(--mut);margin:0 0 20px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:5px;border-radius:14px;border:1px solid var(--line);background:var(--card-glass);backdrop-filter:blur(12px);width:fit-content;max-width:100%}
+.tabs a{padding:8px 14px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:600;cursor:pointer}.tabs a:hover{background:var(--hover)}.tabs a.on{background:var(--acc-soft);color:var(--acc)}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card-glass);backdrop-filter:blur(14px);box-shadow:var(--shadow);padding:18px 20px;margin:0 0 16px}
+.card h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.stat{padding:14px;border-radius:14px;background:var(--hover);text-align:left}.stat b{display:block;font-size:26px;letter-spacing:-.02em}.stat span{color:var(--mut);font-size:12.5px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row .t{flex:1;min-width:0}.row .t b{display:block}.row .t span{color:var(--mut);font-size:12.5px}
+.btn{height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:7px}.btn:hover{background:var(--hover)}.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}.btn.dng{color:var(--bad)}.btn:disabled{opacity:.5;cursor:default}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}.sw.on{background:var(--acc)}.sw.on::after{left:21px}
+html:not([data-anim=off]) .sw,html:not([data-anim=off]) .sw::after{transition:all .16s}
+input[type=text],input[type=search],select,textarea{height:36px;padding:0 12px;min-width:0}textarea{height:auto;padding:10px 12px;width:100%;box-sizing:border-box}
+.msg{margin:10px 0 0;color:var(--mut);min-height:20px}.msg.bad{color:var(--bad)}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+pre.log{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Consolas,monospace;max-height:420px;overflow:auto;margin:0;padding:12px;border-radius:12px;background:var(--hover)}
+.fav{width:18px;height:18px;border-radius:5px;flex:none}
+.chk{width:18px;height:18px;accent-color:var(--acc)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.act{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.act .btn{justify-content:flex-start;height:42px}
+html:not([data-anim=off]) .card{animation:up .4s cubic-bezier(.2,.8,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-anim=off] *{animation:none!important;transition:none!important}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<h1><span data-i="shield" data-s="28"></span>Controls</h1><p class="sub">Emergency switches, themes, per-site settings and clean-up, in one place.</p>
+<div class="tabs" id="tabs"><a data-t="bank">Banking shield</a><a data-t="emergency">Emergency</a><a data-t="themes">Theme store</a><a data-t="zoom">Per-site zoom</a><a data-t="autoopen">Auto-open types</a><a data-t="sandbox">Privacy sandbox</a><a data-t="drm">Protected content</a><a data-t="scan">Scan a file</a><a data-t="wipe">Wipe data</a></div>
+<div id="v"></div><div class="msg" id="msg"></div></main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function ic(n,s){return typeof window.icon==="function"?window.icon(n,s):""}
+function say(t,bad){var m=$("msg");if(m){m.textContent=t||"";m.className="msg"+(bad?" bad":"")}}
+function copy(t){function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(fb);else fb()}
+function openPage(n){sps.send("openPage",{name:n})}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
+
+
+var S={},cur="emergency";
+function card(h,b){return'<div class="card"><h2>'+h+'</h2>'+b+'</div>'}
+function sw(k,on){return'<button class="sw'+(on?" on":"")+'" data-k="'+k+'" aria-label="'+k+'"></button>'}
+function row(t,d,r){return'<div class="row"><div class="t"><b>'+t+'</b><span>'+d+'</span></div>'+r+'</div>'}
+function set(k,v){return sps.send("setSetting",{key:k,value:v})}
+var THEMES=[["SPS Light","#3f6fd6",false,10],["SPS Dark","#7ea6f0",true,10],["Ocean","#0e7490",false,14],["Forest","#2f855a",false,12],["Sunset","#dd6b20",false,14],["Rose","#d53f8c",false,16],["Violet","#7c5cff",true,12],["Graphite","#64748b",true,8],["Mint","#14b8a6",false,16],["Gold","#b7791f",false,10],["Midnight","#60a5fa",true,14],["Paper","#5b6b7a",false,6]];
+async function load(t){cur=t;[].forEach.call($("tabs").children,function(a){a.classList.toggle("on",a.dataset.t===t)});say("");S=await sps.send("getSettings",{}).catch(function(){return{}})||{};
+  var h="";
+  if(t==="bank"){var bk=S.banking_shield!==false;
+    h=card("Banking shield",row("Protect bank and payment sites","On every bank or payment site SPS Browser never lets a certificate error be bypassed, runs no extension or user script, and keeps the AI away from the page. A short note tells you when it is active.",sw("banking_shield",bk))+
+      row("No extensions on bank pages","A bad extension is the most common way a bank login is stolen.",sw("banking_block_extensions",S.banking_block_extensions!==false))+
+      row("The AI may not read bank pages","The assistant gets an error instead of the page text.",sw("banking_block_ai_read",S.banking_block_ai_read!==false)))+
+    card("My own bank sites",'<textarea id="bx" rows="3" placeholder="One site per line, for example mybank.example">'+esc(S.banking_extra_hosts||"")+'</textarea><div class="bar" style="margin-top:8px"><button class="btn" id="bxs">Save</button></div><div class="msg">Big banks and payment sites are recognised by their address. Add yours if it is a small bank or a co-operative.</div>')+
+    card("What else keeps your banking safe",'<div class="row"><div class="t"><b>Type the address or use your own bookmark</b><span>Never click bank links in SMS, e-mail or chat. Fake sites copy the padlock.</span></div></div><div class="row"><div class="t"><b>Look-alike warning</b><span>Pages that imitate a bank are blocked with a full-page warning before they load.</span></div></div><div class="row"><div class="t"><b>Never share OTP, PIN or CVV</b><span>No bank asks for them by phone, chat or page pop-up.</span></div></div><div class="row"><div class="t"><b>Keep SPS Browser updated</b><span>Daily threat watch and automatic updates are on by default (Dashboard &gt; Threat watch).</span></div></div>')}
+  else if(t==="emergency"){var lk={on:!!S.lockdown_mode};
+    h=card("Lockdown",row("Lockdown mode","Blocks risky features at once: scripts from other sites, downloads, extensions and WebRTC. Use it when you think something is wrong.",'<button class="btn'+(lk.on?"":" pri")+'" id="lk">'+(lk.on?"Deactivate":"Activate")+'</button>'))+
+    card("Emergency switches",row("Turn off WebRTC now","Stops sites from learning your real network address.",sw("emergency_disable_webrtc",S.emergency_disable_webrtc))+row("Turn off WebAssembly now","Stops code that runs as WebAssembly (some games and apps stop working).",sw("emergency_disable_wasm",S.emergency_disable_wasm))+row("Force HTTPS now","Every address is upgraded to https.",sw("emergency_force_https",S.emergency_force_https))+row("Strict profile isolation","Each profile is kept apart from the others. Switch off only to troubleshoot.",sw("profile_isolation_strict",S.profile_isolation_strict!==false)))+
+    card("Blocked sites",'<textarea id="bd" rows="3" placeholder="One site per line, for example bad.example">'+esc((S.emergency_block_domains||"").split(/[\s,]+/).filter(Boolean).join("\n"))+'</textarea><div class="bar" style="margin-top:8px"><button class="btn" id="bds">Save blocked sites</button></div>')}
+  else if(t==="themes"){h=card("Theme store",'<div class="grid">'+THEMES.map(function(x,i){var on=S.theme===x[0];return'<button class="stat" data-th="'+i+'" style="cursor:pointer;border:2px solid '+(on?x[1]:"transparent")+'"><span style="display:block;height:34px;border-radius:10px;background:linear-gradient(135deg,'+x[1]+','+(x[2]?"#1f2126":"#f1f3f8")+');margin-bottom:8px"></span><b style="font-size:15px">'+x[0]+'</b><span>'+(x[2]?"Dark":"Light")+(on?" \u00b7 in use":"")+'</span></button>'}).join("")+'</div>')+
+    card("Your own accent colour",row("Accent colour","Buttons, links and highlights.",'<input type="color" id="ac" value="'+esc(S.accent_color||"#3f6fd6")+'" aria-label="Accent colour">')+row("Dark mode","Follows the system when the system switch below is on.",sw("dark_mode",!!S.dark_mode))+row("Follow the system dark mode","",sw("follow_system_dark_mode",S.follow_system_dark_mode!==false)))}
+  else if(t==="zoom"){var z=S.per_site_zoom||{};var ks=Object.keys(z).sort();h=card("Zoom levels of sites",(ks.length?ks.map(function(k){return row(esc(k),Math.round(z[k]*100)+" %",'<button class="btn dng" data-zr="'+esc(k)+'">Remove</button>')}).join(""):'<div class="empty">No site has its own zoom yet.</div>')+'<div class="bar" style="margin-top:12px"><input type="text" id="zh" placeholder="site, for example news.example" style="flex:1;min-width:160px"><input type="text" id="zp" value="125" style="width:80px" aria-label="Percent"><span>%</span><button class="btn pri" id="za">Add</button></div>')}
+  else if(t==="autoopen"){var l=S.auto_open_types||[];h=card("File types that open by themselves after download",(l.length?l.map(function(x){return row("."+esc(x),"Opens when the download finishes",'<button class="btn dng" data-ar="'+esc(x)+'">Remove</button>')}).join(""):'<div class="empty">No type opens automatically. Downloads stay in the folder.</div>')+'<div class="bar" style="margin-top:12px"><input type="text" id="at" placeholder="pdf" style="width:140px" aria-label="File type"><button class="btn pri" id="aa">Add</button></div><div class="msg">Programs and scripts (exe, bat, js, msi ...) are never opened automatically.</div>')}
+  else if(t==="sandbox"){h=card("Privacy sandbox",row("Block Topics API","Sites cannot read a list of topics you are interested in.",sw("block_topics_api",S.block_topics_api!==false))+row("Block Attribution API","No ad measurement across sites.",sw("block_attribution_api",S.block_attribution_api!==false))+row("Block FLEDGE","No ad auctions run in your browser.",sw("block_fledge",S.block_fledge!==false)))}
+  else if(t==="drm"){var dr=await sps.send("drmStatus",{}).catch(function(){return{}})||{};
+    h=card("Protected video (Widevine)",
+      row("Widevine on this computer",dr.found?"Found: "+esc(dr.path)+(dr.version?" (version "+esc(dr.version)+")":"")+". SPS Browser reads it from there; nothing is copied.":"Not found. Install Google Chrome or Microsoft Edge once and open it for a minute, so it downloads its own Widevine. Then restart SPS Browser.",'<span class="chip" style="padding:4px 12px;border-radius:99px;background:var(--acc-soft)">'+(dr.found?"Ready":"Missing")+'</span>')+
+      row("Use it automatically","Needs a restart of SPS Browser.",sw("widevine_auto",dr.auto!==false))+
+      '<div class="msg">Netflix, Disney+, Prime Video and Spotify need Widevine. It is Google\u2019s closed module, so SPS Browser cannot include it; it only uses the copy another browser already keeps. Some services also limit the picture quality for browsers they do not know. YouTube, music and local video never need it.</div>')}
+  else if(t==="scan"){h=card("Scan a file",'<div class="row"><div class="t"><b>Check any file before you open it</b><span>Two checks: the built-in content scan (known test strings, hacking tools, hidden programs, dangerous archive entries) and the antivirus engine of this computer (Microsoft Defender on Windows, ClamAV on Linux when installed). The file is never changed or deleted. Downloads are checked in the same way automatically (Settings &gt; Downloads).</span></div><div class="bar"><button class="btn pri" id="sc">Choose a file...</button></div><div id="sr"></div>')}
+  else{h=card("Wipe browser data",'<div class="row"><div class="t"><b>Clear everything now</b><span>History, downloads list, form data, cookies and cache, for all time. Bookmarks, passwords, notes and settings stay.</span></div><button class="btn dng" id="wp">Wipe data</button></div>')+card("Quit",'<div class="row"><div class="t"><b>Quit SPS Browser</b><span>Closes every window.</span></div><button class="btn" id="qt">Quit now</button></div>')}
+  $("v").innerHTML=h;if(window.fillIcons)fillIcons()}
+$("tabs").onclick=function(e){var a=e.target.closest("a");if(a)location.hash=a.dataset.t};
+window.addEventListener("hashchange",function(){load((location.hash||"#bank").slice(1))});
+$("v").addEventListener("click",async function(e){var t=e.target;
+  var b=t.closest(".sw");if(b){var on=!b.classList.contains("on");b.classList.toggle("on",on);await set(b.dataset.k,on);if(b.dataset.k==="dark_mode"||b.dataset.k==="follow_system_dark_mode")say("Applied.");return}
+  if(t.closest("#lk")){var a=t.closest("#lk");await sps.send(a.textContent==="Activate"?"lockdownOn":"lockdownOff",{});load("emergency");return}
+  if(t.closest("#bxs")){await set("banking_extra_hosts",$("bx").value.trim());say("Saved.");return}
+  if(t.closest("#bds")){await set("emergency_block_domains",$("bd").value.split(/[\s,]+/).filter(Boolean).join("\n"));say("Saved.");return}
+  var th=t.closest("[data-th]");if(th){var x=THEMES[+th.dataset.th];await set("theme",x[0]);await set("accent_color",x[1]);await set("dark_mode",x[2]);await set("follow_system_dark_mode",false);await set("window_corner_radius",x[3]);say("Theme "+x[0]+" applied.");load("themes");return}
+  var zr=t.closest("[data-zr]");if(zr){var z=Object.assign({},S.per_site_zoom||{});delete z[zr.dataset.zr];await set("per_site_zoom",z);load("zoom");return}
+  if(t.closest("#za")){var h=($("zh").value||"").trim().toLowerCase().replace(/^https?:\/\//,"").replace(/\/.*$/,""),p=parseFloat($("zp").value);if(!/^[a-z0-9.-]+$/.test(h)||!(p>=25&&p<=500)){say("Enter a site and a percent between 25 and 500.",true);return}var z2=Object.assign({},S.per_site_zoom||{});z2[h]=p/100;await set("per_site_zoom",z2);load("zoom");return}
+  var ar=t.closest("[data-ar]");if(ar){await set("auto_open_types",(S.auto_open_types||[]).filter(function(x){return x!==ar.dataset.ar}));load("autoopen");return}
+  if(t.closest("#aa")){var ty=($("at").value||"").trim().toLowerCase().replace(/^\./,"");if(!/^[a-z0-9]{1,8}$/.test(ty)){say("Use letters and digits only, for example pdf.",true);return}if(["exe","bat","cmd","com","scr","msi","js","jse","vbs","vbe","ps1","lnk","jar","sh","app","dmg","reg","hta","cpl","pif"].indexOf(ty)>=0){say("That type is never opened automatically.",true);return}var l2=(S.auto_open_types||[]).concat([ty]);await set("auto_open_types",Array.from(new Set(l2)));load("autoopen");return}
+  if(t.closest("#sc")){await sps.send("scanFileDialog",{});$("sr").innerHTML='<div class="msg">Waiting for the file...</div>';var n=0,iv=setInterval(async function(){n++;var r=await sps.send("scanLast",{}).catch(function(){return{}})||{};
+      if(r.state==="scanning")$("sr").innerHTML='<div class="msg">Scanning '+esc(r.file||"")+' ...</div>';
+      else if(r.state==="cancelled"){clearInterval(iv);$("sr").innerHTML='<div class="msg">No file chosen.</div>'}
+      else if(r.state==="done"){clearInterval(iv);var c=r.verdict==="clean"?"var(--ok)":r.verdict==="threat"?"var(--bad)":"var(--warn)";$("sr").innerHTML='<div class="stat" style="margin-top:12px;border-left:4px solid '+c+'"><b style="font-size:20px">'+(r.verdict==="clean"?"No problem found":r.verdict==="threat"?"Dangerous: do not open it":r.verdict==="warning"?"Careful":"Not certain")+'</b><span>'+esc(r.file)+'</span>'+(r.detail?'<div class="msg">'+esc(r.detail)+'</div>':"")+'<div class="msg">Checked with: '+esc(r.engine)+'</div></div>'}
+      if(n>240)clearInterval(iv)},700);return}
+  if(t.closest("#wp")){if(!confirm("Wipe history, downloads list, form data, cookies and cache for all time?"))return;await sps.send("clearData",{range:"all",history:true,downloads:true,forms:true,cookies:true,cache:true});say("Everything was wiped. Sites will ask you to sign in again.");return}
+  if(t.closest("#qt")){if(confirm("Close SPS Browser?"))sps.send("quitBrowser",{});return}});
+$("v").addEventListener("change",async function(e){if(e.target.id==="ac"){await set("accent_color",e.target.value);say("Accent colour saved.")}});
+load((location.hash||"#bank").slice(1));
+
+</script></body></html>

@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Help</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.6 var(--font)}
+main{max-width:920px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:30px;margin:0 0 4px;letter-spacing:-.02em}.sub{color:var(--mut);margin:0 0 20px}
+.search{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:16px;border:1px solid var(--line);background:var(--card-glass);backdrop-filter:blur(14px);box-shadow:var(--shadow)}
+.search input{flex:1;border:0;background:none;height:100%;font-size:15px;outline:none;color:inherit}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:22px 0}
+.tile{display:flex;gap:12px;align-items:center;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--card-glass);backdrop-filter:blur(12px);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.tile:hover{border-color:var(--acc);transform:translateY(-2px)}
+.tile i{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--acc-soft);color:var(--acc);flex:none;font-style:normal}
+.tile b{display:block}.tile span{color:var(--mut);font-size:12px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:28px 4px 10px}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 22px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--card-glass);backdrop-filter:blur(12px)}
+.keys div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line)}
+kbd{font:12px ui-monospace,Consolas,monospace;padding:2px 7px;border-radius:7px;border:1px solid var(--line);background:var(--card)}
+details{border:1px solid var(--line);border-radius:14px;background:var(--card-glass);backdrop-filter:blur(12px);margin:8px 0;padding:0 16px}
+summary{cursor:pointer;padding:13px 0;font-weight:600}details[open] summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+details .body{padding-bottom:12px}details .body p{margin:6px 0}details .body ul{padding-left:22px;margin:6px 0}
+details .body code{background:var(--hover);padding:1px 6px;border-radius:6px;font-size:12.5px}
+.empty{padding:26px;text-align:center;color:var(--mut)}
+mark{background:rgba(255,200,60,.5);color:inherit;border-radius:3px}
+html:not([data-anim=off]) .tile{transition:transform .16s,border-color .16s}
+</style></head><body><main>
+<h1>Help</h1><p class="sub">Search the guide, or jump to support, legal pages and shortcuts.</p>
+<label class="search"><span data-i="search" data-s="19"></span><input id="q" placeholder="Search the guide, for example: passwords, VPN, ad blocker" aria-label="Search the guide" autofocus></label>
+<div class="grid" id="tiles"></div>
+<div id="results"></div>
+<h2>Keyboard shortcuts</h2>
+<div class="keys" id="keys"></div>
+<h2>Guide</h2><div id="guide"></div>
+</main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script><script src="../assets/legal_data.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var TILES=[["support","chat","Support","Report a problem or ask a question"],["whats-new","spark","What's New","See the latest changes"],["tour","play","Take the tour","A one-minute welcome"],["default-browser","globe","Default browser","Make SPS Browser your default"],["terms","checksq","Terms and Conditions","The rules of using SPS Browser"],["privacy","lock","Privacy Policy","Every connection, in plain English"],["licenses","book","Licenses","GPL-3.0 licence of SPS Browser"],["third-party","layers","Third-party software","Chromium, Rust crates and more"],["about","info","About","Version and update check"],["toolspack","tool","Tools pack","Bulk actions for tabs and pages"],["organizer","layers","Tab organizer","Select, group and close many tabs"],["dashboard","shield","Privacy dashboard","What was blocked, browser stats"],["privacy-guide","lock","Privacy guide","Six steps to your privacy settings"],["recently-closed","history","Recently closed","Tabs, windows and snapshots"],["bookmark-manager","star","Bookmark manager","Search, edit and organise"],["sync-manager","sync","Profile sync","Encrypted folder sync"],["crash-reports","alert","Crash reports","Errors recorded on this computer"]];
+$("tiles").innerHTML=TILES.map(function(t){return'<button class="tile" data-p="'+t[0]+'"><i><span data-i="'+t[1]+'" data-s="20"></span></i><div><b>'+t[2]+'</b><span>'+t[3]+'</span></div></button>'}).join("");
+var KEYS=[["Ctrl+T","New tab"],["Ctrl+W","Close tab"],["Ctrl+Shift+T","Reopen closed tab"],["Ctrl+Tab / Ctrl+Shift+Tab","Next / previous tab"],["Ctrl+1 ... 9","Go to tab"],["Ctrl+N","New window"],["Ctrl+Shift+N","New private tab"],["Ctrl+L / Alt+D / F6","Address bar"],["Ctrl+F","Find in page"],["Ctrl+D","Bookmark this page"],["Ctrl+H","History"],["Ctrl+J","Downloads"],["Ctrl+Shift+Del","Clear browsing data"],["Ctrl+P","Print"],["Ctrl + / Ctrl - / Ctrl 0","Zoom in / out / reset"],["Alt+Left / Alt+Right","Back / forward"],["Ctrl+R / F5","Reload"],["F11","Full screen"],["F12","Developer tools"],["Ctrl+K","Command palette"],["Ctrl+Shift+F","Focus mode"],["Ctrl+Shift+Y","Trust Center"],["Ctrl+Shift+L","SPS Lab"],["Ctrl+Shift+A","AI assistant"],["F1","This help"]];
+$("keys").innerHTML=KEYS.map(function(k){return'<div><span>'+k[1]+'</span><kbd>'+k[0]+'</kbd></div>'}).join("");
+/* the guide: "## Title" sections of SPS_BROWSER_GUIDE.md */
+var SEC=[];(function(){var cur=null;(window.SPS_LEGAL&&SPS_LEGAL.guide||"").split("\n").forEach(function(l){
+  var m=/^#{1,3}\s+(.*)$/.exec(l);if(m){cur={t:m[1].replace(/[*`]/g,""),b:[]};SEC.push(cur)}else if(cur)cur.b.push(l)})})();
+function body(lines){var o=[],list=false;lines.forEach(function(l){var m;
+  function fmt(t){return esc(t).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>")}
+  if(m=/^\s*[-*]\s+(.*)$/.exec(l)||/^\s*\d+[.)]\s+(.*)$/.exec(l)){if(!list){o.push("<ul>");list=true}o.push("<li>"+fmt(m[1])+"</li>")}
+  else{if(list){o.push("</ul>");list=false}if(l.trim())o.push("<p>"+fmt(l)+"</p>")}});if(list)o.push("</ul>");return o.join("")}
+function draw(q){var re=null;q=(q||"").trim().toLowerCase();
+  var list=SEC.filter(function(s){return!q||(s.t+" "+s.b.join(" ")).toLowerCase().indexOf(q)>=0});
+  $("guide").innerHTML=list.length?list.map(function(s){return'<details'+(q?" open":"")+'><summary>'+esc(s.t)+'</summary><div class="body">'+body(s.b)+'</div></details>'}).join(""):'<div class="empty">Nothing found for \u201c'+esc(q)+'\u201d. Try another word, or ask through <a href="#" data-p="support">Support</a>.</div>';
+  $("tiles").style.display=q?"none":"";}
+$("q").addEventListener("input",function(){draw($("q").value)});
+document.addEventListener("click",function(e){var t=e.target.closest("[data-p]");if(t){e.preventDefault();sps.send("openPage",{name:t.dataset.p})}});
+draw("");if(window.fillIcons)fillIcons();
+</script></body></html>

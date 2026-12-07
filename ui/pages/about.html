@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>About SPS Browser</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.6 var(--font)}
+main{max-width:640px;margin:0 auto;padding:56px 20px 80px;text-align:center}
+.logo{width:92px;height:92px;border-radius:24px;box-shadow:0 12px 30px rgba(40,55,95,.22)}
+h1{font-size:30px;margin:18px 0 2px;letter-spacing:-.02em}.ver{color:var(--mut);font-size:15px}
+.card{margin:26px 0 0;padding:6px 20px;border:1px solid var(--line);border-radius:18px;background:var(--card-glass);backdrop-filter:blur(14px);text-align:left;box-shadow:var(--shadow)}
+.row{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row span{color:var(--mut)}.row b{font-weight:600;text-align:right;word-break:break-word}
+.btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:22px}
+.btn{height:40px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent}
+.msg{margin-top:16px;color:var(--mut);min-height:22px}
+.pt{color:var(--mut);font-size:12.5px;margin-top:26px}.pt a{margin:0 6px}
+</style></head><body><main>
+<img class="logo" src="../assets/logo.png" alt="SPS Browser"><h1>SPS Browser</h1><div class="ver" id="ver">Version ...</div>
+<div class="card" id="card"></div>
+<div class="btns"><button class="btn pri" id="upd">Check for updates</button><button class="btn" id="cp">Copy version</button><button class="btn" data-p="whats-new">What's New</button><button class="btn" data-p="support">Support</button></div>
+<div class="msg" id="msg"></div>
+<div class="card" style="margin-top:22px"><div class="row" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0"><span><b>Installation health</b><br><span class="mut" style="color:var(--mut)">Compares every program file with the list that came with this version.</span></span><span><button class="btn" id="rc">Check files</button> <button class="btn pri" id="rr">Repair</button></span></div><div id="rm" class="msg"></div></div>
+<p class="pt">No accounts, no analytics, no telemetry. Free software under the GPL-3.0.<br><a href="#" data-p="terms">Terms</a>&middot;<a href="#" data-p="privacy">Privacy</a>&middot;<a href="#" data-p="licenses">Licenses</a>&middot;<a href="#" data-p="third-party">Third-party software</a></p>
+</main>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var info={};
+function row(k,v){return v?'<div class="row"><span>'+k+'</span><b>'+esc(v)+'</b></div>':""}
+function draw(){$("ver").textContent="Version "+(info.app||"");
+  $("card").innerHTML=row("Version",info.app)+row("Engine (Chromium)",info.chromium)+row("CEF",info.cef)+row("Safety core","Rust (memory-safe)")+row("User interface","C++ and CEF")+row("Licence","GNU GPL v3")+row("Data folder",info.dataDir)}
+sps.send("internalsInfo",{}).then(function(r){info=r||{};draw()}).catch(draw);
+$("cp").onclick=function(){var t="SPS Browser v"+(info.app||"")+"\nChromium "+(info.chromium||"")+"\nCEF "+(info.cef||"");function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(fb);else fb();$("msg").textContent="Copied."};
+$("upd").onclick=function(){$("msg").textContent="Checking for updates...";$("upd").disabled=true;sps.send("updateCheckNow",{});
+  var n=0,t=setInterval(function(){n++;sps.send("updateInfo",{}).then(function(u){u=u||{};
+    if(u.version&&u.version!==info.app){clearInterval(t);$("upd").disabled=false;$("msg").textContent="A newer version is available: "+u.version+"."}
+    else if(n>=4){clearInterval(t);$("upd").disabled=false;$("msg").textContent="You have the latest version."}})},1500)};
+$("rc").onclick=function(){$("rm").textContent="Checking files...";sps.send("repairCheck",{}).then(function(r){r=r||{};if(!r.ok){$("rm").textContent=r.message||"Could not check.";return}var x=r.result||{};
+  $("rm").textContent=(x.missing_count||x.changed_count)?(x.missing_count+" missing and "+x.changed_count+" changed of "+x.total+" files"+((x.missing||[]).concat(x.changed||[]).length?": "+(x.missing||[]).concat(x.changed||[]).slice(0,6).join(", ")+" ...":"")+". Press Repair."):"All "+x.total+" files are exactly as they should be. Nothing to repair."})};
+$("rr").onclick=function(){if(!confirm("SPS Browser will close and the installer puts back every missing or changed file. Your bookmarks, passwords and settings are kept. Continue?"))return;$("rm").textContent="Working...";sps.send("repairRun",{}).then(function(r){$("rm").textContent=(r&&r.message)||"Started."})};
+document.addEventListener("click",function(e){var t=e.target.closest("[data-p]");if(t){e.preventDefault();sps.send("openPage",{name:t.dataset.p})}});
+</script></body></html>

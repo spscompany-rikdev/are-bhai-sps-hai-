@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Print</title>
+<link rel="stylesheet" href="assets/theme.css"><link rel="stylesheet" href="assets/icons.css">
+<style>
+html,body{height:100%;margin:0}body{display:flex;background:var(--bg)}
+#side{width:340px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--bar)}
+#opts{flex:1;overflow:auto;padding:16px 18px}#prev{flex:1;position:relative;background:#525659}#prev iframe{width:100%;height:100%;border:0}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;text-align:center;padding:30px;pointer-events:none}
+h1{font-size:20px;margin:0 0 4px;font-weight:600}.sub{color:var(--mut);margin-bottom:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;margin:10px 0}.f>label{color:var(--mut)}
+select,input[type=text],input[type=number]{width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--fg);font:13px var(--font)}
+.sub2{display:grid;grid-template-columns:1fr 1fr;gap:6px}.chk{display:flex;gap:8px;align-items:center;margin:9px 0}
+details{border-top:1px solid var(--line);margin-top:12px;padding-top:8px}summary{cursor:pointer;font-weight:600;padding:4px 0}
+#bar{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
+button{height:34px;border-radius:8px;padding:0 18px;font-weight:600;border:1px solid var(--line);color:var(--fg);background:transparent}button.p{background:var(--acc);color:var(--acc-fg);border-color:var(--acc)}
+.hide{display:none!important}#tip{color:var(--mut);font-size:12px;margin-top:6px}
+</style></head><body>
+<div id="side"><div id="opts">
+<h1>Print</h1><div class="sub" id="ttl"></div>
+<div class="f"><label>Destination</label><select id="dest"><option value="pdf">Save as PDF</option></select></div>
+<div class="f"><label>Pages</label><div><select id="pgsel"><option value="all">All</option><option value="range">Custom</option></select><input type="text" id="pages" class="hide" placeholder="e.g. 1-3, 5" style="margin-top:6px"></div></div>
+<div class="f" id="rowcopies"><label>Copies</label><input type="number" id="copies" min="1" max="99" value="1"></div>
+<div class="f"><label>Layout</label><select id="lay"><option value="p">Portrait</option><option value="l">Landscape</option></select></div>
+<div class="f" id="rowcolor"><label>Colour</label><select id="color"><option value="1">Colour</option><option value="0">Black and white</option></select></div>
+<div class="f" id="rowarea"><label>Selection</label><div><label class="chk" style="margin:0"><input type="checkbox" id="usearea"> Print only the selected area</label><button id="pick" style="margin-top:6px;height:30px">Select an area…</button></div></div>
+<details open><summary>More settings</summary>
+<div class="f"><label>Paper size</label><select id="paper"><option>A4</option><option>A3</option><option>A5</option><option>Letter</option><option>Legal</option><option>Tabloid</option><option value="custom">Custom…</option></select></div>
+<div class="f hide" id="rowcp"><label>Size (inches)</label><div class="sub2"><input type="number" id="pw" min="2" max="60" step=".1" value="8.27"><input type="number" id="ph" min="2" max="60" step=".1" value="11.69"></div></div>
+<div class="f"><label>Pages per sheet</label><select id="pps"><option>1</option></select></div>
+<div class="f"><label>Margins</label><select id="mar"><option value="default">Default</option><option value="none">None</option><option value="minimum">Minimum</option><option value="custom">Custom</option></select></div>
+<div class="f hide" id="rowcm"><label>Top / bottom / left / right (in)</label><div class="sub2"><input type="number" id="mt" step=".1" min="0" max="4" value=".4"><input type="number" id="mb" step=".1" min="0" max="4" value=".4"><input type="number" id="ml" step=".1" min="0" max="4" value=".4"><input type="number" id="mr" step=".1" min="0" max="4" value=".4"></div></div>
+<div class="f"><label>Scale</label><div class="sub2"><select id="scsel"><option value="100">Default (100)</option><option value="c">Custom</option></select><input type="number" id="scale" min="10" max="200" value="100" class="hide"></div></div>
+<div class="chk"><input type="checkbox" id="hdr"><label for="hdr">Headers and footers</label></div>
+<div class="chk"><input type="checkbox" id="bg"><label for="bg">Background graphics</label></div>
+<div class="f" id="rowduplex"><label>Two-sided</label><select id="duplex"><option value="0">Off</option><option value="1">Print on both sides</option></select></div>
+</details>
+<div id="tip"></div></div>
+<div id="bar"><button id="sys" title="Use the operating system's print dialog">System dialog…</button><button id="cancel">Cancel</button><button class="p" id="go">Save</button></div></div>
+<div id="prev"><iframe id="fr" class="hide"></iframe><div id="msg">Loading preview…</div></div>
+<script src="assets/bridge.js"></script>
+<script>
+var $=function(i){return document.getElementById(i)},send=sps.send,info={},t=0,printers=[];
+function opts(){var o={paper:$("paper").value,paper_w:+$("pw").value,paper_h:+$("ph").value,margins:$("mar").value,mt:+$("mt").value,mb:+$("mb").value,ml:+$("ml").value,mr:+$("mr").value,
+ landscape:$("lay").value==="l",scale:$("scsel").value==="c"?+$("scale").value:100,background:$("bg").checked,headers:$("hdr").checked,pages:$("pgsel").value==="range"?$("pages").value.trim():"",
+ copies:+$("copies").value||1,duplex:$("duplex").value==="1",color:$("color").value==="1",use_area:$("usearea").checked&&!!info.area};
+ if($("dest").value!=="pdf")o.printer=$("dest").value==="default"?"":$("dest").value;return o}
+function say(s,bad){$("fr").classList.add("hide");$("msg").classList.remove("hide");$("msg").textContent=s;if(bad)$("msg").style.color="#ffb4b4"}
+function preview(){clearTimeout(t);t=setTimeout(function(){say("Loading preview…");var o=opts();send("printPreview",o).then(function(r){if(r&&r.ok&&r.url){$("fr").src=r.url+"#toolbar=0&navpanes=0";$("fr").classList.remove("hide");$("msg").classList.add("hide")}else say(r&&r.message||"No preview",true)}).catch(function(e){say(e.message,true)})},350)}
+function sync(){var pdf=$("dest").value==="pdf";$("go").textContent=pdf?"Save":"Print";$("rowcopies").classList.toggle("hide",pdf);$("rowcolor").classList.toggle("hide",pdf);$("rowduplex").classList.toggle("hide",pdf);
+ $("pages").classList.toggle("hide",$("pgsel").value!=="range");$("rowcp").classList.toggle("hide",$("paper").value!=="custom");$("rowcm").classList.toggle("hide",$("mar").value!=="custom");$("scale").classList.toggle("hide",$("scsel").value!=="c");
+ $("rowarea").classList.toggle("hide",!info.area&&false);$("usearea").disabled=false;
+ $("tip").textContent=info.os==="windows"&&!pdf?"On Windows the PDF opens in your PDF program where you pick the printer.":"";}
+["dest","pgsel","paper","mar","scsel","lay","bg","hdr","usearea"].forEach(function(i){$(i).onchange=function(){sync();preview()}});
+["pages","scale","pw","ph","mt","mb","ml","mr"].forEach(function(i){$(i).oninput=preview});
+$("cancel").onclick=function(){send("printClose")};
+$("sys").onclick=function(){send("printSystem")};
+$("pick").onclick=function(){send("printArea")};
+$("go").onclick=function(){var pdf=$("dest").value==="pdf";$("go").disabled=true;send(pdf?"printSave":"printDevice",opts()).then(function(r){$("go").disabled=false;if(r&&r.ok){$("tip").textContent=r.message||("Saved: "+r.path);if(pdf)setTimeout(function(){send("printClose")},900)}else $("tip").textContent=(r&&r.message)||"Failed"}).catch(function(e){$("go").disabled=false;$("tip").textContent=e.message})};
+document.addEventListener("keydown",function(e){if(e.key==="Escape")send("printClose");if(e.key==="Enter"&&e.target.tagName!=="TEXTAREA"&&!e.target.matches("button"))$("go").click()});
+send("printInfo").then(function(i){info=i||{};$("ttl").textContent=info.title||info.url||"";if(!info.ok){say("Only web pages can be printed.",true);return}
+ $("paper").value=info.paper||"A4";$("mar").value=info.margins||"default";if(info.scale&&info.scale!==100){$("scsel").value="c";$("scale").value=info.scale}
+ $("lay").value=info.landscape?"l":"p";$("bg").checked=!!info.background;$("hdr").checked=info.headers!==false;
+ if(info.area){$("usearea").checked=true}else{$("usearea").checked=false}
+ return send("printers").then(function(p){printers=(p&&p.list)||[];var h=$("dest");if(info.os!=="windows"||true){var d=document.createElement("option");d.value="default";d.textContent="Default printer";h.appendChild(d);printers.forEach(function(n){var o=document.createElement("option");o.value=n;o.textContent=n;h.appendChild(o)})}sync();preview()})});
+</script></body></html>

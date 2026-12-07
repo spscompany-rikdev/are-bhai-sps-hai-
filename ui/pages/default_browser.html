@@ -1,0 +1,111 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Default browser</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:text}
+body{background:var(--surface);color:var(--fg);margin:0;font:14px/1.55 var(--font)}
+main{max-width:760px;margin:0 auto;padding:34px 20px 70px}
+.hero{position:relative;overflow:hidden;border-radius:22px;padding:30px 28px 26px;border:1px solid var(--line);
+  background:radial-gradient(900px 260px at 0% -20%,var(--acc-soft),transparent 60%),radial-gradient(600px 240px at 100% 120%,var(--acc-soft),transparent 60%),var(--card);box-shadow:var(--shadow)}
+.hero .top{display:flex;align-items:center;gap:18px}
+.hero img{width:64px;height:64px;border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.hero h1{font-size:25px;line-height:1.2;letter-spacing:-.01em;margin:0 0 4px}
+.hero p{margin:0;color:var(--mut)}
+.state{display:flex;align-items:center;gap:14px;margin:22px 0 4px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 70%,transparent);backdrop-filter:blur(8px)}
+.ring{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--acc-soft);color:var(--acc)}
+.state.ok .ring{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.state.no .ring{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.state b{display:block;font-size:15px}.state span{color:var(--mut);font-size:12.5px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+.btn:hover{background:var(--hover)}.btn:disabled{opacity:.5;cursor:default}
+.btn.pri{background:var(--acc);color:var(--acc-fg);border-color:transparent;box-shadow:0 6px 16px var(--acc-soft)}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.dng{color:var(--bad)}
+html:not([data-anim=off]) .btn{transition:transform .14s,background .14s,filter .14s,box-shadow .14s}
+html:not([data-anim=off]) .btn:hover:not(:disabled){transform:translateY(-1px)}
+html:not([data-anim=off]) .btn:active:not(:disabled){transform:scale(.97)}
+html:not([data-anim=off]) .hero{animation:rise .5s cubic-bezier(.2,.8,.2,1)}
+html:not([data-anim=off]) .card{animation:rise .5s .08s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:30px 4px 10px}
+.card{border:1px solid var(--line);background:var(--card);border-radius:16px;overflow:hidden}
+.item{display:flex;align-items:flex-start;gap:14px;padding:14px 16px}.item+.item{border-top:1px solid var(--line)}
+.item .n{width:26px;height:26px;border-radius:50%;background:var(--acc-soft);color:var(--acc);display:grid;place-items:center;font-weight:700;font-size:12.5px;flex:none;margin-top:1px}
+.item .t{flex:1;min-width:0}.item .t b{display:block}.item .t span{color:var(--mut);font-size:12.5px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;padding:14px 16px}
+.chip{padding:4px 11px;border-radius:999px;background:var(--acc-soft);font-size:12.5px}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;border:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.sw.on{background:var(--acc)}.sw.on::after{left:21px}
+html:not([data-anim=off]) .sw,html:not([data-anim=off]) .sw::after{transition:all .16s}
+.msg{margin-top:14px;padding:11px 14px;border-radius:12px;background:var(--acc-soft);font-size:13px}
+.msg.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.skel{height:64px;border-radius:14px;background:linear-gradient(90deg,var(--line),transparent,var(--line));background-size:200% 100%;animation:sh 1.2s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+html[data-anim=off] *{animation:none!important;transition:none!important}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
+<section class="hero">
+  <div class="top"><img src="../assets/logo.png" alt="SPS Browser"><div><h1>Make SPS Browser your default browser</h1><p>Links from other programs, e-mails and files open here, with all your protections.</p></div></div>
+  <div id="state" class="state"><div class="ring"><span id="ico"></span></div><div><b id="st">Checking...</b><span id="sd">Looking at what your system uses now.</span></div></div>
+  <div id="skel" class="skel" hidden></div>
+  <div class="btns">
+    <button class="btn pri" id="set"><span data-i="check" data-s="18"></span>Set as default browser</button>
+    <button class="btn" id="reg"><span data-i="gear" data-s="18"></span>Register with the system</button>
+    <button class="btn dng" id="unreg"><span data-i="trash" data-s="18"></span>Remove registration</button>
+  </div>
+  <div id="msg" class="msg" hidden></div>
+</section>
+
+<h2>What happens on this computer</h2>
+<div class="card" id="steps"></div>
+
+<h2>What SPS Browser can open</h2>
+<div class="card"><div class="chips">
+  <span class="chip">http and https links</span><span class="chip">ftp links</span><span class="chip">.html .htm .xhtml</span><span class="chip">.pdf</span><span class="chip">.svg</span><span class="chip">.webp</span><span class="chip">.mhtml</span>
+  <span class="chip">Right-click: Open with SPS Browser</span>
+</div></div>
+
+<h2>Reminder</h2>
+<div class="card"><div class="item"><div class="t"><b>Ask me when SPS Browser starts</b><span>A slim bar offers this once. Turn it off here if you never want to see it.</span></div><button class="sw" id="chk" aria-label="Ask me when SPS Browser starts"></button></div></div>
+</main>
+<script>window.SPS_SETTINGS_CMD = "uiSettings";</script>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var busy=false;
+function ic(n,s){return typeof window.icon==="function"?window.icon(n,s):""}
+function steps(i){
+  var os=i.os||"";var rows;
+  if(os==="windows")rows=[["Register","SPS Browser adds itself to the Default apps list for your account. No administrator rights are needed."],["Confirm in Windows","Windows only lets you confirm the change yourself: the Default apps page opens on SPS Browser. Choose SPS Browser for web links."],["Done","This page shows a green tick when Windows uses SPS Browser for https links."]];
+  else if(os==="macos")rows=[["Ask","SPS Browser asks macOS to use it for web links and pages."],["Confirm","macOS shows a question. Choose Use SPS Browser."],["Done","This page shows a green tick when macOS reports SPS Browser as the default."]];
+  else rows=[["Register","SPS Browser writes its menu entry (sps-browser.desktop) with the web link and file types it opens."],["Set","It runs xdg-settings and xdg-mime, the standard tools of Linux desktops."],["Done","This page shows a green tick when your desktop reports SPS Browser as the default."]];
+  $("steps").innerHTML=rows.map(function(r,n){return'<div class="item"><div class="n">'+(n+1)+'</div><div class="t"><b>'+esc(r[0])+'</b><span>'+esc(r[1])+'</span></div></div>'}).join("")
+}
+function show(i){
+  $("skel").hidden=true;
+  var st=$("state");st.className="state "+(i.isDefault?"ok":"no");
+  $("ico").innerHTML=ic(i.isDefault?"check":"globe",22);
+  $("st").textContent=i.isDefault?"SPS Browser is your default browser.":(i.supported?"SPS Browser is not your default browser yet.":"This system does not let a program change the default browser.");
+  $("sd").textContent=i.isDefault?"Web links open here.":(i.current?"Now used: "+i.current+(i.registered?"":". SPS Browser is not registered yet."):(i.registered?"SPS Browser is registered and ready.":"SPS Browser is not registered yet."));
+  $("set").disabled=busy||!i.supported||i.isDefault;$("reg").disabled=busy||!i.supported;$("unreg").disabled=busy||!i.registered||i.os==="macos";
+  $("unreg").hidden=i.os==="macos";
+  $("chk").classList.toggle("on",!!i.check);
+  steps(i);if(window.fillIcons)fillIcons();
+}
+function say(t,bad){var m=$("msg");m.textContent=t||"";m.hidden=!t;m.className="msg"+(bad?" bad":"")}
+function run(cmd,wait){
+  if(busy)return;busy=true;$("set").disabled=$("reg").disabled=$("unreg").disabled=true;say("Working...");
+  sps.send(cmd,{}).then(function(r){busy=false;r=r||{};say(r.message||"",r.ok===false);show(r);
+    if(cmd==="defaultBrowserSet"&&r.needsUserStep){var n=0,t=setInterval(function(){n++;sps.send("defaultBrowserInfo",{}).then(function(x){if(x){show(x);if(x.isDefault){clearInterval(t);say("SPS Browser is now your default browser.")}}});if(n>40)clearInterval(t)},3000)}
+  }).catch(function(){busy=false;say("Could not reach the browser.",true)});
+}
+$("set").onclick=function(){run("defaultBrowserSet")};
+$("reg").onclick=function(){run("defaultBrowserRegister")};
+$("unreg").onclick=function(){run("defaultBrowserUnregister")};
+$("chk").onclick=function(){var on=!$("chk").classList.contains("on");$("chk").classList.toggle("on",on);sps.send("defaultBrowserCheck",{on:on})};
+$("skel").hidden=false;
+sps.send("defaultBrowserInfo",{}).then(function(i){show(i||{})}).catch(function(){say("Could not reach the browser.",true)});
+if(window.fillIcons)fillIcons();
+</script></body></html>

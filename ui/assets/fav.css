@@ -1,0 +1,9 @@
+/* Letter icons (ui/assets/fav.js): a rounded square with the first letter of the site on a colour taken from its name. */
+svg.lf{display:block;flex:none}
+svg.lf rect{fill:hsl(var(--h,210),52%,44%)}
+svg.lf text{fill:#fff;font:700 13.5px var(--font,system-ui,sans-serif)}
+html[data-scheme=dark] svg.lf rect{fill:hsl(var(--h,210),46%,40%)}
+svg.lf{transition:transform var(--d-fast,120ms) var(--ease,ease),filter var(--d-fast,120ms) var(--ease,ease)}
+.tab:hover svg.lf,.tile:hover svg.lf,.it:hover svg.lf,.row:hover svg.lf{transform:scale(1.1)}
+.tab:active svg.lf,.tile:active svg.lf,.it:active svg.lf,.row:active svg.lf{transform:scale(.94)}
+html[data-anim=off] svg.lf{transform:none!important;transition:none!important}

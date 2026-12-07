@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dino game</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../assets/theme.css"><link rel="stylesheet" href="../assets/icons.css"><link rel="stylesheet" href="../assets/anim.css">
+<style>
+html,body{overflow:auto;user-select:none}
+body{background:var(--surface);display:flex;min-height:100vh;align-items:center;justify-content:center}
+.wrap{width:min(860px,94vw);text-align:center}
+h1{font-size:22px;margin-bottom:4px}
+.sub{color:var(--mut);margin-bottom:16px}
+.board{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:14px}
+canvas{display:block;width:100%;height:auto;border-radius:10px;cursor:pointer;touch-action:manipulation}
+#msg{min-height:22px;margin-top:12px;color:var(--mut);font-size:14px}
+#msg.bad{color:var(--bad);font-weight:600}
+.hint{display:flex;gap:18px;justify-content:center;margin-top:10px;color:var(--mut);font-size:12px}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 7px;background:var(--bar);color:var(--fg);font:12px var(--font)}
+</style><link rel="stylesheet" href="../assets/soft.css"></head><body>
+<div class="wrap page-in">
+  <h1>Dino game</h1><div class="sub">Jump over the blocks. It gets faster as your score grows.</div>
+  <div class="board"><canvas id="c" width="800" height="180" aria-label="Dino game"></canvas><div id="msg">Press Space, the up arrow, or tap the game to start.</div></div>
+  <div class="hint"><span><kbd>Space</kbd> or <kbd>&uarr;</kbd> jump</span><span>Click or tap also jumps</span><span id="best"></span></div>
+</div>
+<script>window.SPS_SETTINGS_CMD = "uiSettings";</script>
+<script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script><script src="../assets/dino_core.js"></script>
+<script>
+(function () {
+  "use strict";
+  var c = document.getElementById("c"), ctx = c.getContext("2d"), msg = document.getElementById("msg"), bestEl = document.getElementById("best");
+  var g = SPSDinoCore.create();
+  try { g.best = +localStorage.getItem("sps_dino_best") || 0; } catch (e) {}
+  function showBest() { bestEl.textContent = g.best ? "Best: " + g.best : ""; }
+  showBest();
+  var dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  c.width = g.w * dpr; c.height = g.h * dpr; ctx.scale(dpr, dpr);
+  function col(n, d) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d; }
+  function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
+  function draw() {
+    ctx.clearRect(0, 0, g.w, g.h);
+    ctx.fillStyle = col("--line", "#ccc"); ctx.fillRect(0, g.ground, g.w, 3);
+    var d = g.dino;
+    ctx.fillStyle = g.dead ? col("--bad", "#d1291f") : col("--ok", "#157f3b"); rr(d.x, d.y, d.w, d.h, 7);
+    ctx.fillStyle = "#fff"; ctx.fillRect(d.x + 26, d.y + 9, 8, 8);
+    ctx.fillStyle = "#1b1d22"; ctx.fillRect(d.x + 29, d.y + 11, 4, 4);
+    ctx.fillStyle = col("--acc", "#2563eb");
+    g.obstacles.forEach(function (o) { rr(o.x, o.y, o.w, o.h, 3); });
+    ctx.fillStyle = col("--mut", "#666"); ctx.font = "16px monospace"; ctx.textAlign = "right"; ctx.fillText("Score: " + g.score, g.w - 16, 24);
+  }
+  function jump() {
+    var was = g.running;
+    g.jump();
+    if (!was) { msg.textContent = ""; msg.className = ""; }
+  }
+  document.addEventListener("keydown", function (e) { if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); if (!e.repeat) jump(); } });
+  c.addEventListener("pointerdown", function (e) { e.preventDefault(); jump(); });
+  var last = 0, acc = 0, STEP = 1000 / 60, wasDead = false;
+  function loop(t) {
+    if (!last) last = t;
+    acc += Math.min(100, t - last); last = t;       // fixed 60 steps per second on any screen refresh rate
+    while (acc >= STEP) { g.step(); acc -= STEP; }
+    if (g.dead && !wasDead) {
+      msg.textContent = "Game over. Score: " + g.score + ". Press Space to play again."; msg.className = "bad";
+      try { localStorage.setItem("sps_dino_best", String(g.best)); } catch (e) {}
+      showBest();
+    }
+    wasDead = g.dead;
+    draw(); requestAnimationFrame(loop);
+  }
+  draw(); requestAnimationFrame(loop);
+  window.__dino = g;   // read by the automated test
+})();
+</script></body></html>
