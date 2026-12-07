@@ -255,7 +255,7 @@ jobs:
         with: { token: "${{ secrets.AUTO_RELEASE_TOKEN || github.token }}", fetch-depth: 0 }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { path: art, merge-multiple: true }
       - name: Checksums, SBOM, update notice
         env: { SPS_UPDATE_PRIVATE_KEY: "${{ secrets.SPS_UPDATE_PRIVATE_KEY }}" }
