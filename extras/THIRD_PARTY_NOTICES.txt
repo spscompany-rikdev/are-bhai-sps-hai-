@@ -1,0 +1,90 @@
+SPS BROWSER - THIRD-PARTY SOFTWARE
+===================================
+
+SPS Browser is built from, and ships with, the open-source and freely redistributable components below.
+Each component stays under its own licence; the full licence text published by each project is the one that counts.
+The list is written to the best of our knowledge. Nothing here changes any of those licences.
+
+A. THE BROWSER ENGINE
+COMPONENT                              LICENCE (short)                         WEBSITE
+-------------------------------------  --------------------------------------  ------------------------------
+Chromium Embedded Framework (CEF)      BSD-3-Clause                            bitbucket.org/chromiumembedded/cef
+Chromium (inside CEF)                  BSD-3-Clause and many other licences    chromium.org (its credits page lists them all;
+                                                                               the same list is in the "credits" file shipped with CEF)
+V8, Skia, ANGLE, Blink, WebRTC,        BSD-3-Clause / MIT / Apache-2.0 /       part of Chromium (see the credits file above)
+FFmpeg (LGPL build), HarfBuzz, ICU,    LGPL-2.1+ / Unicode licence / MPL-2.0
+OpenSSL/BoringSSL, zlib, ...
+Android System WebView (phone app)     BSD-3-Clause and others (Chromium)      chromium.org
+
+B. SAFETY CORE (RUST) - crates linked into sps_safety
+(name, version, licence, home)
+aead                               0.5.2      MIT OR Apache-2.0                  github.com/RustCrypto/traits
+argon2                             0.5.3      MIT OR Apache-2.0                  github.com/RustCrypto/password-hashes/tree/master/argon2
+base64ct                           1.8.3      Apache-2.0 OR MIT                  github.com/RustCrypto/formats
+blake2                             0.10.6     MIT OR Apache-2.0                  github.com/RustCrypto/hashes
+block-buffer                       0.10.4     MIT OR Apache-2.0                  github.com/RustCrypto/utils
+cfg-if                             1.0.5      MIT OR Apache-2.0                  github.com/rust-lang/cfg-if
+chacha20                           0.9.1      Apache-2.0 OR MIT                  github.com/RustCrypto/stream-ciphers
+chacha20poly1305                   0.10.1     Apache-2.0 OR MIT                  github.com/RustCrypto/AEADs/tree/master/chacha20poly1305
+cipher                             0.4.4      MIT OR Apache-2.0                  github.com/RustCrypto/traits
+cpufeatures                        0.2.17     MIT OR Apache-2.0                  github.com/RustCrypto/utils
+crypto-common                      0.1.7      MIT OR Apache-2.0                  github.com/RustCrypto/traits
+curve25519-dalek                   4.1.3      BSD-3-Clause                       github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek
+curve25519-dalek-derive            0.1.1      MIT/Apache-2.0                     github.com/dalek-cryptography/curve25519-dalek
+digest                             0.10.7     MIT OR Apache-2.0                  github.com/RustCrypto/traits
+ed25519                            2.2.3      Apache-2.0 OR MIT                  github.com/RustCrypto/signatures/tree/master/ed25519
+ed25519-dalek                      2.2.0      BSD-3-Clause                       github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek
+fiat-crypto                        0.2.9      MIT OR Apache-2.0 OR BSD-1-Clause  github.com/mit-plv/fiat-crypto
+generic-array                      0.14.7     MIT                                github.com/fizyk20/generic-array.git
+getrandom                          0.2.17     MIT OR Apache-2.0                  github.com/rust-random/getrandom
+inout                              0.1.4      MIT OR Apache-2.0                  github.com/RustCrypto/utils
+libc                               0.2.191    MIT OR Apache-2.0                  github.com/rust-lang/libc
+opaque-debug                       0.3.1      MIT OR Apache-2.0                  github.com/RustCrypto/utils
+password-hash                      0.5.0      MIT OR Apache-2.0                  github.com/RustCrypto/traits/tree/master/password-hash
+poly1305                           0.8.0      Apache-2.0 OR MIT                  github.com/RustCrypto/universal-hashes
+proc-macro2                        1.0.107    MIT OR Apache-2.0                  github.com/dtolnay/proc-macro2
+quote                              1.0.47     MIT OR Apache-2.0                  github.com/dtolnay/quote
+rand_core                          0.6.4      MIT OR Apache-2.0                  github.com/rust-random/rand
+rustc_version                      0.4.1      MIT OR Apache-2.0                  github.com/djc/rustc-version-rs
+semver                             1.0.28     MIT OR Apache-2.0                  github.com/dtolnay/semver
+sha2                               0.10.9     MIT OR Apache-2.0                  github.com/RustCrypto/hashes
+signature                          2.2.0      Apache-2.0 OR MIT                  github.com/RustCrypto/traits/tree/master/signature
+subtle                             2.6.1      BSD-3-Clause                       github.com/dalek-cryptography/subtle
+syn                                2.0.119    MIT OR Apache-2.0                  github.com/dtolnay/syn
+typenum                            1.20.1     MIT OR Apache-2.0                  github.com/paholg/typenum
+unicode-ident                      1.0.27     (MIT OR Apache-2.0) AND Unicode-3.0 github.com/dtolnay/unicode-ident
+universal-hash                     0.5.1      MIT OR Apache-2.0                  github.com/RustCrypto/traits
+version_check                      0.9.5      MIT/Apache-2.0                     github.com/SergioBenitez/version_check
+wasi                               0.11.1+wasi-snapshot-preview1 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT github.com/bytecodealliance/wasi
+zeroize                            1.9.1      Apache-2.0 OR MIT                  github.com/RustCrypto/utils
+
+C. OPTIONAL LOCAL AI HELPER (python/sps_agent, only when you install local AI)
+COMPONENT                              LICENCE (short)                         WEBSITE
+-------------------------------------  --------------------------------------  ------------------------------
+Python                                 Python Software Foundation License       python.org
+llama-cpp-python                       MIT                                      github.com/abetlen/llama-cpp-python
+llama.cpp / ggml                       MIT                                      github.com/ggml-org/llama.cpp
+NumPy                                  BSD-3-Clause (+ bundled libraries)       numpy.org
+diskcache                              Apache-2.0                               grantjenks.com/docs/diskcache
+Jinja2 / MarkupSafe                    BSD-3-Clause                             palletsprojects.com
+typing_extensions                      Python Software Foundation License       github.com/python/typing_extensions
+
+D. HELPER PROGRAMS DOWNLOADED ONLY WHEN YOU USE THE VPN
+COMPONENT                              LICENCE (short)                         WEBSITE
+-------------------------------------  --------------------------------------  ------------------------------
+wireproxy                              ISC                                      github.com/pufferffish/wireproxy
+WireGuard (wireguard-go)               MIT                                      wireguard.com
+Tor                                    BSD-3-Clause                             torproject.org
+
+E. BUILD TOOLS (not part of what you run)
+Inno Setup (Windows installer)         Inno Setup License                       jrsoftware.org
+CMake                                  BSD-3-Clause                             cmake.org
+
+F. LISTS, ICONS AND FONTS
+Filter lists (EasyList, uBlock filters, URLhaus, Phishing Army) are downloaded by you, from their authors, under their own licences.
+All icons in the user interface are drawn for SPS Browser. The main window logo is the SPS Browser logo.
+The user interface uses the fonts of your system (Segoe UI, SF Pro, Roboto or the system default). No font files are shipped.
+
+G. AI MODELS
+Models you download for local AI are not part of SPS Browser and come under the licence of their publisher; the licence
+and the address of its text are shown before every download.
