@@ -1,0 +1,23 @@
+[package]
+name = "sps_safety"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Memory-safe safety core of SPS Browser: look-alike/phishing checks, download guard, settings audit. No network, no unsafe outside the C ABI shim."
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+ed25519-dalek = { version = "3.0.0", default-features = false }
+argon2 = { version = "0.5.3", default-features = false, features = ["alloc"] }
+chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
+getrandom = "0.2.15"
+sha2 = { version = "0.10.9", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

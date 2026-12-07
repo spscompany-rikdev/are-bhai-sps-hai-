@@ -1,0 +1,8 @@
+SPS-UPDATE-BEGIN
+version: 9.0.0
+url: https://example.org/a.exe
+sha256: 0edd84d2698f1b8cc048f8db691ab218e1c70fbdc341ad2ceaf6f1b4ee85cb6c
+size: 2000000
+mandatory: yes
+signature: 25a4ca5eda26492a21805dc0093d13b5572ac829c39036f08c7498b6d01eb4620241214905b0224546475598c250be9ea2c3d33170f3276e1bee641479291a01
+SPS-UPDATE-END

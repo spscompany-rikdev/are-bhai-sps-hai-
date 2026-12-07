@@ -1,0 +1,238 @@
+SPS BROWSER - EVERYTHING IT CAN DO
+Free and open source (GPL-3.0). No accounts, no analytics, no telemetry.
+Source: https://github.com/spscompany-rikdev/sps-browser-uperaction
+Website: https://spscompany-rikdev.github.io/SPS-BROWSER/
+
+This list is written to be accurate, including the limits (see the last two sections). If something here is wrong, please open an Issue.
+
+========================================================================
+1. WHAT IT IS
+========================================================================
+A desktop web browser built with Python, PyQt6 and the Qt WebEngine (Chromium) engine. It has privacy and productivity tools built in so you do not need to install extensions for them.
+Platforms: Windows (installer + portable zip), Linux, macOS (best effort), Android app (separate app), and the SPS Shield extension for Chrome/Edge.
+Engine version: Menu -> About -> Engine shows the exact Qt WebEngine / Chromium version inside your copy.
+
+========================================================================
+2. BROWSING BASICS
+========================================================================
+* Tabs: new, close, duplicate, pin, mute, move to new window, close others / to the right / blank tabs, reopen closed tab, tab groups, tab organizer, tab hover preview, sleeping tabs to save memory, auto-refresh a tab
+* Custom title-bar tabs and a window you can resize to any size (minimum 640x480); toolbar folds when narrow
+* Address bar with search suggestions (can be switched off), voice search, lock icon / site information
+* Bookmarks (bar + manager, import), reading list, history (export, retention days), downloads manager
+* Several profiles, incognito tabs (never written to disk), guest window, workspaces and saved sessions / snapshots
+* Find in page, zoom per site, full-screen (F11), focus mode, text-only mode, dark filter for any page, toggle images
+* Reader mode (works inside the page, no outside service), translate page, view source, developer tools (F12), save page (also as text), export PDF, print, screenshot
+* Built-in PDF viewer and a built-in player window for local video/audio files
+* Command palette, keyboard shortcuts (Ctrl+T, W, Shift+T, L, R, B, D, H, J, F, 1-9, F6, Alt+D ... see Menu -> Tools Pack -> Keyboard Shortcuts)
+* New-tab page (speed dial) with switchable sections: search, shortcuts, bookmarks, recent history, recent tabs, tools, stats, workspaces
+* Take-the-tour first-run guide, What's New page
+
+========================================================================
+3. PRIVACY AND SECURITY
+========================================================================
+* Built-in ad and tracker blocker with downloadable filter lists (updated about every 3 days, can be switched off)
+* Tracking protection, third-party cookie blocking, total cookie protection, do-not-track, fingerprinting protection, cryptomining and social-tracker blocking
+* HTTPS-only mode, certificate-error blocking, insecure-content blocking, popup blocking, safe-browsing style phishing/malware block lists (downloaded lists, not Google's live API)
+* Per-site permission panel: camera, microphone, location, notifications, screen, files - always ask, you can review and revoke per site
+* Cookie manager, clear site data, clear cache, Clear Browsing Data with time range (Ctrl+Shift+Del), clear on exit option
+* Privacy Dashboard and Browser Stats; Safety Check; privacy guide
+* Secure DNS (DNS-over-HTTPS) option
+* Trust Center (Menu -> Trust Center): fake-bank / look-alike domain blocking (~100 banks, payment apps, big brands), bank-site chip, protection score with one-click banking-safe settings, banking checklist
+* Page X-Ray (see section 7): shows who a page talks to, with a privacy score
+* OS-level sandbox: Chromium process sandbox on, Windows Job Object so helper processes end with the browser, file monitor that alerts when the browser creates a new program/script outside its own folders
+* Plain-English PRIVACY_POLICY.md with every connection the browser makes by itself; a test fails if the code contacts a host not listed
+* SECURITY.md (update policy) and docs/THREAT_MODEL.md (what is protected and what is not)
+
+========================================================================
+4. PASSWORDS
+========================================================================
+* Local password manager: encrypted storage, autofill, save prompts, CSV import, optional master password with one-time code
+* Password Checkup: breach check using only the first 5 characters of each SHA-1 hash (k-anonymity) - passwords never leave your computer
+* Password generator and password strength test in SPS Lab (random or word-based)
+
+========================================================================
+5. DOWNLOADS
+========================================================================
+* Download manager with progress, pause/resume, open folder, copy link, delete file
+* Safe-download scan: downloads to a temporary place, checks risky types, warns about EXE/MSI/script files, blocks double extensions (invoice.pdf.exe), quarantine for blocked files, trusted-domain list, size limits for deep scanning
+* Up to 5 downloads at once (setting)
+
+========================================================================
+6. VPN, PROXY AND AI
+========================================================================
+* SPS VPN (a VPN client, not a VPN service - it has no servers of its own): browser-only mode via WireGuard / SOCKS5 / HTTP server / Tor with kill switch. Whole-computer mode uses the official WireGuard program (needs your own config; not yet tested on real Windows machines)
+* Custom proxy setting
+* SPS AI Hub: one-click ChatGPT, Gemini, Claude, Meta AI, Perplexity, Grok (the companies' own sites, under their policies)
+* Optional local (offline) AI assistant that runs on your computer after you download a model
+* SPS Lens: search by image (opens Google Lens, falls back to image search)
+* Send tab to phone by QR / link
+
+========================================================================
+7. SPS LAB - 94 TOOLS (Menu -> SPS Lab, or Ctrl+Alt+L)
+========================================================================
+Everything in the Lab runs on your computer. It makes no network request.
+
+UNIQUE TO SPS:
+  * Page X-Ray - who the page really talks to: other sites, known trackers, hidden frames, 1x1 tracking pixels, forms that send your typing to another site, fingerprinting hints; 0-100 privacy score
+  * Change Radar: remember this page / what changed? - shows new and removed lines since you last remembered the page (ignores lines that only changed in numbers); 'my pages' list with Forget
+
+PAGE TOOLS - Inspect:
+  * All links - List every link on the page
+  * All images - List every image address with its size
+  * E-mails and phones - Find e-mail addresses and phone numbers
+  * Word count - Words, reading time
+  * Headings outline - Table of contents from headings
+  * Page colors - Most used colors
+  * Fonts used - Font families and sizes
+  * Meta tags - Title, description, social tags
+  * Accessibility check - Images without alt text, unlabeled fields
+  * Scroll progress - How far down you are
+  * Cookies and storage - Cookie names, local/session storage entries
+  * Word frequency - Most used words on the page
+  * Readability score - How easy is this page to read (Flesch)
+  * Page weight - Download size by type, biggest files
+  * Load timing - DNS, connect, first byte, load times
+  * Structured data (JSON-LD) - Hidden data for search engines
+
+PAGE TOOLS - Copy:
+  * Copy page text - Clean text to clipboard
+  * Copy as Markdown - Headings, lists, quotes
+  * Copy table as CSV - Largest table on the page
+  * Unlock copy and right-click - Allow select/copy on sites that block it
+  * Copy selection as quote - Selected text + title + link
+  * Save page text to a file - Choose a .txt file to save the text
+
+PAGE TOOLS - Read:
+  * Focus paragraph - Dim everything except the paragraph under the mouse
+  * Reading ruler - A yellow band that follows the mouse
+  * Auto-scroll - Slow hands-free scrolling
+  * Dyslexia-friendly text - Wide spacing, plain font
+  * Bigger text - Make text 125% bigger
+  * Narrow column - Readable line width
+  * Warm night filter - Gentler colors at night
+  * Invert colors - Quick dark mode for any page
+  * Grayscale - Remove color distraction
+  * Highlight a word - Type a word; every match turns yellow
+  * Dim the screen - Lower the brightness of the page
+  * High contrast - Black background, yellow text
+
+PAGE TOOLS - Clean:
+  * Remove sticky banners - Hide fixed headers, cookie bars, chat bubbles
+  * Hide images - Text only
+  * Stop animations and autoplay - Freeze motion, pause videos
+  * Pause and mute all media - Silence every video/audio
+
+PAGE TOOLS - Debug:
+  * Outline all elements - See the box of every element
+  * Edit this page - Type directly on the page (not saved)
+  * Show passwords on page - Turn password dots into text
+  * Highlight links - Yellow background on every link
+  * Show keyboard focus - Red outline on the focused element
+  * Color-blind view: red-blind - Protanopia simulation
+  * Color-blind view: green-blind - Deuteranopia simulation
+  * Color-blind view: blue-blind - Tritanopia simulation
+
+UTILITIES:
+  * Password generator - Strong random password (options: nosym, noamb)
+  * Passphrase generator - Random words, easy to type
+  * Hash calculator - MD5 / SHA-1 / SHA-256 / SHA-512 of text
+  * Base64 encode - Text to Base64
+  * Base64 decode - Base64 to text
+  * URL encode - Make text safe for a web address
+  * URL decode - %20 back to text
+  * URL inspector - Split a link into its parts
+  * Clean tracking links - Remove utm_, fbclid, gclid ... (one link per line)
+  * JSON formatter - Check and pretty-print JSON
+  * Time converter - Unix time <-> date
+  * Text case - UPPER, lower, Title, snake, kebab, camel
+  * Sort and de-duplicate lines - Clean a list
+  * UUID generator - Random unique IDs
+  * Color converter - HEX <-> RGB <-> HSL
+  * Regex tester - Try a regular expression
+  * Text compare - What differs between two texts
+  * Text statistics - Characters, words, lines
+  * Percent calculator - Two numbers: x and y
+  * Unit converter - Length, weight, temperature
+  * Password strength test - How strong is a password (stays on your computer)
+  * JWT decoder - Read the contents of a login token
+  * CSV to JSON - Spreadsheet text to JSON
+  * JSON to CSV - JSON list to CSV
+  * HTML entities - &amp; <-> &
+  * Number bases - Decimal, hex, binary, octal
+  * Roman numerals - Number <-> Roman
+  * Binary and hex text - Text <-> binary / hex
+  * Morse code - Text <-> Morse
+  * ROT13 and Caesar - Simple letter shifting
+  * Slug maker - Title to url-friendly-slug
+  * Word frequency (text) - Most used words in your text
+  * Tidy text - Remove extra spaces and blank lines
+  * Reverse text - Reverse letters, words or lines
+  * Lorem ipsum - Placeholder paragraphs
+  * Date difference - Days between two dates
+  * Age calculator - Age and next birthday
+  * Tip and bill split - Tip and share per person
+  * GST calculator - Add or remove GST
+  * Loan EMI calculator - Monthly payment of a loan
+  * Dice, coin, random number - d6, d20 x 3, coin, 1 100
+  * Decision picker - Pick one option at random
+  * File checksum checker - check a download against its published SHA-256
+  * Timer and stopwatch - countdown with alert, Pomodoro
+
+========================================================================
+8. OTHER BUILT-IN TOOLS
+========================================================================
+Tools Pack: bookmark all tabs, close duplicates, close left/right, reload/stop/pin/unpin/duplicate/mute/unmute all tabs, sort tabs by title or URL, reverse tabs, copy all tab URLs (Markdown / JSON), open URLs from clipboard, reset all zoom, QR of current URL, quick page note, scroll top/bottom, copy Markdown link, new window, extension install by URL, toggle bookmarks bar, shortcuts guide.
+Notes, Quick page notes, Auto Refresh Tab, Print selected area, Screenshot, YouTube ad shield (also on Android), picture-in-picture and loop controls for video, view all images on a page.
+
+========================================================================
+9. SETTINGS YOU CAN CHANGE (Menu -> Settings)
+========================================================================
+SECURITY AND PRIVACY: JavaScript, plugins, local storage, images, JS popups, full-screen, insecure content, DNS prefetch, error pages, ad blocker, tracking protection, total cookie protection, do-not-track, popup blocker, safe browsing, HTTPS-only, clear on exit, fingerprint blocking, third-party cookies, cryptomining and social-tracker blocking, certificate errors, search suggestions, automatic filter-list updates, automatic browser-update check.
+GENERAL: search engine, download folder, dark mode, zoom, user agent, sidebar, hardware acceleration, instant answers, voice search, spell check, autofill, save passwords, reading mode, custom CSS, startup page, restore tabs, font size, tab position (top etc.), bookmarks bar, status bar, compact mode, autoplay media, reader font, new-tab page style, language, timezone, theme, accent color, animations, drop-down dialogs.
+BEHAVIOR: picture-in-picture, tab hover preview, mouse gestures, focus mode, proxy host/port, wake lock, notify when something is blocked, session auto-save, tab memory limit (sleep tabs), custom homepage, sidebar width, max concurrent downloads, link prefetch on hover, tab count display, auto-refresh and interval, open links/bookmarks in background, confirm before closing, history retention days, zoom step, tab groups, workspace save/restore.
+DOWNLOAD SAFETY: scan before saving, fast scanning, archive scanning, skip deep scan for safe files, scan size limits, large-download warning, trusted domains, auto-open folder, scan log, executable warnings, double-extension block, quarantine, block http downloads on https pages.
+NEW-TAB PAGE: show/hide search, shortcuts, bookmarks, recent history, recent tabs, tools, stats, workspaces, new-tab history and bookmarks.
+
+========================================================================
+10. SPS SHIELD EXTENSION (Chrome / Edge)
+========================================================================
+Blocks trackers, cleans tracking links, memory saver, area print, reader, dark mode per site, WebRTC and cookie hardening. Settings stay in your browser; it makes no network requests of its own.
+
+========================================================================
+11. ANDROID APP (separate app)
+========================================================================
+Desktop-style toolbar, tab manager (grid/list, private, search, pin, duplicate, multi-select, sort), bookmarks, history by day, downloads, profiles, encrypted passwords with generator and autofill (Android Keystore, screen lock), home-screen search widget, Lens search, screenshot, page info, view source, read aloud, reader mode, translate, desktop site, dark pages, ad and tracker blocking, privacy shield, app lock, site permissions, extension store, add to home screen, print (page and selected area), voice search, app updates from GitHub releases with SHA-256 check.
+
+========================================================================
+12. UPDATES AND TRUST
+========================================================================
+* Releases are built from the public repository by a public GitHub Actions workflow; checksums in SHA256SUMS.txt
+* Automatic updates: signed notice (Ed25519) on every release; the browser checks about 10 s after start and every 3 h, downloads quietly, checks size + SHA-256 + signature, shows an update window; the installer removes the old version first and keeps your data. Can be switched off in Settings
+* Not yet code-signed (a signing application is pending), so Windows SmartScreen may warn on a new file - check the SHA-256
+* Engine versions are shown inside the browser (Menu -> About)
+
+========================================================================
+13. WHAT SPS DOES NOT HAVE (honest list)
+========================================================================
+* No Chrome Web Store extensions (Qt WebEngine has no extension engine; SPS has its own small extension system)
+* No Google-account sync across devices (only local backup/restore of a profile)
+* No Widevine DRM: Netflix / Prime Video in HD do not play in it
+* No H.264/AAC inside web pages (free engine build); YouTube works through VP9/AV1; local files play in the built-in player
+* No Cast to TV, no Chrome mobile integration
+* Chromium inside Qt lags behind desktop Chrome, so some browser-engine security fixes arrive later
+* Maintained by one person; not independently security-audited
+* Whole-computer VPN mode not yet tested on real Windows machines; translate and Lens use outside services
+* No numeric patch-time guarantee
+
+========================================================================
+14. SPS vs GOOGLE CHROME - HONEST VERDICT
+========================================================================
+Can SPS Browser overtake Chrome? No - not in market share, and not soon. Chrome has Google's engine team, the Web Store, account sync, DRM, instant security patches, billions of users and a default position on Android and Windows. SPS cannot copy those.
+Where SPS can be better for the right person:
+  * Transparency: no accounts, no telemetry, every connection documented and tested
+  * Built-in tools Chrome does not have: Page X-Ray, Change Radar, 90+ tools, per-site permission panel, local AI, safe-download scan
+  * Privacy defaults on from the first run, without installing extensions
+Who should use it: people who want a private, tool-rich, open-source browser as a second browser or for everyday browsing without Google sync, Netflix HD, or Chrome extensions.
+Who should stay with Chrome (or Firefox/Brave/Edge): anyone who needs Web Store extensions, sync, Widevine video, or the fastest possible engine patching.
+
+Thank you for reading. Feedback and bug reports: open an Issue on GitHub.

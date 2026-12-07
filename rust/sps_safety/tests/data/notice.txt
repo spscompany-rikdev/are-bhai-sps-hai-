@@ -1,0 +1,9 @@
+SPS-UPDATE-BEGIN
+version: 41.0.0
+url: https://example.org/SPS_Setup.exe
+sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+size: 5000000
+mandatory: yes
+signature: b4017296fbdc26d2e69e01e1bc6d0553ce33157fa032d8a70cfbde5b59d4dae1c441b84d512fb350c606bcdc66a69da8404cc45fbd7566f5e7653425db38b509
+notes: Security fixes
+SPS-UPDATE-END
