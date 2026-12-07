@@ -1,0 +1,48 @@
+// legal / help / about / tour pages against a mocked bridge.  node tests/legal_help.test.js
+const { chromium } = require('playwright'); const assert = require('assert'); const path = require('path');
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const mk = async (file, hash = '') => {
+    const p = await b.newPage({ viewport: { width: 1100, height: 800 } }); p.on('pageerror', e => errs.push(file + ': ' + e.message));
+    await p.addInitScript(() => { window.__log = []; window.cefQuery = o => { const m = JSON.parse(o.request); window.__log.push(m);
+      const R = { internalsInfo: { app: '9.9.9', chromium: '130.0.1', cef: '130.1.1', dataDir: '/d' }, updateInfo: {} }; setTimeout(() => o.onSuccess(JSON.stringify(R[m.cmd] || {})), 0); return 1; }; });
+    await p.goto('file://' + path.resolve(__dirname, '../ui/pages/' + file) + hash); await p.waitForTimeout(250); return p;
+  };
+  let p = await mk('legal.html', '#terms');
+  assert.ok((await p.innerText('article')).includes('Terms and Conditions'), 'terms text');
+  assert.ok((await p.innerText('article')).includes('GPL'), 'terms mention GPL');
+  await p.click('nav a[data-id=licenses]'); await p.waitForTimeout(100);
+  assert.ok((await p.innerText('article')).includes('GNU GENERAL PUBLIC LICENSE'), 'GPL text shown');
+  assert.ok(await p.isVisible('#onl'), 'online GPL button');
+  await p.click('nav a[data-id=third]'); await p.waitForTimeout(100);
+  assert.ok((await p.innerText('article')).includes('Chromium Embedded Framework'), 'third-party list');
+  assert.ok((await p.innerText('article')).includes('ed25519-dalek'), 'Rust crates listed');
+  await p.click('nav a[data-id=privacy]'); await p.waitForTimeout(100);
+  assert.ok((await p.locator('article table').count()) >= 1, 'privacy table rendered');
+  await p.fill('#q', 'telemetry'); await p.waitForTimeout(100);
+  assert.ok((await p.locator('mark').count()) >= 1, 'search highlights');
+  await p.click('nav a[data-p=support]'); await p.waitForTimeout(80);
+  assert.ok((await p.evaluate(() => window.__log)).some(m => m.cmd === 'openPage' && m.name === 'support'), 'support link');
+  p = await mk('help.html');
+  assert.ok((await p.locator('.tile').count()) >= 8, 'help tiles');
+  assert.ok((await p.locator('details').count()) >= 10, 'guide sections');
+  await p.fill('#q', 'password'); await p.waitForTimeout(100);
+  assert.ok((await p.locator('details').count()) >= 1, 'guide search');
+  await p.fill('#q', ''); await p.click('.tile[data-p=terms]'); await p.waitForTimeout(80);
+  assert.ok((await p.evaluate(() => window.__log)).some(m => m.cmd === 'openPage' && m.name === 'terms'), 'tile opens page');
+  p = await mk('about.html');
+  assert.ok((await p.innerText('#ver')).includes('9.9.9'), 'version shown');
+  assert.ok((await p.innerText('#card')).includes('130.0.1'), 'chromium version shown');
+  await p.click('#upd'); await p.waitForTimeout(100);
+  assert.ok((await p.evaluate(() => window.__log)).some(m => m.cmd === 'updateCheckNow'), 'update check sent');
+  await p.click('#rc'); await p.waitForTimeout(100); assert.ok((await p.evaluate(() => window.__log)).some(m => m.cmd === 'repairCheck'), 'repair check sent');
+  p.on('dialog', d => d.accept()); await p.click('#rr'); await p.waitForTimeout(100); assert.ok((await p.evaluate(() => window.__log)).some(m => m.cmd === 'repairRun'), 'repair sent');
+  p = await mk('tour.html');
+  assert.ok((await p.innerText('#step')).includes('Welcome'), 'first step');
+  for (let i = 0; i < 11; i++) await p.click('#next');
+  assert.ok((await p.innerText('#next')).includes('Start browsing'), 'last step');
+  await p.click('#next'); await p.waitForTimeout(80);
+  const log = await p.evaluate(() => window.__log);
+  assert.ok(log.some(m => m.cmd === 'tourDone') && log.some(m => m.cmd === 'home'), 'tour finish sent');
+  assert.deepStrictEqual(errs, []); console.log('legal, help, about, tour pages ok'); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

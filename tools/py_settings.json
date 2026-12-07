@@ -1,0 +1,1394 @@
+{
+"js_enabled": [
+"DEFAULT_SETTINGS",
+true
+],
+"plugins_enabled": [
+"DEFAULT_SETTINGS",
+true
+],
+"storage_enabled": [
+"DEFAULT_SETTINGS",
+true
+],
+"load_images": [
+"DEFAULT_SETTINGS",
+true
+],
+"js_popups": [
+"DEFAULT_SETTINGS",
+false
+],
+"fullscreen": [
+"DEFAULT_SETTINGS",
+true
+],
+"insecure_content": [
+"DEFAULT_SETTINGS",
+false
+],
+"dns_prefetch": [
+"DEFAULT_SETTINGS",
+true
+],
+"smooth_scroll": [
+"DEFAULT_SETTINGS",
+true
+],
+"error_pages": [
+"DEFAULT_SETTINGS",
+true
+],
+"local_remote_access": [
+"DEFAULT_SETTINGS",
+false
+],
+"xss_auditing": [
+"DEFAULT_SETTINGS",
+true
+],
+"ad_blocker": [
+"DEFAULT_SETTINGS",
+true
+],
+"animations": [
+"DEFAULT_SETTINGS",
+true
+],
+"dropdown_windows": [
+"DEFAULT_SETTINGS",
+true
+],
+"tracking_protection": [
+"DEFAULT_SETTINGS",
+true
+],
+"total_cookie_protection": [
+"DEFAULT_SETTINGS",
+true
+],
+"do_not_track": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_popups": [
+"DEFAULT_SETTINGS",
+true
+],
+"safe_browsing": [
+"DEFAULT_SETTINGS",
+true
+],
+"https_only": [
+"DEFAULT_SETTINGS",
+false
+],
+"clear_on_exit": [
+"DEFAULT_SETTINGS",
+false
+],
+"block_fingerprinting": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_third_cookies": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_cryptomining": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_social_trackers": [
+"DEFAULT_SETTINGS",
+true
+],
+"certificate_errors": [
+"DEFAULT_SETTINGS",
+false
+],
+"search_engine": [
+"DEFAULT_SETTINGS",
+"Google"
+],
+"download_path": [
+"DEFAULT_SETTINGS",
+"/root/Downloads"
+],
+"dark_mode": [
+"DEFAULT_SETTINGS",
+false
+],
+"zoom_factor": [
+"DEFAULT_SETTINGS",
+1.0
+],
+"user_agent": [
+"DEFAULT_SETTINGS",
+"Default"
+],
+"sidebar_visible": [
+"DEFAULT_SETTINGS",
+true
+],
+"hardware_accel": [
+"DEFAULT_SETTINGS",
+true
+],
+"instant_answers": [
+"DEFAULT_SETTINGS",
+true
+],
+"voice_search": [
+"DEFAULT_SETTINGS",
+true
+],
+"spell_check": [
+"DEFAULT_SETTINGS",
+true
+],
+"auto_fill": [
+"DEFAULT_SETTINGS",
+true
+],
+"save_passwords": [
+"DEFAULT_SETTINGS",
+true
+],
+"reading_mode": [
+"DEFAULT_SETTINGS",
+false
+],
+"custom_css": [
+"DEFAULT_SETTINGS",
+""
+],
+"startup_page": [
+"DEFAULT_SETTINGS",
+"home"
+],
+"restore_tabs": [
+"DEFAULT_SETTINGS",
+true
+],
+"tour_completed": [
+"DEFAULT_SETTINGS",
+false
+],
+"font_size": [
+"DEFAULT_SETTINGS",
+16
+],
+"tab_position": [
+"DEFAULT_SETTINGS",
+"top"
+],
+"show_bookmarks_bar": [
+"DEFAULT_SETTINGS",
+true
+],
+"show_status_bar": [
+"DEFAULT_SETTINGS",
+true
+],
+"compact_mode": [
+"DEFAULT_SETTINGS",
+false
+],
+"auto_play_media": [
+"DEFAULT_SETTINGS",
+true
+],
+"reader_mode_font": [
+"DEFAULT_SETTINGS",
+"Georgia"
+],
+"new_tab_page": [
+"DEFAULT_SETTINGS",
+"speed_dial"
+],
+"language": [
+"DEFAULT_SETTINGS",
+"en"
+],
+"timezone": [
+"DEFAULT_SETTINGS",
+"auto"
+],
+"theme": [
+"DEFAULT_SETTINGS",
+"SPS Light"
+],
+"accent_color": [
+"DEFAULT_SETTINGS",
+"#1a73e8"
+],
+"pip_mode": [
+"DEFAULT_SETTINGS",
+false
+],
+"tab_preview_hover": [
+"DEFAULT_SETTINGS",
+true
+],
+"mouse_gesture": [
+"DEFAULT_SETTINGS",
+true
+],
+"focus_mode": [
+"DEFAULT_SETTINGS",
+false
+],
+"proxy_enabled": [
+"DEFAULT_SETTINGS",
+false
+],
+"proxy_host": [
+"DEFAULT_SETTINGS",
+""
+],
+"proxy_port": [
+"DEFAULT_SETTINGS",
+1080
+],
+"wake_lock": [
+"DEFAULT_SETTINGS",
+false
+],
+"notify_blocked": [
+"DEFAULT_SETTINGS",
+true
+],
+"session_auto_save": [
+"DEFAULT_SETTINGS",
+true
+],
+"tab_memory_limit": [
+"DEFAULT_SETTINGS",
+50
+],
+"custom_homepage_url": [
+"DEFAULT_SETTINGS",
+""
+],
+"sidebar_width": [
+"DEFAULT_SETTINGS",
+230
+],
+"max_concurrent_downloads": [
+"DEFAULT_SETTINGS",
+5
+],
+"preload_hover_links": [
+"DEFAULT_SETTINGS",
+false
+],
+"show_tab_count": [
+"DEFAULT_SETTINGS",
+true
+],
+"new_tab_show_stats": [
+"DEFAULT_SETTINGS",
+true
+],
+"new_tab_show_tools": [
+"DEFAULT_SETTINGS",
+true
+],
+"new_tab_show_recent_tabs": [
+"DEFAULT_SETTINGS",
+true
+],
+"new_tab_show_bookmarks": [
+"DEFAULT_SETTINGS",
+true
+],
+"new_tab_show_search": [
+"DEFAULT_SETTINGS",
+true
+],
+"new_tab_show_shortcuts": [
+"DEFAULT_SETTINGS",
+true
+],
+"new_tab_show_recent_history": [
+"DEFAULT_SETTINGS",
+true
+],
+"auto_refresh_enabled": [
+"DEFAULT_SETTINGS",
+false
+],
+"auto_refresh_interval": [
+"DEFAULT_SETTINGS",
+60
+],
+"page_dark_filter": [
+"DEFAULT_SETTINGS",
+false
+],
+"page_text_only_mode": [
+"DEFAULT_SETTINGS",
+false
+],
+"open_links_in_background": [
+"DEFAULT_SETTINGS",
+false
+],
+"confirm_before_close": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_insecure_downloads": [
+"DEFAULT_SETTINGS",
+false
+],
+"scan_downloads_before_saving": [
+"DEFAULT_SETTINGS",
+true
+],
+"fast_download_scanning": [
+"DEFAULT_SETTINGS",
+true
+],
+"scan_archives_before_saving": [
+"DEFAULT_SETTINGS",
+false
+],
+"skip_safe_file_deep_scan": [
+"DEFAULT_SETTINGS",
+true
+],
+"max_download_scan_mb": [
+"DEFAULT_SETTINGS",
+150
+],
+"download_scan_sample_kb": [
+"DEFAULT_SETTINGS",
+512
+],
+"ask_before_large_downloads": [
+"DEFAULT_SETTINGS",
+false
+],
+"large_download_warning_mb": [
+"DEFAULT_SETTINGS",
+500
+],
+"trusted_download_domains": [
+"DEFAULT_SETTINGS",
+""
+],
+"allow_trusted_download_domains": [
+"DEFAULT_SETTINGS",
+true
+],
+"auto_open_download_folder_after_save": [
+"DEFAULT_SETTINGS",
+false
+],
+"keep_download_scan_log": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_unknown_executable_sources": [
+"DEFAULT_SETTINGS",
+false
+],
+"warn_executable_downloads": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_double_extension_downloads": [
+"DEFAULT_SETTINGS",
+true
+],
+"quarantine_blocked_downloads": [
+"DEFAULT_SETTINGS",
+true
+],
+"save_last_workspace": [
+"DEFAULT_SETTINGS",
+true
+],
+"restore_last_workspace": [
+"DEFAULT_SETTINGS",
+false
+],
+"enable_tab_groups": [
+"DEFAULT_SETTINGS",
+true
+],
+"new_tab_show_workspaces": [
+"DEFAULT_SETTINGS",
+true
+],
+"history_retention_days": [
+"DEFAULT_SETTINGS",
+30
+],
+"page_zoom_step": [
+"DEFAULT_SETTINGS",
+10
+],
+"open_bookmarks_in_background": [
+"DEFAULT_SETTINGS",
+false
+],
+"feature_pack_menu_enabled": [
+"DEFAULT_SETTINGS",
+true
+],
+"confirm_bulk_tab_actions": [
+"DEFAULT_SETTINGS",
+true
+],
+"auto_bookmark_folder_prefix": [
+"DEFAULT_SETTINGS",
+"Session"
+],
+"clipboard_multi_url_open_limit": [
+"DEFAULT_SETTINGS",
+30
+],
+"markdown_export_include_titles": [
+"DEFAULT_SETTINGS",
+true
+],
+"tab_sort_ignores_prefix_icons": [
+"DEFAULT_SETTINGS",
+true
+],
+"copy_tabs_include_incognito": [
+"DEFAULT_SETTINGS",
+false
+],
+"bulk_reload_skips_about_pages": [
+"DEFAULT_SETTINGS",
+true
+],
+"close_duplicate_keep_active": [
+"DEFAULT_SETTINGS",
+true
+],
+"default_qr_service": [
+"DEFAULT_SETTINGS",
+"https://api.qrserver.com/v1/create-qr-code/?size=320x320&data="
+],
+"block_fingerprinting_canvas": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_fingerprinting_webgl": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_fingerprinting_audio": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_fingerprinting_fonts": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_battery_api": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_geolocation": [
+"DEFAULT_SETTINGS",
+false
+],
+"randomize_canvas_noise": [
+"DEFAULT_SETTINGS",
+true
+],
+"randomize_webgl_vendor": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_etag_tracking": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_referrer_header": [
+"DEFAULT_SETTINGS",
+true
+],
+"spoof_timezone": [
+"DEFAULT_SETTINGS",
+false
+],
+"spoof_language": [
+"DEFAULT_SETTINGS",
+false
+],
+"csp_header_injection": [
+"DEFAULT_SETTINGS",
+false
+],
+"hsts_preload_check": [
+"DEFAULT_SETTINGS",
+true
+],
+"dns_over_https": [
+"DEFAULT_SETTINGS",
+false
+],
+"dns_over_https_url": [
+"DEFAULT_SETTINGS",
+"https://cloudflare-dns.com/dns-query"
+],
+"extension_sandbox": [
+"DEFAULT_SETTINGS",
+true
+],
+"content_security_audit": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_mixed_audio_video": [
+"DEFAULT_SETTINGS",
+true
+],
+"vertical_tabs": [
+"DEFAULT_SETTINGS",
+false
+],
+"tab_emoji_favicon": [
+"DEFAULT_SETTINGS",
+true
+],
+"url_bar_show_etld": [
+"DEFAULT_SETTINGS",
+true
+],
+"smooth_tab_switch": [
+"DEFAULT_SETTINGS",
+true
+],
+"enable_pip": [
+"DEFAULT_SETTINGS",
+true
+],
+"download_progress_in_title": [
+"DEFAULT_SETTINGS",
+true
+],
+"confirm_on_form_close": [
+"DEFAULT_SETTINGS",
+true
+],
+"smart_paste_url": [
+"DEFAULT_SETTINGS",
+true
+],
+"tab_tooltip_full_url": [
+"DEFAULT_SETTINGS",
+true
+],
+"double_click_tab_close": [
+"DEFAULT_SETTINGS",
+false
+],
+"middle_click_new_tab": [
+"DEFAULT_SETTINGS",
+true
+],
+"scroll_tabs_with_wheel": [
+"DEFAULT_SETTINGS",
+true
+],
+"reader_mode_auto": [
+"DEFAULT_SETTINGS",
+false
+],
+"new_tab_wallpaper": [
+"DEFAULT_SETTINGS",
+""
+],
+"extensions_toolbar_visible": [
+"DEFAULT_SETTINGS",
+true
+],
+"ext_toolbar_overflow": [
+"DEFAULT_SETTINGS",
+true
+],
+"local_sync_enabled": [
+"DEFAULT_SETTINGS",
+false
+],
+"local_sync_interval_min": [
+"DEFAULT_SETTINGS",
+15
+],
+"local_sync_what": [
+"DEFAULT_SETTINGS",
+"bookmarks,passwords,history,settings"
+],
+"flags_gpu_rasterization": [
+"DEFAULT_SETTINGS",
+true
+],
+"flags_zero_copy": [
+"DEFAULT_SETTINGS",
+false
+],
+"flags_quic_protocol": [
+"DEFAULT_SETTINGS",
+true
+],
+"flags_lazy_image_loading": [
+"DEFAULT_SETTINGS",
+true
+],
+"flags_back_forward_cache": [
+"DEFAULT_SETTINGS",
+true
+],
+"flags_smooth_scrolling": [
+"DEFAULT_SETTINGS",
+true
+],
+"flags_webrtc_h264": [
+"DEFAULT_SETTINGS",
+true
+],
+"flags_network_quality_estimator": [
+"DEFAULT_SETTINGS",
+true
+],
+"flags_force_dark_mode": [
+"DEFAULT_SETTINGS",
+false
+],
+"flags_reduce_ui_animations": [
+"DEFAULT_SETTINGS",
+false
+],
+"block_iframe_sandbox_escape": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_top_level_redirect": [
+"DEFAULT_SETTINGS",
+false
+],
+"block_webusb": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_webhid": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_serial_api": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_bluetooth_api": [
+"DEFAULT_SETTINGS",
+true
+],
+"isolate_origins": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_port_scanning": [
+"DEFAULT_SETTINGS",
+true
+],
+"strict_csp_injection": [
+"DEFAULT_SETTINGS",
+false
+],
+"block_data_uri_navigation": [
+"DEFAULT_SETTINGS",
+true
+],
+"force_safe_search": [
+"DEFAULT_SETTINGS",
+false
+],
+"safe_player_on": [
+"DEFAULT_SETTINGS",
+false
+],
+"safe_player_pin": [
+"DEFAULT_SETTINGS",
+""
+],
+"threat_warnings": [
+"DEFAULT_SETTINGS",
+true
+],
+"adblock_cosmetic": [
+"DEFAULT_SETTINGS",
+true
+],
+"youtube_ad_skip": [
+"DEFAULT_SETTINGS",
+true
+],
+"filter_auto_update": [
+"DEFAULT_SETTINGS",
+true
+],
+"check_for_updates": [
+"DEFAULT_SETTINGS",
+true
+],
+"address_suggestions": [
+"DEFAULT_SETTINGS",
+true
+],
+"search_suggestions": [
+"DEFAULT_SETTINGS",
+true
+],
+"web_notifications": [
+"DEFAULT_SETTINGS",
+true
+],
+"custom_error_pages": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_file_system_api": [
+"DEFAULT_SETTINGS",
+false
+],
+"sanitize_clipboard_read": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_ambient_light_sensor": [
+"DEFAULT_SETTINGS",
+true
+],
+"block_motion_sensors": [
+"DEFAULT_SETTINGS",
+false
+],
+"tab_grouping_auto": [
+"DEFAULT_SETTINGS",
+false
+],
+"split_view_enabled": [
+"DEFAULT_SETTINGS",
+false
+],
+"immersive_fullscreen": [
+"DEFAULT_SETTINGS",
+true
+],
+"toolbar_customizable": [
+"DEFAULT_SETTINGS",
+true
+],
+"custom_new_tab_html": [
+"DEFAULT_SETTINGS",
+""
+],
+"sidebar_bookmarks_tree": [
+"DEFAULT_SETTINGS",
+true
+],
+"color_per_tab": [
+"DEFAULT_SETTINGS",
+false
+],
+"tab_audio_indicator": [
+"DEFAULT_SETTINGS",
+true
+],
+"screenshot_format": [
+"DEFAULT_SETTINGS",
+"png"
+],
+"screenshot_include_scrolled": [
+"DEFAULT_SETTINGS",
+false
+],
+"devtools_theme": [
+"DEFAULT_SETTINGS",
+"dark"
+],
+"devtools_dock": [
+"DEFAULT_SETTINGS",
+"bottom"
+],
+"profile_isolation_strict": [
+"DEFAULT_SETTINGS",
+true
+],
+"profile_display_name": [
+"DEFAULT_SETTINGS",
+""
+],
+"newtab_classic_white": [
+"DEFAULT_SETTINGS",
+true
+],
+"newtab_nature_bg": [
+"DEFAULT_SETTINGS",
+true
+],
+"newtab_nature_style": [
+"DEFAULT_SETTINGS",
+"forest"
+],
+"newtab_show_quote": [
+"DEFAULT_SETTINGS",
+true
+],
+"tab_sleep_enabled": [
+"DEFAULT_SETTINGS",
+true
+],
+"tab_sleep_minutes": [
+"DEFAULT_SETTINGS",
+15
+],
+"memory_saver": [
+"DEFAULT_SETTINGS",
+true
+],
+"energy_saver": [
+"DEFAULT_SETTINGS",
+false
+],
+"scroll_to_top_btn": [
+"DEFAULT_SETTINGS",
+true
+],
+"screenshot_tool_v2": [
+"DEFAULT_SETTINGS",
+true
+],
+"color_picker_tool": [
+"DEFAULT_SETTINGS",
+true
+],
+"json_viewer": [
+"DEFAULT_SETTINGS",
+true
+],
+"csv_viewer": [
+"DEFAULT_SETTINGS",
+true
+],
+"markdown_viewer": [
+"DEFAULT_SETTINGS",
+true
+],
+"shortcuts_cheatsheet": [
+"DEFAULT_SETTINGS",
+true
+],
+"custom_css_per_site": [
+"DEFAULT_SETTINGS",
+true
+],
+"clipboard_history_enabled": [
+"DEFAULT_SETTINGS",
+true
+],
+"clipboard_history_max": [
+"DEFAULT_SETTINGS",
+20
+],
+"speed_reader_enabled": [
+"DEFAULT_SETTINGS",
+false
+],
+"speed_reader_wpm": [
+"DEFAULT_SETTINGS",
+300
+],
+"word_highlight": [
+"DEFAULT_SETTINGS",
+true
+],
+"always_on_top": [
+"DEFAULT_SETTINGS",
+false
+],
+"compact_ui": [
+"DEFAULT_SETTINGS",
+false
+],
+"reading_mode_font_size": [
+"DEFAULT_SETTINGS",
+18
+],
+"reading_mode_font": [
+"DEFAULT_SETTINGS",
+"Georgia"
+],
+"reading_mode_width": [
+"DEFAULT_SETTINGS",
+700
+],
+"caret_browsing": [
+"DEFAULT_SETTINGS",
+false
+],
+"text_to_speech": [
+"DEFAULT_SETTINGS",
+true
+],
+"tts_rate": [
+"DEFAULT_SETTINGS",
+1.0
+],
+"night_shift_enabled": [
+"DEFAULT_SETTINGS",
+false
+],
+"night_shift_intensity": [
+"DEFAULT_SETTINGS",
+50
+],
+"high_contrast": [
+"DEFAULT_SETTINGS",
+false
+],
+"dyslexia_font": [
+"DEFAULT_SETTINGS",
+false
+],
+"reduce_motion": [
+"DEFAULT_SETTINGS",
+false
+],
+"website_password_gen": [
+"DEFAULT_SETTINGS",
+true
+],
+"omnibox_calculator": [
+"DEFAULT_SETTINGS",
+true
+],
+"unit_converter": [
+"DEFAULT_SETTINGS",
+true
+],
+"emoji_picker": [
+"DEFAULT_SETTINGS",
+true
+],
+"task_manager_enabled": [
+"DEFAULT_SETTINGS",
+true
+],
+"link_preview": [
+"DEFAULT_SETTINGS",
+true
+],
+"pip_auto_detect": [
+"DEFAULT_SETTINGS",
+true
+],
+"tab_audio_waveform": [
+"DEFAULT_SETTINGS",
+true
+],
+"auto_dark_mode_sites": [
+"DEFAULT_SETTINGS",
+false
+],
+"proxy_type": [
+"DEFAULT_SETTINGS",
+"SOCKS5"
+],
+"save_form_data": [
+"DEFAULT_SETTINGS",
+true
+],
+"form_autofill": [
+"DEFAULT_SETTINGS",
+true
+],
+"accessibility_font_scale": [
+"DEFAULT_SETTINGS",
+1.0
+],
+"tab_restore_on_crash": [
+"DEFAULT_SETTINGS",
+true
+],
+"multi_search": [
+"DEFAULT_SETTINGS",
+false
+],
+"custom_homepage": [
+"DEFAULT_SETTINGS",
+""
+],
+"session_auto_save_interval": [
+"DEFAULT_SETTINGS",
+5
+],
+"performance_monitor": [
+"DEFAULT_SETTINGS",
+false
+],
+"tab_preview_on_hover": [
+"DEFAULT_SETTINGS",
+true
+],
+"split_view": [
+"DEFAULT_SETTINGS",
+false
+],
+"quick_notes_floating": [
+"DEFAULT_SETTINGS",
+false
+],
+"newtab_show_todo": [
+"DEFAULT_SETTINGS",
+true
+],
+"newtab_show_weather_widget": [
+"DEFAULT_SETTINGS",
+false
+],
+"newtab_weather_city": [
+"DEFAULT_SETTINGS",
+""
+],
+"sandbox_untrusted_sites": [
+"DEFAULT_SETTINGS",
+true
+],
+"https_upgrade_strict": [
+"DEFAULT_SETTINGS",
+true
+],
+"breach_check": [
+"DEFAULT_SETTINGS",
+true
+],
+"certificate_transparency": [
+"DEFAULT_SETTINGS",
+true
+],
+"lockdown_mode": [
+"_V29_EXTRA",
+false
+],
+"lockdown_reason": [
+"_V29_EXTRA",
+""
+],
+"lockdown_whitelist_only": [
+"_V29_EXTRA",
+false
+],
+"lockdown_whitelist": [
+"_V29_EXTRA",
+""
+],
+"lockdown_disable_js": [
+"_V29_EXTRA",
+false
+],
+"lockdown_block_all_downloads": [
+"_V29_EXTRA",
+false
+],
+"emergency_disable_webrtc": [
+"_V29_EXTRA",
+false
+],
+"emergency_disable_wasm": [
+"_V29_EXTRA",
+false
+],
+"emergency_force_https": [
+"_V29_EXTRA",
+false
+],
+"emergency_block_domains": [
+"_V29_EXTRA",
+""
+],
+"block_credential_harvesting": [
+"_V29_EXTRA",
+true
+],
+"block_local_network_access": [
+"_V29_EXTRA",
+true
+],
+"block_prototype_pollution": [
+"_V29_EXTRA",
+false
+],
+"suppress_tracking_pixels": [
+"_V29_EXTRA",
+true
+],
+"block_autoplay_video": [
+"_V29_EXTRA",
+true
+],
+"block_autoplay_audio": [
+"_V29_EXTRA",
+true
+],
+"block_notification_prompts": [
+"_V29_EXTRA",
+false
+],
+"block_geolocation_prompts": [
+"_V29_EXTRA",
+false
+],
+"block_camera_prompts": [
+"_V29_EXTRA",
+false
+],
+"block_mic_prompts": [
+"_V29_EXTRA",
+false
+],
+"_perm_model_v30": [
+"_V29_EXTRA",
+true
+],
+"block_payment_api": [
+"_V29_EXTRA",
+true
+],
+"block_midi_api": [
+"_V29_EXTRA",
+true
+],
+"block_vr_ar_api": [
+"_V29_EXTRA",
+true
+],
+"block_idle_detection": [
+"_V29_EXTRA",
+true
+],
+"block_screen_capture": [
+"_V29_EXTRA",
+false
+],
+"block_navigator_plugins": [
+"_V29_EXTRA",
+true
+],
+"block_connection_type": [
+"_V29_EXTRA",
+true
+],
+"block_battery_charging": [
+"_V29_EXTRA",
+true
+],
+"block_shared_worker": [
+"_V29_EXTRA",
+false
+],
+"block_broadcast_channel": [
+"_V29_EXTRA",
+false
+],
+"spoof_screen_resolution": [
+"_V29_EXTRA",
+false
+],
+"spoof_hardware_concurrency": [
+"_V29_EXTRA",
+false
+],
+"auto_restart_on_hang": [
+"_V32_EXTRA",
+true
+],
+"hang_timeout_seconds": [
+"_V32_EXTRA",
+45
+],
+"auto_restart_on_lag": [
+"_V32_EXTRA",
+true
+],
+"auto_recover_crashed_tabs": [
+"_V32_EXTRA",
+true
+],
+"custom_search_engines": [
+"_V33_EXTRA",
+{}
+],
+"search_shortcuts": [
+"_V33_EXTRA",
+{}
+],
+"follow_system_dark_mode": [
+"_V33_EXTRA",
+true
+],
+"run_on_startup": [
+"_V33_EXTRA",
+false
+],
+"background_mode": [
+"_V33_EXTRA",
+false
+],
+"custom_shortcuts": [
+"_V33_EXTRA",
+{}
+],
+"address_autofill_enabled": [
+"_V33_EXTRA",
+true
+],
+"send_usage_stats": [
+"_V33_EXTRA",
+false
+],
+"auto_translate_offer": [
+"_V33_EXTRA",
+true
+],
+"cookie_banner_autodismiss": [
+"_V33_EXTRA",
+false
+],
+"auto_open_types": [
+"_V33_EXTRA",
+[]
+],
+"quiet_notification_ui": [
+"_V33_EXTRA",
+false
+],
+"per_site_zoom": [
+"_V33_EXTRA",
+{}
+],
+"min_font_size": [
+"_V33_EXTRA",
+0
+],
+"focus_highlight": [
+"_V33_EXTRA",
+false
+],
+"installed_apps": [
+"_V33_EXTRA",
+[]
+],
+"overscroll_navigation": [
+"_V34_EXTRA",
+true
+],
+"price_tracker": [
+"_V34_EXTRA",
+{}
+],
+"open_pdf_in_browser": [
+"_V34_EXTRA",
+true
+],
+"auto_signin": [
+"_V34_EXTRA",
+false
+],
+"block_third_cookies_incognito": [
+"_V34_EXTRA",
+true
+],
+"block_topics_api": [
+"_V34_EXTRA",
+true
+],
+"block_attribution_api": [
+"_V34_EXTRA",
+true
+],
+"block_fledge": [
+"_V34_EXTRA",
+true
+],
+"popup_exceptions": [
+"_V34_EXTRA",
+{}
+],
+"work_domains": [
+"_V34_EXTRA",
+[]
+],
+"is_work_profile": [
+"_V34_EXTRA",
+false
+],
+"standard_font": [
+"_V34_EXTRA",
+""
+],
+"serif_font": [
+"_V34_EXTRA",
+""
+],
+"sans_serif_font": [
+"_V34_EXTRA",
+""
+],
+"fixed_font": [
+"_V34_EXTRA",
+""
+],
+"default_font_size": [
+"_V34_EXTRA",
+0
+],
+"custom_theme": [
+"_V34_EXTRA",
+{}
+],
+"update_channel": [
+"_V34_EXTRA",
+"Stable"
+],
+"extension_dev_mode": [
+"_V34_EXTRA",
+false
+],
+"pinned_extensions": [
+"_V34_EXTRA",
+[]
+],
+"large_cursor": [
+"_V34_EXTRA",
+false
+],
+"screen_reader_mode": [
+"_V34_EXTRA",
+false
+],
+"text_to_speech_auto": [
+"_V34_EXTRA",
+false
+],
+"keyboard_nav_hints": [
+"_V34_EXTRA",
+false
+],
+"touch_mode": [
+"_V34_EXTRA",
+false
+],
+"widevine_cdm_path": [
+"_V34_EXTRA",
+""
+]
+}
