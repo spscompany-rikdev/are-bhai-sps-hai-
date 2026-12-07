@@ -1,0 +1,295 @@
+name: Build and release
+# Every push to a branch / manual run builds everything and uploads the files as artifacts.
+# A tag like v1.2.3 (or "release: true" by hand) also publishes a GitHub release with every file below.
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version x.y.z (empty = VERSION file)", required: false, default: "" }
+      release: { description: "Publish a GitHub release", type: boolean, default: false }
+  workflow_call:
+    inputs:
+      version: { type: string, required: false, default: "" }
+      cef_version: { type: string, required: false, default: "" }
+      release: { type: boolean, required: false, default: false }
+      commit_pin: { type: boolean, required: false, default: false }
+    secrets:
+      SPS_UPDATE_PRIVATE_KEY: { required: false }
+      AUTO_RELEASE_TOKEN: { required: false }
+      ANDROID_KEYSTORE_BASE64: { required: false }
+      ANDROID_KEYSTORE_PASSWORD: { required: false }
+      ANDROID_KEY_ALIAS: { required: false }
+      ANDROID_KEY_PASSWORD: { required: false }
+permissions: { contents: write }
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: false }
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # ───────────── gate: the automatic CEF update creates the tag together with the release; that tag must not start a second build ─────────────
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      skip: ${{ steps.g.outputs.skip }}
+    steps:
+      - id: g
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          S=false
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]] && gh release view "${GITHUB_REF_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then S=true; echo "Release ${GITHUB_REF_NAME} already exists: nothing to build."; fi
+          echo "skip=$S" >> "$GITHUB_OUTPUT"
+
+  # ───────────── 0. version + all the tests that need no CEF (fast, fail early) ─────────────
+  meta:
+    needs: gate
+    if: ${{ needs.gate.outputs.skip != 'true' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          V="${{ inputs.version }}"
+          if [[ -z "$V" && "${GITHUB_REF_TYPE}" == "tag" ]]; then V="${GITHUB_REF_NAME}"; fi
+          if [[ -z "$V" ]]; then V="$(tr -d '[:space:]' < VERSION)"; fi
+          V="$(echo "$V" | tr -d '[:space:]')"; V="${V#v}"; V="${V#V}"   # "v1.2.3", "V1.2.3" and "1.2.3" are all accepted
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad version: \"$V\" - use three numbers like 1.2.3 (a leading v is fine)"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Settings catalog is in sync with the Python browser's list
+        run: python tools/gen_settings.py --check
+      - name: Generated files are up to date (settings, legal texts, Android open-with manifests, lab tools)
+        run: python tools/gen_legal.py --check && python tools/gen_android_openwith.py --check && python tests/test_cef_tools.py
+      - name: Rust tests
+        run: cargo test --locked --manifest-path rust/sps_safety/Cargo.toml
+      - name: C++ <-> Rust tests (filter, lockdown, sandbox, extensions, AI sandbox)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          cmake -S . -B build-core -G Ninja -DSPS_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-core
+          (cd "$HOME" && ctest --test-dir "$GITHUB_WORKSPACE/build-core" --output-on-failure)
+      - name: UI tests (real Chromium, fake bridge)
+        run: |
+          npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+          for f in tests/*.test.js; do echo "== $f"; node "$f"; done
+      - name: Python helper tests (optional automation helper)
+        run: python python/test_agent.py
+      - name: C++ compiles against the real CEF headers (Linux)
+        run: bash tools/check_cpp.sh
+      - name: C++ compiles for Windows too (mingw-w64, real CEF headers)
+        run: sudo apt-get install -y -qq g++-mingw-w64-x86-64 && bash tools/check_cpp_win.sh
+
+  # ───────────── 1. desktop browser: Windows x64/x86/arm64, Linux x64/arm64, macOS x64/arm64 ─────────────
+  desktop:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: windows-x64,   os: windows-2022,    cef: windows64,    cmake: '-G "Visual Studio 17 2022" -A x64',   rust: x86_64-pc-windows-msvc,   exp: false }
+          - { id: windows-x86,   os: windows-2022,    cef: windows32,    cmake: '-G "Visual Studio 17 2022" -A Win32', rust: i686-pc-windows-msvc,     exp: false }
+          - { id: windows-arm64, os: windows-2022,    cef: windowsarm64, cmake: '-G "Visual Studio 17 2022" -A ARM64', rust: aarch64-pc-windows-msvc,  exp: false }
+          - { id: linux-x64,     os: ubuntu-24.04,    cef: linux64,      cmake: '-G Ninja',                            rust: x86_64-unknown-linux-gnu, exp: false }
+          - { id: linux-arm64,   os: ubuntu-24.04-arm, cef: linuxarm64,  cmake: '-G Ninja',                            rust: aarch64-unknown-linux-gnu, exp: false }
+          - { id: macos-arm64,   os: macos-15,        cef: macosarm64,   cmake: '-G Ninja',                            rust: aarch64-apple-darwin,     exp: true }
+          - { id: macos-x64,     os: macos-15-intel,  cef: macosx64,     cmake: '-G Ninja',                            rust: x86_64-apple-darwin,      exp: true }
+    name: desktop ${{ matrix.id }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.exp }}   # macOS: the app bundle / helper apps are not finished yet, see docs/PARITY.md
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.rust }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Linux build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build libgtk-3-dev libnss3-dev libatk-bridge2.0-dev libcups2-dev libxss-dev bubblewrap pkg-config
+      - name: macOS build tools
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Get CEF (SHA-1 checked against the official index)
+        id: cef
+        shell: bash
+        run: |
+          C="${{ inputs.cef_version }}"; [[ -n "$C" ]] && echo "$C" > cef_version.txt
+          D="$(python tools/get_cef.py --out third_party --platform ${{ matrix.cef }})"
+          echo "dir=$D" >> "$GITHUB_OUTPUT"; N="$(basename "$D")"; N="${N#cef_binary_}"; N="${N%%_${{ matrix.cef }}*}"; echo "version=$N" >> "$GITHUB_OUTPUT"
+      - name: Real update public key (only if the secret exists)
+        shell: bash
+        env: { SPS_UPDATE_PRIVATE_KEY: "${{ secrets.SPS_UPDATE_PRIVATE_KEY }}" }
+        run: |
+          if [[ -n "$SPS_UPDATE_PRIVATE_KEY" ]]; then python tools/make_notice.py x 1 1 --derive-pubkey > rust/sps_safety/data/update_pubkey.txt
+          else echo "::warning::SPS_UPDATE_PRIVATE_KEY not set: this build keeps the TEST update key."; fi
+      - name: Configure
+        shell: bash
+        run: |
+          EXTRA=""; [[ "${{ matrix.rust }}" != "$(rustc -vV | sed -n 's/host: //p')" ]] && EXTRA="-DSPS_RUST_TARGET=${{ matrix.rust }}"
+          cmake -S . -B build ${{ matrix.cmake }} -DCMAKE_BUILD_TYPE=Release -DCEF_ROOT="${{ steps.cef.outputs.dir }}" -DSPS_VERSION="${{ needs.meta.outputs.version }}" -DSPS_PLATFORM_ID="${{ matrix.id }}" -DSPS_UPDATE_BASE="https://github.com/${{ github.repository }}/releases/latest/download/" $EXTRA
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Core tests again on this platform
+        if: matrix.id == 'windows-x64' || matrix.id == 'linux-x64'
+        shell: bash
+        run: (cd "$HOME" && ctest --test-dir "$GITHUB_WORKSPACE/build" -C Release --output-on-failure)
+      - name: Assemble the folder
+        shell: bash
+        run: |
+          OUT=""
+          for d in build/Release build/sps_browser build/Release/sps_browser; do [[ -d "$d" ]] && OUT="$d" && break; done
+          [[ -z "$OUT" ]] && OUT="$(find build -type d -name Release | head -n1)"
+          mkdir -p "dist/SPS Browser"
+          cp -R "$OUT"/. "dist/SPS Browser/"
+          cp LICENSE "dist/SPS Browser/LICENSE.txt"; cp extras/SPS_BROWSER_NOTICE.txt extras/THIRD_PARTY_NOTICES.txt extras/TERMS_AND_CONDITIONS.md extras/PRIVACY_POLICY.md "dist/SPS Browser/"
+          if [[ "${{ runner.os }}" == "Linux" ]]; then cp installer/linux/install.sh installer/linux/sps-browser.desktop "dist/SPS Browser/"; chmod +x "dist/SPS Browser/install.sh"; fi
+          if [[ "${{ runner.os }}" == "macOS" ]]; then sed "s/@VERSION@/${{ needs.meta.outputs.version }}/g" installer/macos/Info.plist.in > "dist/SPS Browser/Info.plist"; fi
+          ls "dist/SPS Browser" | head -50
+      - name: Bundle the free VPN helpers (wireproxy, Tor, WireGuard installer)
+        shell: bash
+        run: |
+          case "${{ matrix.id }}" in *-x64) A=amd64;; *-x86) A=386;; *-arm64) A=arm64;; esac
+          STRICT=""; [[ "${{ matrix.id }}" == "windows-x64" || "${{ matrix.id }}" == "linux-x64" ]] && STRICT="--strict"   # a main release never ships without a working VPN
+          python tools/fetch_vpn_components.py "dist/SPS Browser" --arch "$A" $STRICT
+          ls "dist/SPS Browser/vpn" || true
+      - name: File list for "Check files / Repair" (after the helpers are in, so every file is listed)
+        shell: bash
+        run: python3 tools/make_manifest.py "dist/SPS Browser"
+      - name: Smoke test, Windows (window must start and stay alive 20 s; x64 only)
+        if: matrix.id == 'windows-x64'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\SPS Browser\SPS Browser.exe" -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "SPS Browser exited early with code $($p.ExitCode)" }
+          if ((Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' }).Count -lt 3) { throw "expected browser + renderer/GPU processes" }
+          Stop-Process -Name "SPS Browser" -Force -ErrorAction SilentlyContinue
+      - name: "Smoke test, Linux (headless: starts, stays alive 20 s)"
+        if: matrix.id == 'linux-x64'
+        run: |
+          sudo apt-get install -y -qq xvfb
+          cd "dist/SPS Browser"; sudo chown root chrome-sandbox 2>/dev/null && sudo chmod 4755 chrome-sandbox 2>/dev/null || true
+          xvfb-run -a bash -c './sps_browser --no-sandbox & P=$!; sleep 20; kill -0 $P && echo alive; kill $P'
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p out; V="${{ needs.meta.outputs.version }}"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then pwsh -c "Compress-Archive -Path 'dist\\SPS Browser' -DestinationPath 'out\\SPS_Browser_${{ matrix.id }}_v$V.zip'"
+          else tar -C dist -czf "out/SPS_Browser_${{ matrix.id }}_v$V.tar.gz" "SPS Browser"; fi
+      - name: Windows installer (Inno Setup)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAPP_VERSION=${{ needs.meta.outputs.version }} /DARCH=${{ matrix.id }} installer\SPS_Browser_Setup.iss
+          Get-ChildItem out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && hashFiles('out/*') != '' }}   # keep whatever was built (e.g. the ZIP) even if a later step such as the installer fails
+        with: { name: "desktop-${{ matrix.id }}", path: out/*, if-no-files-found: error }
+
+  # ───────────── 2. Android APK (separate app in android/, copied unchanged from the Python project) ─────────────
+  android:
+    needs: meta
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    env: { VERSION: "${{ needs.meta.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - name: Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"; [[ -x "$SM" ]] || SM="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | head -n1)"
+          set +o pipefail; yes | "$SM" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SM" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          echo "sdk.dir=$SDK" > android/local.properties; echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Signing key (yours if the secrets exist, otherwise a temporary one)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KS_B64" && -n "$KS_PASS" && -n "$KS_ALIAS" ]]; then
+            printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/sps-release.jks"
+            { echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/sps-release.jks"; echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS"; echo "ANDROID_KEY_ALIAS=$KS_ALIAS"; echo "ANDROID_KEY_PASSWORD=${KEY_PASS:-$KS_PASS}"; } >> "$GITHUB_ENV"
+          else
+            mkdir -p ~/.android
+            [[ -f ~/.android/debug.keystore ]] || keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "::warning::No ANDROID_KEYSTORE_* secrets: temporary signing key (see docs/SECRETS.md)."
+          fi
+      - run: gradle -p android assembleRelease --no-daemon --stacktrace
+      - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk "out/SPS_Browser_Android_v${VERSION}.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: out/*, if-no-files-found: error }
+
+  # ───────────── 3. Chrome/Edge extension (SPS Shield) ─────────────
+  extension:
+    needs: meta
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python tools/build_extension.py "${{ needs.meta.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: extension, path: dist_ext/*.zip, if-no-files-found: error }
+
+  # ───────────── 4. release (tags / manual): checksums, SBOM, signed update notice ─────────────
+  release:
+    needs: [meta, desktop, android, extension]
+    if: ${{ always() && needs.meta.result == 'success' && needs.desktop.result != 'cancelled' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.release) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { token: "${{ secrets.AUTO_RELEASE_TOKEN || github.token }}", fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { path: art, merge-multiple: true }
+      - name: Checksums, SBOM, update notice
+        env: { SPS_UPDATE_PRIVATE_KEY: "${{ secrets.SPS_UPDATE_PRIVATE_KEY }}" }
+        run: |
+          V="${{ needs.meta.outputs.version }}"; mkdir -p out; cp art/* out/
+          python tools/make_sbom.py "$V" "$(cat cef_version.txt)" out/SPS_SBOM.json || true
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          # one signed notice per platform: the browser reads SPS_UPDATE_<its platform>.txt and so never gets a file of the wrong kind
+          if [[ -n "$SPS_UPDATE_PRIVATE_KEY" ]]; then
+            for id in windows-x64 windows-x86 windows-arm64 linux-x64 linux-arm64 macos-arm64 macos-x64; do
+              case "$id" in
+                windows-x64)   f="out/SPS_Browser_Setup_$V.exe";;
+                windows-x86)   f="out/SPS_Browser_Setup_${V}_x86.exe";;
+                windows-arm64) f="out/SPS_Browser_Setup_${V}_arm64.exe";;
+                *)             f="out/SPS_Browser_${id}_v$V.tar.gz";;
+              esac
+              if [[ -f "$f" ]]; then
+                python tools/make_notice.py "$f" "$V" "https://github.com/${{ github.repository }}/releases/download/v$V/$(basename "$f")" --notes "SPS Browser $V" --out "out/SPS_UPDATE_$id.txt"
+              else echo "::warning::no file for $id: its update notice is not created."; fi
+            done
+            [[ -f out/SPS_UPDATE_windows-x64.txt ]] && cp out/SPS_UPDATE_windows-x64.txt out/SPS_UPDATE.txt   # name read by versions before the per-platform notices
+          else echo "::warning::No signing key: no update notices created, so the browsers will not offer this update."; fi
+      - name: GitHub release
+        env: { GH_TOKEN: "${{ secrets.AUTO_RELEASE_TOKEN || github.token }}" }
+        run: |
+          V="${{ needs.meta.outputs.version }}"
+          gh release create "v$V" out/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "SPS Browser $V" \
+            --notes "Engine: CEF (Chromium). Files: Windows x64/x86/arm64, Linux x64/arm64, macOS (experimental), Android APK, SPS Shield extension. Checksums: SHA256SUMS.txt. Installers are not code-signed yet, so Windows SmartScreen may warn; compare the SHA-256." \
+            || gh release upload "v$V" out/* --repo "${{ github.repository }}" --clobber
+      - name: Remember the version and the CEF version in the repository (automatic updates only)
+        if: ${{ inputs.commit_pin }}
+        run: |
+          V="${{ needs.meta.outputs.version }}"; C="${{ inputs.cef_version }}"
+          git config user.name "sps-release-bot"; git config user.email "sps-release-bot@users.noreply.github.com"
+          echo "$V" > VERSION; [[ -n "$C" ]] && echo "$C" > cef_version.txt
+          git add VERSION cef_version.txt && git commit -m "Release v$V (CEF ${C:-same})" || true
+          git push origin "HEAD:${{ github.event.repository.default_branch }}" || echo "::warning::could not push the version pin (protected branch?): the next night will build again."
