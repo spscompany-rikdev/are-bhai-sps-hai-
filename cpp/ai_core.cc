@@ -1,0 +1,119 @@
+#include "ai_core.h"
+
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <regex>
+#include <set>
+
+#include "ext_core.h"
+
+namespace sps::ai {
+namespace fs = std::filesystem;
+namespace {
+std::string Lower(std::string s) { std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); }); return s; }
+bool Has(const std::string& s, const char* k) { return s.find(k) != std::string::npos; }
+}  // namespace
+
+const std::vector<ModelInfo>& Catalog() {
+  static const std::vector<ModelInfo> c = {
+      {"tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf", "TinyLlama 1.1B", "Fastest, about 600 MB RAM", 700, {"chat"}},
+      {"qwen2-1_5b-instruct-q4_k_m.gguf", "Qwen2 1.5B", "Fast, about 900 MB RAM", 950, {"chat"}},
+      {"gemma-2-2b-it-Q4_K_M.gguf", "Gemma 2 2B", "Balanced, about 1.5 GB RAM", 1600, {"chat"}},
+      {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini 3.8B", "Smartest CPU model, about 2.3 GB RAM", 2400, {"chat", "agent"}},
+      {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-Coder 3B", "Best for Agent work, about 3.6 GB RAM", 3900, {"agent"}},
+      {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "DeepSeek-R1 1.5B", "Deep thinker (shows reasoning), about 2 GB RAM", 2300, {"think"}}};
+  return c;
+}
+
+std::vector<std::string> ModelRoles(const std::string& file) {
+  const std::string f = Lower(file);
+  if (Has(f, "deepseek") || Has(f, "r1-distill")) return {"think"};
+  if (Has(f, "coder")) return {"agent"};
+  if (Has(f, "phi-3") || Has(f, "phi3") || Has(f, "phi-4")) return {"chat", "agent"};
+  for (const char* k : {"qwen", "tinyllama", "gemma", "llama", "mistral", "smol"}) if (Has(f, k)) return {"chat"};
+  return {"chat", "agent"};
+}
+
+bool SandboxResolve(const std::string& root, const std::string& rel, std::string* out, std::string* err) {
+  auto fail = [&](const char* m) { if (err) *err = m; return false; };
+  if (rel.empty()) { *out = root; return true; }
+  if (!ext::SafeRelativePath(rel)) return fail("path must be relative to the AI sandbox folder (no .., no drive letters)");
+  std::error_code ec;
+  fs::create_directories(root, ec);
+  fs::path cur = fs::path(root);
+  for (const auto& part : fs::path(rel)) {
+    cur /= part;
+    if (fs::is_symlink(fs::symlink_status(cur, ec))) return fail("links are not allowed in the sandbox");
+  }
+  const fs::path rc = fs::weakly_canonical(fs::path(root), ec), pc = fs::weakly_canonical(cur, ec);
+  const std::string a = rc.generic_string(), b = pc.generic_string();
+  if (b.size() < a.size() || b.compare(0, a.size(), a) != 0 || (b.size() > a.size() && b[a.size()] != '/')) return fail("path leaves the sandbox");
+  *out = cur.generic_string();
+  return true;
+}
+
+std::string BadWriteReason(const std::string& path, const std::string& content) {
+  static const std::set<std::string> kNever = {".exe", ".dll", ".msi", ".msp", ".scr", ".com", ".pif", ".lnk", ".reg", ".sys", ".drv", ".cpl", ".msc", ".hta", ".wsf", ".wsh", ".jse", ".vbe",
+      ".gadget", ".application", ".appref-ms", ".url", ".inf", ".ocx", ".ps1xml", ".psm1", ".psd1", ".jar", ".apk", ".app", ".dmg", ".pkg", ".deb", ".rpm", ".so", ".dylib", ".bin", ".elf",
+      ".class", ".pyc", ".pyd", ".cab", ".iso", ".vhd", ".vhdx", ".bat", ".cmd", ".ps1", ".vbs"};
+  std::string ext = Lower(fs::path(path).extension().string());
+  if (kNever.count(ext)) return "programs, installers and launchers (" + ext + ") can never be created by the AI";
+  // double extensions like report.pdf.exe
+  std::string stem = Lower(fs::path(path).stem().string());
+  if (kNever.count(Lower(fs::path(stem).extension().string()))) return "hidden program extension";
+  if (content.size() > 2u * 1024 * 1024) return "file is too large (2 MB limit)";
+  if (content.find('\0') != std::string::npos) return "binary content is not allowed";
+  static const std::vector<std::pair<std::regex, const char*>> bad = [] {
+    const auto F = std::regex::icase | std::regex::ECMAScript;
+    std::vector<std::pair<std::regex, const char*>> v;
+    v.emplace_back(std::regex(R"(\brm\s+(-[a-z]*\s+)*-[a-z]*[rf][a-z]*\s+(/|~|\*|\$home|\.\.?)(\s|$))", F), "recursive delete");
+    v.emplace_back(std::regex(R"(\brm\s+.*--no-preserve-root)", F), "rm --no-preserve-root");
+    v.emplace_back(std::regex(R"(\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b)", F), "download piped into a shell");
+    v.emplace_back(std::regex(R"(\b(iwr|invoke-webrequest|invoke-expression|iex)\b)", F), "PowerShell download/execute");
+    v.emplace_back(std::regex(R"(powershell(\.exe)?\s+.*-(enc|encodedcommand|e)\b)", F), "encoded PowerShell");
+    v.emplace_back(std::regex(R"(\bformat\s+[a-z]:)", F), "format a drive");
+    v.emplace_back(std::regex(R"(\b(mkfs(\.\w+)?|dd\s+if=.*of=/dev/|diskpart|bcdedit|cipher\s+/w)\b)", F), "disk wiping");
+    v.emplace_back(std::regex(R"(\breg(\.exe)?\s+(add|delete|import)\b)", F), "registry edit");
+    v.emplace_back(std::regex(R"(:\(\)\s*\{\s*:\|:&\s*\};:)", F), "fork bomb");
+    v.emplace_back(std::regex(R"(\b(certutil|bitsadmin|mshta|rundll32|regsvr32|wscript|cscript)\b)", F), "Windows launcher");
+    v.emplace_back(std::regex(R"(\bchmod\s+(-R\s+)?[0-7]*7[0-7]*\s+/(\s|$))", F), "chmod on /");
+    v.emplace_back(std::regex(R"(\bschtasks\b|\bcrontab\s+-|/etc/(passwd|shadow|sudoers))", F), "system persistence or credentials");
+    v.emplace_back(std::regex(R"(\bnc(at)?\s+(-[a-z]*e|.*-e\s)|/dev/tcp/)", F), "reverse shell");
+    return v;
+  }();
+  for (const auto& b : bad) if (std::regex_search(content, b.first)) return std::string("contains a dangerous command (") + b.second + ")";
+  return "";
+}
+
+bool IsPublicHttpUrl(const std::string& url) {
+  const std::string l = Lower(url);
+  size_t s = l.rfind("https://", 0) == 0 ? 8 : l.rfind("http://", 0) == 0 ? 7 : std::string::npos;
+  if (s == std::string::npos) return false;
+  size_t e = l.find_first_of("/?#", s);
+  std::string auth = l.substr(s, e == std::string::npos ? std::string::npos : e - s);
+  if (auth.find('@') != std::string::npos) return false;           // user:pass@host tricks
+  if (!auth.empty() && auth[0] == '[') return false;               // IPv6 literal
+  std::string host = auth.substr(0, auth.find(':'));
+  if (host.empty() || host.find('.') == std::string::npos) return false;
+  for (const char* suf : {".local", ".localhost", ".internal", ".lan", ".home", ".corp"}) {
+    const std::string x = suf; if (host.size() >= x.size() && host.compare(host.size() - x.size(), x.size(), x) == 0) return false;
+  }
+  if (host == "localhost") return false;
+  bool all_num = std::all_of(host.begin(), host.end(), [](unsigned char c) { return std::isdigit(c) || c == '.'; });
+  if (all_num) {
+    int a[4] = {-1, -1, -1, -1}; int n = 0; size_t p = 0;
+    while (p <= host.size() && n < 4) { size_t d = host.find('.', p); if (d == std::string::npos) d = host.size(); const std::string part = host.substr(p, d - p); if (part.empty() || part.size() > 3) return false; a[n++] = std::stoi(part); p = d + 1; }
+    if (n != 4) return false;
+    if (a[0] == 10 || a[0] == 127 || a[0] == 0 || a[0] >= 224 || (a[0] == 169 && a[1] == 254) || (a[0] == 172 && a[1] >= 16 && a[1] <= 31) || (a[0] == 192 && a[1] == 168) || (a[0] == 100 && a[1] >= 64 && a[1] <= 127)) return false;
+  }
+  return true;
+}
+
+std::vector<std::string> ServerArgs(const std::string& model, int port, const std::string& key, int ctx, int threads) {
+  std::vector<std::string> a = {"--host", "127.0.0.1", "--port", std::to_string(port), "-m", model, "-c", std::to_string(std::max(512, std::min(ctx, 32768))),
+                                "--api-key", key, "--no-webui"};
+  if (threads > 0) { a.push_back("-t"); a.push_back(std::to_string(threads)); }
+  return a;
+}
+}  // namespace sps::ai

@@ -1,0 +1,243 @@
+// Local AI sidebar, C++ side: runs the bundled llama-server on a random loopback port with an API key, lists .gguf models, gives the AI
+// its private file sandbox, fetches public web pages for it, keeps its memory, lists tabs.  The chat logic itself is ui/assets/ai.js.
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "agent.h"
+#include "ai_core.h"
+#include "include/cef_parser.h"
+#include "platform.h"
+#include "safety.h"
+#include "shell.h"
+#include "update_check.h"
+
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace sps {
+namespace fs = std::filesystem;
+namespace {
+std::string Str(CefRefPtr<CefDictionaryValue> d, const char* k) { return d->HasKey(k) && d->GetType(k) == VTYPE_STRING ? d->GetString(k).ToString() : ""; }
+
+struct Server {
+  long pid = 0; void* handle = nullptr; int port = 0; std::string key, file;
+  bool Alive() {
+    if (!pid) return false;
+#if defined(_WIN32)
+    DWORD c = 0; if (!GetExitCodeProcess(static_cast<HANDLE>(handle), &c) || c != STILL_ACTIVE) { Reset(); return false; } return true;
+#else
+    int st = 0; if (waitpid(static_cast<pid_t>(pid), &st, WNOHANG) != 0) { Reset(); return false; } return true;
+#endif
+  }
+  void Reset() {
+#if defined(_WIN32)
+    if (handle) CloseHandle(static_cast<HANDLE>(handle));
+#endif
+    pid = 0; handle = nullptr; port = 0; key.clear(); file.clear();
+  }
+  void Stop() {
+    if (!pid) return;
+#if defined(_WIN32)
+    TerminateProcess(static_cast<HANDLE>(handle), 0);
+#else
+    kill(static_cast<pid_t>(pid), SIGTERM); int st; waitpid(static_cast<pid_t>(pid), &st, 0);
+#endif
+    Reset();
+  }
+} g_server;
+
+bool Spawn(const std::vector<std::string>& argv, std::string* err) {
+#if defined(_WIN32)
+  std::string cmd;
+  for (auto& a : argv) { cmd += "\"" + a + "\" "; }
+  STARTUPINFOA si = {}; si.cb = sizeof(si); PROCESS_INFORMATION pi = {};
+  if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) { *err = "could not start the model server"; return false; }
+  CloseHandle(pi.hThread); g_server.handle = pi.hProcess; g_server.pid = static_cast<long>(pi.dwProcessId);
+#else
+  pid_t pid = fork();
+  if (pid < 0) { *err = "could not start the model server"; return false; }
+  if (pid == 0) {
+    int dn = open("/dev/null", O_RDWR); if (dn >= 0) { dup2(dn, 0); dup2(dn, 1); dup2(dn, 2); }
+    std::vector<char*> av; for (auto& a : argv) av.push_back(const_cast<char*>(a.c_str())); av.push_back(nullptr);
+    execv(av[0], av.data()); _exit(127);
+  }
+  g_server.pid = pid;
+#endif
+  return true;
+}
+std::string Jb(bool b) { return b ? "true" : "false"; }
+}  // namespace
+
+void AiShutdown() { g_server.Stop(); }
+
+bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb, Tab*) {
+  if (cmd.rfind("ai", 0) != 0) return false;
+  auto ok = [&](const std::string& j) { cb->Success(j); return true; };
+  auto err = [&](const std::string& e) { return ok("{\"error\":" + JsonEscape(e) + "}"); };
+  const std::string root = data_dir_ + "/ai_sandbox";
+  const std::string bin = exe_dir_ + "/local_ai/bin/llama-server" +
+#if defined(_WIN32)
+      ".exe";
+#else
+      "";
+#endif
+  const std::vector<std::string> mdirs = {exe_dir_ + "/local_ai/models", data_dir_ + "/local_ai/models"};
+
+  if (cmd == "aiModels" || cmd == "aiStatus") {
+    std::ostringstream o;
+    std::vector<std::pair<std::string, long long>> found;
+    for (auto& d : mdirs) {
+      std::error_code ec;
+      for (auto& e : fs::directory_iterator(d, ec)) if (e.is_regular_file(ec) && e.path().extension() == ".gguf" && e.file_size(ec) > 50ull * 1024 * 1024) found.push_back({e.path().filename().string(), static_cast<long long>(e.file_size(ec))});
+    }
+    auto have = [&](const std::string& f) { return std::any_of(found.begin(), found.end(), [&](auto& p) { return p.first == f; }); };
+    o << "{\"binary\":" << Jb(platform::FileExists(bin)) << ",\"binaryPath\":" << JsonEscape(bin) << ",\"dirs\":[" << JsonEscape(mdirs[0]) << "," << JsonEscape(mdirs[1]) << "],\"catalog\":[";
+    bool first = true;
+    for (auto& c : ai::Catalog()) {
+      o << (first ? "" : ",") << "{\"file\":" << JsonEscape(c.file) << ",\"label\":" << JsonEscape(c.label) << ",\"desc\":" << JsonEscape(c.desc) << ",\"ram\":" << c.ram_mb << ",\"installed\":" << Jb(have(c.file)) << ",\"roles\":[";
+      for (size_t i = 0; i < c.roles.size(); ++i) o << (i ? "," : "") << JsonEscape(c.roles[i]);
+      o << "]}"; first = false;
+    }
+    o << "],\"found\":[";
+    first = true;
+    for (auto& f : found) {
+      o << (first ? "" : ",") << "{\"file\":" << JsonEscape(f.first) << ",\"size\":" << f.second << ",\"roles\":[";
+      auto r = ai::ModelRoles(f.first);
+      for (size_t i = 0; i < r.size(); ++i) o << (i ? "," : "") << JsonEscape(r[i]);
+      o << "]}"; first = false;
+    }
+    CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
+    const bool up = g_server.Alive();
+    o << "],\"server\":{\"running\":" << Jb(up) << ",\"port\":" << (up ? g_server.port : 0) << ",\"key\":" << JsonEscape(up ? g_server.key : "") << ",\"file\":" << JsonEscape(up ? g_server.file : "")
+      << "},\"url\":" << JsonEscape(s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1")
+      << ",\"model\":" << JsonEscape(s->HasKey("ai_model") ? s->GetString("ai_model").ToString() : "") << "}";
+    return ok(o.str());
+  }
+  if (cmd == "aiStart") {
+    const std::string file = Str(m, "file");
+    if (file.empty() || file.find_first_of("/\\") != std::string::npos || file.size() < 6 || file.substr(file.size() - 5) != ".gguf") return err("bad model name");
+    std::string path;
+    for (auto& d : mdirs) if (platform::FileExists(d + "/" + file)) { path = d + "/" + file; break; }
+    if (path.empty()) return err("model file not found in " + mdirs[0]);
+    if (!platform::FileExists(bin)) return err("llama-server is not installed. Put it in " + bin + " (or use an Ollama / LM Studio address in Settings).");
+    if (g_server.Alive() && g_server.file == file) return ok("{\"port\":" + std::to_string(g_server.port) + ",\"key\":" + JsonEscape(g_server.key) + ",\"already\":true}");
+    g_server.Stop();
+    g_server.port = RandomPort(); g_server.key = RandomHex(24); g_server.file = file;
+    std::vector<std::string> argv = {bin};
+    for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, m->HasKey("ctx") ? m->GetInt("ctx") : 4096, 0)) argv.push_back(a);
+    std::string e;
+    if (!Spawn(argv, &e)) { g_server.Reset(); return err(e); }
+    return ok("{\"port\":" + std::to_string(g_server.port) + ",\"key\":" + JsonEscape(g_server.key) + "}");
+  }
+  if (cmd == "aiStop") { g_server.Stop(); return ok("{}"); }
+
+  if (cmd == "aiTabs") {
+    std::ostringstream o; o << "{\"tabs\":[";
+    bool first = true;
+    for (auto& t : tabs_) {
+      if (t.priv || !t.internal.empty() || t.url.rfind("http", 0) != 0) continue;   // never private tabs or browser pages
+      o << (first ? "" : ",") << "{\"title\":" << JsonEscape(t.title) << ",\"url\":" << JsonEscape(t.url) << "}"; first = false;
+    }
+    return ok(o.str() + "]}");
+  }
+  if (cmd == "aiMemory") {
+    CefRefPtr<CefDictionaryValue> d = store_.Dict("ai");
+    CefRefPtr<CefListValue> l = d->HasKey("memory") && d->GetType("memory") == VTYPE_LIST ? d->GetList("memory")->Copy() : CefListValue::Create();
+    const std::string op = Str(m, "op");
+    if (op == "add") {
+      std::string f = Str(m, "fact"); if (f.empty() || f.size() > 300) return err("bad fact");
+      if (l->GetSize() >= 50) l->Remove(0);
+      l->SetString(l->GetSize(), f); d->SetList("memory", l); store_.Save();
+    } else if (op == "clear") { l = CefListValue::Create(); d->SetList("memory", l); store_.Save(); }
+    std::ostringstream o; o << "{\"facts\":[";
+    for (size_t i = 0; i < l->GetSize(); ++i) o << (i ? "," : "") << JsonEscape(l->GetString(i).ToString());
+    return ok(o.str() + "]}");
+  }
+  if (cmd == "aiFetch") {
+    const std::string url = Str(m, "url");
+    if (!ai::IsPublicHttpUrl(url) || url.rfind("https://", 0) != 0) return err("only public https addresses can be read");
+    FetchText(url, 400 * 1024, [cb](bool good, const std::string& body) { cb->Success(good ? "{\"body\":" + JsonEscape(body) + "}" : "{\"error\":\"could not load that page\"}"); });
+    return true;
+  }
+  if (cmd == "aiSandbox") {
+    const std::string op = Str(m, "op"), rel = Str(m, "path");
+    std::string full, why;
+    if (!ai::SandboxResolve(root, rel, &full, &why)) return err(why);
+    std::error_code ec;
+    if (op == "list") {
+      std::ostringstream t, o; int n = 0;
+      for (auto& e : fs::directory_iterator(full, ec)) { if (e.path().filename() == ".trash") continue; if (++n > 200) break; t << (e.is_directory(ec) ? "[dir] " : "") << e.path().filename().string() << (e.is_regular_file(ec) ? " (" + std::to_string(e.file_size(ec)) + " bytes)" : "") << "\n"; }
+      return ok("{\"text\":" + JsonEscape(n ? t.str() : "(empty)") + "}");
+    }
+    if (op == "read") {
+      if (!fs::is_regular_file(full, ec) || fs::file_size(full, ec) > 512 * 1024) return err("not a readable text file");
+      std::ifstream f(full, std::ios::binary); std::stringstream ss; ss << f.rdbuf();
+      return ok("{\"text\":" + JsonEscape(ss.str().substr(0, 60000)) + "}");
+    }
+    if (rel.empty()) return err("a path is required");
+    if (op == "write") {
+      const std::string content = Str(m, "content");
+      const std::string bad = ai::BadWriteReason(rel, content);
+      if (!bad.empty()) return err("refused: " + bad);
+      fs::create_directories(fs::path(full).parent_path(), ec);
+      std::ofstream f(full, std::ios::binary | std::ios::trunc); f << content; f.close();
+      return ok("{\"path\":" + JsonEscape(rel) + ",\"bytes\":" + std::to_string(content.size()) + "}");
+    }
+    if (op == "mkdir") { fs::create_directories(full, ec); return ok("{\"path\":" + JsonEscape(rel) + "}"); }
+    if (op == "delete") {   // recoverable: moved to .trash inside the sandbox
+      if (!fs::is_regular_file(full, ec)) return err("not a file");
+      const std::string tdir = root + "/.trash"; fs::create_directories(tdir, ec);
+      fs::rename(full, tdir + "/" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "_" + fs::path(full).filename().string(), ec);
+      return ec ? err("could not delete") : ok("{\"path\":" + JsonEscape(rel) + "}");
+    }
+    if (op == "export") {   // user clicked "Save" on a file card: copy into Downloads under a free name
+      if (!fs::is_regular_file(full, ec)) return err("not a file");
+      const std::string dl = platform::DownloadsDir(); fs::create_directories(dl, ec);
+      fs::path dst = fs::path(dl) / fs::path(full).filename(); int i = 1;
+      while (fs::exists(dst, ec) && i < 1000) dst = fs::path(dl) / (fs::path(full).stem().string() + " (" + std::to_string(i++) + ")" + fs::path(full).extension().string());
+      fs::copy_file(full, dst, ec);
+      if (ec) return err("could not save");
+      platform::ShowInFolder(dst.generic_string());
+      return ok("{\"path\":" + JsonEscape(dst.generic_string()) + "}");
+    }
+    if (op == "find") {   // names that contain the text, anywhere inside the sandbox (not the trash)
+      std::string q = Str(m, "query"), low;
+      for (char c : q) low.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+      if (low.empty() || low.size() > 80) return err("a short search text is needed");
+      std::ostringstream t; int n = 0;
+      for (auto it = fs::recursive_directory_iterator(root, ec); it != fs::recursive_directory_iterator() && n < 100; it.increment(ec)) {
+        if (ec) break;
+        const std::string name = it->path().filename().string();
+        if (name == ".trash") { it.disable_recursion_pending(); continue; }
+        std::string ln; for (char c : name) ln.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        if (ln.find(low) != std::string::npos) { ++n; t << fs::relative(it->path(), root, ec).generic_string() << (it->is_directory(ec) ? "/" : "") << "\n"; }
+      }
+      return ok("{\"text\":" + JsonEscape(n ? t.str() : "(nothing found)") + "}");
+    }
+    if (op == "copy" || op == "move") {
+      std::string to_full, to_why; const std::string to_rel = Str(m, "to");
+      if (to_rel.empty() || !ai::SandboxResolve(root, to_rel, &to_full, &to_why)) return err(to_rel.empty() ? "a target path is required" : to_why);
+      if (!fs::is_regular_file(full, ec)) return err("not a file");
+      if (fs::exists(to_full, ec)) return err("the target already exists");
+      const std::string bad = ai::BadWriteReason(to_rel, "x");
+      if (!bad.empty()) return err("refused: " + bad);
+      fs::create_directories(fs::path(to_full).parent_path(), ec);
+      if (op == "copy") fs::copy_file(full, to_full, ec); else fs::rename(full, to_full, ec);
+      return ec ? err("could not " + op) : ok("{\"path\":" + JsonEscape(to_rel) + "}");
+    }
+    if (op == "reveal") { platform::ShowInFolder(full); return ok("{}"); }
+    return err("unknown operation");
+  }
+  return false;
+}
+}  // namespace sps

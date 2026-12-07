@@ -1,0 +1,1096 @@
+#include "shell.h"
+
+#include <algorithm>
+#include <cmath>
+#include "include/cef_audio_handler.h"
+#include <chrono>
+#include <fstream>
+#include <sstream>
+
+#include "include/base/cef_callback.h"
+#include "include/cef_app.h"
+#include "include/cef_parser.h"
+#include "include/cef_task.h"
+#include "include/cef_version.h"
+#include "include/views/cef_box_layout.h"
+#include "include/views/cef_fill_layout.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
+#include "internal_pages.h"
+#include "pages.h"
+#include "platform.h"
+#include "update_check.h"
+
+namespace sps {
+
+// ───────────────────────── Store ─────────────────────────
+void Store::Load(const std::string& path) {
+  path_ = path;
+  root_ = CefDictionaryValue::Create();
+  std::ifstream f(path, std::ios::binary);
+  if (!f) return;
+  std::stringstream ss;
+  ss << f.rdbuf();
+  CefRefPtr<CefValue> v = CefParseJSON(ss.str(), JSON_PARSER_RFC);
+  if (v && v->GetType() == VTYPE_DICTIONARY) root_ = v->GetDictionary()->Copy(false);
+}
+CefRefPtr<CefValue> Store::Get(const std::string& key) { return root_->HasKey(key) ? root_->GetValue(key) : nullptr; }
+bool Store::Set(const std::string& key, CefRefPtr<CefValue> v) {
+  if (key.empty() || key.size() > 64) return false;
+  if (CefWriteJSON(v, JSON_WRITER_DEFAULT).size() > 5 * 1024 * 1024) return false;
+  root_->SetValue(key, v->Copy());
+  Save();
+  return true;
+}
+CefRefPtr<CefDictionaryValue> Store::Dict(const std::string& key) {
+  if (!root_->HasKey(key) || root_->GetType(key) != VTYPE_DICTIONARY) root_->SetDictionary(key, CefDictionaryValue::Create());
+  return root_->GetDictionary(key);
+}
+void Store::Save() {
+  CefRefPtr<CefValue> v = CefValue::Create();
+  v->SetDictionary(root_);
+  std::ofstream f(path_ + ".tmp", std::ios::binary | std::ios::trunc);
+  f << CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString();
+  f.close();
+  std::remove(path_.c_str());
+  std::rename((path_ + ".tmp").c_str(), path_.c_str());
+}
+
+namespace {
+
+std::string ToUrl(std::string t, const std::string& engine = "https://duckduckgo.com/?q=") {
+  while (!t.empty() && t.front() == ' ') t.erase(t.begin());
+  while (!t.empty() && t.back() == ' ') t.pop_back();
+  if (t.empty()) return "";
+  if (t.rfind("http://", 0) == 0 || t.rfind("https://", 0) == 0 || t.rfind("about:", 0) == 0) return t;
+  const bool has_space = t.find(' ') != std::string::npos;
+  const bool looks_host = t.find('.') != std::string::npos || t.rfind("localhost", 0) == 0;
+  if (!has_space && looks_host) return "https://" + t;  // https first, never silently http
+  return engine + PctEncode(t);
+}
+
+std::string HostOf(const std::string& u) {
+  size_t a = u.find("://");
+  if (a == std::string::npos) return "";
+  a += 3;
+  size_t e = u.find_first_of("/?#", a);
+  std::string h = u.substr(a, e == std::string::npos ? std::string::npos : e - a);
+  const size_t at = h.rfind('@');
+  if (at != std::string::npos) h = h.substr(at + 1);
+  const size_t c = h.find(':');
+  if (c != std::string::npos && h.find(']') == std::string::npos) h = h.substr(0, c);
+  for (auto& ch : h) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  return h;
+}
+long long NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+
+std::string Str(CefRefPtr<CefDictionaryValue> d, const char* k) { return d->HasKey(k) && d->GetType(k) == VTYPE_STRING ? d->GetString(k).ToString() : ""; }
+bool IsWeb(const std::string& u) { return u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0; }
+
+class UiViewDel : public CefBrowserViewDelegate {
+ public:
+  UiViewDel(CefRefPtr<Shell> s, int w, int h, bool chrome = false) : shell_(s), w_(w), h_(h), chrome_(chrome) {}
+  CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(w_ < 0 ? shell_->SideWidth() : w_, chrome_ ? shell_->chrome_height() : h_); }
+  bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView>, CefRefPtr<CefBrowserView> popup, bool is_devtools) override {
+    if (is_devtools) return false;
+    shell_->OpenTabWithView(popup, !shell_->SettingBool("open_links_in_background"));  // target=_blank / window.open becomes a tab
+    return true;
+  }
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+ private:
+  CefRefPtr<Shell> shell_;
+  int w_, h_;
+  bool chrome_;
+  IMPLEMENT_REFCOUNTING(UiViewDel);
+};
+
+class WindowDel : public CefWindowDelegate {
+ public:
+  WindowDel(CefRefPtr<Shell> s, CefRefPtr<CefPanel> root) : shell_(s), root_(root) {}
+  void OnWindowCreated(CefRefPtr<CefWindow> w) override {
+    shell_->SetWindow(w);
+    w->AddChildView(root_);
+    w->SetTitle("SPS Browser");
+    const struct { int cmd, key; bool shift, ctrl, alt; } keys[] = {
+        {Shell::kNewTab, 'T', false, true, false}, {Shell::kCloseTab, 'W', false, true, false}, {Shell::kFocusAddress, 'L', false, true, false},
+        {Shell::kFocusAddress, 0x75 /*F6*/, false, false, false}, {Shell::kFocusAddress, 'D', false, false, true},
+        {Shell::kReload, 'R', false, true, false}, {Shell::kReload, 0x74, false, false, false}, {Shell::kBack, 0x25, false, false, true},
+        {Shell::kForward, 0x27, false, false, true}, {Shell::kDevTools, 0x7B, false, false, false}, {Shell::kTrust, 'Y', true, true, false},
+        {Shell::kNextTab, 0x09, false, true, false}, {Shell::kPrevTab, 0x09, true, true, false}, {Shell::kBookmark, 'D', false, true, false},
+        {Shell::kPrint, 'P', false, true, false}, {Shell::kHistory, 'H', false, true, false}, {Shell::kLab, 'L', true, true, false},
+        {Shell::kAi, 'A', true, true, false}, {Shell::kReopen, 'T', true, true, false}, {Shell::kPrivate, 'N', true, true, false},
+        {Shell::kFind, 'F', false, true, false}, {Shell::kZoomIn, 0xBB, false, true, false}, {Shell::kZoomOut, 0xBD, false, true, false},
+        {Shell::kZoomReset, '0', false, true, false}, {Shell::kClearData, 0x2E, true, true, false}, {Shell::kDownloads, 'J', false, true, false},
+        {Shell::kFullscreen, 0x7A, false, false, false}, {Shell::kPalette, 'K', false, true, false}, {Shell::kFocusMode, 'F', true, true, false}, {Shell::kHelpPage, 0x70 /*F1*/, false, false, false}, {Shell::kNewWindow, 'N', false, true, false},
+        {Shell::kTab1 + 0, '1', false, true, false}, {Shell::kTab1 + 1, '2', false, true, false}, {Shell::kTab1 + 2, '3', false, true, false},
+        {Shell::kTab1 + 3, '4', false, true, false}, {Shell::kTab1 + 4, '5', false, true, false}, {Shell::kTab1 + 5, '6', false, true, false},
+        {Shell::kTab1 + 6, '7', false, true, false}, {Shell::kTab1 + 7, '8', false, true, false}, {Shell::kTab1 + 8, '9', false, true, false}};
+    for (const auto& k : keys) w->SetAccelerator(k.cmd, k.key, k.shift, k.ctrl, k.alt, true);
+    w->Show();
+    shell_->Start();
+  }
+  bool OnAccelerator(CefRefPtr<CefWindow>, int id) override { shell_->Command(id); return true; }
+  void OnWindowDestroyed(CefRefPtr<CefWindow>) override { shell_->OnWindowGone(); }
+  bool CanClose(CefRefPtr<CefWindow>) override { return shell_->CanCloseAll(); }
+  CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return CefRect(80, 60, 1360, 860); }
+  cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+ private:
+  CefRefPtr<Shell> shell_;
+  CefRefPtr<CefPanel> root_;
+  IMPLEMENT_REFCOUNTING(WindowDel);
+};
+
+class DevObserver : public CefDevToolsMessageObserver {
+ public:
+  explicit DevObserver(CefRefPtr<Shell> s) : shell_(s) {}
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int id, bool ok, const void* data, size_t size) override {
+    shell_->OnDevResult(id, ok, std::string(static_cast<const char*>(data), size));
+  }
+ private:
+  CefRefPtr<Shell> shell_;
+  IMPLEMENT_REFCOUNTING(DevObserver);
+};
+
+class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler, public CefRequestHandler, public CefDownloadHandler,
+               public CefLifeSpanHandler, public CefFindHandler, public CefPermissionHandler, public CefResourceRequestHandler, public CefJSDialogHandler, public CefAudioHandler {
+ public:
+  explicit Client(CefRefPtr<Shell> s) : shell_(s.get()) {}
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+  CefRefPtr<CefAudioHandler> GetAudioHandler() override { return this; }
+  // audio indicator: which tab is making sound
+  bool GetAudioParameters(CefRefPtr<CefBrowser>, CefAudioParameters&) override { return true; }
+  void OnAudioStreamStarted(CefRefPtr<CefBrowser> b, const CefAudioParameters&, int) override { shell_->SetAudible(b, true); }
+  void OnAudioStreamPacket(CefRefPtr<CefBrowser>, const float**, int, int64_t) override {}
+  void OnAudioStreamStopped(CefRefPtr<CefBrowser> b) override { shell_->SetAudible(b, false); }
+  void OnAudioStreamError(CefRefPtr<CefBrowser>, const CefString&) override {}
+  void OnStatusMessage(CefRefPtr<CefBrowser> b, const CefString& value) override { if (shell_->IsActiveBrowser(b)) shell_->OnLinkHover(value.ToString()); }
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser> b, bool fullscreen) override { shell_->OnHtmlFullscreen(b, fullscreen); }
+  bool OnJSDialog(CefRefPtr<CefBrowser> b, const CefString& origin, JSDialogType type, const CefString& text, const CefString& def, CefRefPtr<CefJSDialogCallback> cb, bool&) override {
+    return shell_->OnJsDialog(b, origin, static_cast<int>(type), text, def, cb);
+  }
+  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool, CefRefPtr<CefJSDialogCallback> cb) override { cb->Continue(true, ""); return true; }
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+
+  // ---- ad / tracker blocking (sub-resources only; the page itself is never blocked here) ----
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool, bool, const CefString&, bool&) override { return this; }
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> fr, CefRefPtr<CefRequest> req, CefRefPtr<CefCallback>) override {
+    if (shell_->SafePlayerOn()) {   // Safe video player: YouTube Restricted Mode for every YouTube request, adult hosts never load as sub-resources
+      const std::string su = req->GetURL();
+      if (IsWeb(su)) {
+        const std::string sh = HostOf(su);
+        if (SafeIsYoutube(sh)) req->SetHeaderByName("YouTube-Restrict", "Strict", true);
+        if (req->GetResourceType() != RT_MAIN_FRAME && SafeIsAdult(sh)) { shell_->CountBlocked(b); return RV_CANCEL; }
+      }
+    }
+    if (req->GetResourceType() == RT_MAIN_FRAME) return RV_CONTINUE;  // pages are checked in OnBeforeBrowse (lockdown, threats)
+    if (shell_->RequestPolicy(b, fr, req)) return RV_CANCEL;           // security settings: local->remote, ETag tracking, mixed media
+    const std::string url = req->GetURL();
+    Shell::Tab* t = shell_->ByBrowser(b);
+    if (!t || !t->internal.empty()) return RV_CONTINUE;
+    if (!IsWeb(url) && url.rfind("ws", 0) != 0) return RV_CONTINUE;
+    const std::string top = HostOf(t->url);
+    std::string reason;
+    // lockdown + per-site switches + strict ABP/uBO engine (Rust)
+    if (shell_->FilterRequest(url, top, req->GetResourceType(), false, t->priv, &reason) != Shell::RequestVerdict::kAllow) { shell_->CountBlocked(b, url); return RV_CANCEL; }
+    // plain host lists (hosts files)
+    if (IsWeb(url) && shell_->AdBlockEnabledFor(top) && shell_->SiteMode(top, "adblock") != "off" && ShouldBlock(url, top)) { shell_->CountBlocked(b, url); return RV_CANCEL; }
+    return RV_CONTINUE;
+  }
+
+  bool OnResourceResponse(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> req, CefRefPtr<CefResponse> resp) override {
+    shell_->ResponsePolicy(b, req, resp);   // HSTS memory
+    return false;
+  }
+  void OnLoadError(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, ErrorCode code, const CefString& text, const CefString& url) override {
+    shell_->OnLoadFailed(b, f, static_cast<int>(code), text.ToString(), url.ToString());   // SPS error pages (custom_error_pages / error_pages)
+  }
+  bool OnCertificateError(CefRefPtr<CefBrowser> b, cef_errorcode_t err, const CefString& url, CefRefPtr<CefSSLInfo>, CefRefPtr<CefCallback> cb) override {
+    const std::string u = url.ToString();
+    const bool ok = shell_->CertificateDecision(b, static_cast<int>(err), u, std::find(allowed_.begin(), allowed_.end(), HostOf(u)) != allowed_.end());
+    if (ok) cb->Continue(); else cb->Cancel();
+    return true;
+  }
+  void OnLoadStart(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, TransitionType) override { shell_->OnFrameLoadStart(b, f); }
+  void OnLoadEnd(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, int) override { shell_->OnFrameLoadEnd(b, f); }
+  void OnFindResult(CefRefPtr<CefBrowser>, int, int count, const CefRect&, int active, bool) override { shell_->OnFind(count, active); }
+  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser> b, uint64_t, const CefString& origin, uint32_t mask, CefRefPtr<CefPermissionPromptCallback> cb) override {
+    return shell_->OnPermission(b, origin, mask, false, [cb](bool allow) { cb->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY); });
+  }
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame>, const CefString& origin, uint32_t mask, CefRefPtr<CefMediaAccessCallback> cb) override {
+    return shell_->OnPermission(b, origin, mask, true, [cb, mask](bool allow) { if (allow) cb->Continue(mask); else cb->Cancel(); });
+  }
+
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefProcessId src, CefRefPtr<CefProcessMessage> m) override {
+    if (m->GetName() == "sps_pw") {
+      CefRefPtr<CefListValue> a = m->GetArgumentList();
+      if (a->GetSize() == 3) shell_->OnPasswordSeen(b, b->GetMainFrame()->GetURL(), a->GetString(1), a->GetString(2));  // origin comes from the browser, never from the renderer
+      return true;
+    }
+    if (m->GetName() == "sps_cmd") {
+      CefRefPtr<CefListValue> a = m->GetArgumentList();
+      if (a->GetSize() == 1 && f && f->IsMain()) shell_->OnPageCommand(b, a->GetString(0));
+      return true;
+    }
+    return shell_->router()->OnProcessMessageReceived(b, f, src, m);
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { shell_->router()->OnBeforeClose(b); }
+
+  void OnAddressChange(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, const CefString& url) override {
+    if (!f->IsMain()) return;
+    const std::string u = url;
+    Shell::Tab* t = shell_->ByBrowser(b);
+    if (!t) return;
+    if (u.rfind("data:", 0) == 0) return;  // built-in warning/about pages keep the label we set
+    t->url = u;
+    if (u.rfind(shell_->ui_prefix(), 0) == 0) {
+      const std::string own = internal::PageNameFromUrl(shell_->ui_prefix(), u);
+      t->internal = u.rfind(shell_->ui_prefix() + "settings.html", 0) == 0 ? "settings" : u.rfind(shell_->ui_prefix() + "print.html", 0) == 0 ? "print" : !own.empty() ? own : "newtab";
+      t->check = PageCheck();
+    }
+    else { t->internal.clear(); t->check = CheckPage(u); }
+    shell_->PushState();
+  }
+  void OnTitleChange(CefRefPtr<CefBrowser> b, const CefString& title) override {
+    if (auto* t = shell_->ByBrowser(b)) { if (t->internal != "warning" && t->internal != "about") t->title = title; shell_->PushState(); }
+  }
+  void OnFaviconURLChange(CefRefPtr<CefBrowser> b, const std::vector<CefString>& icons) override {
+    if (auto* t = shell_->ByBrowser(b)) { t->favicon = icons.empty() ? "" : icons[0].ToString(); shell_->PushState(); }
+  }
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> b, bool loading, bool back, bool fwd) override {
+    if (auto* t = shell_->ByBrowser(b)) {
+      const bool done = t->loading && !loading;
+      t->loading = loading; t->can_back = back; t->can_fwd = fwd;
+      if (done) { shell_->RecordVisit(t); shell_->AfterLoad(t); }
+      shell_->PushState();
+    }
+  }
+
+  // Look-alike protection happens BEFORE any request leaves the machine.
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> b, TerminationStatus status, int error_code, const CefString& error_string) override {
+    shell_->OnTabCrashed(b, static_cast<int>(status), error_string.ToString());
+  }
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRefPtr<CefRequest> req, bool user_gesture, bool is_redirect) override {
+    shell_->router()->OnBeforeBrowse(b, f);
+    if (!f->IsMain()) { const std::string su = req->GetURL(); return IsWeb(su) && shell_->NavigationPolicy(b, f, su, user_gesture, is_redirect, std::find(allowed_.begin(), allowed_.end(), HostOf(su)) != allowed_.end()); }
+    Shell::Tab* t = shell_->ByBrowser(b);
+    if (!t) return false;
+    const std::string url = req->GetURL();
+    if (internal::IsSpsUrl(url)) {
+      // sps:// links work only from our own pages (new tab, support, ...); a web page can never open an internal page or trigger lockdown.
+      if (!t->internal.empty()) {
+        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, std::string u) { s->OpenInternal(u); }, CefRefPtr<Shell>(shell_), url));
+      }
+      return true;  // the engine never tries to load an sps: address itself
+    }
+    if (url.rfind(kBackScheme, 0) == 0) {
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, int id) {
+        if (auto* tab = s->ById(id)) { auto br = s->BrowserOf(tab); if (br && br->CanGoBack()) br->GoBack(); else if (br) br->GetMainFrame()->LoadURL(s->ui_prefix() + "newtab.html"); }
+      }, CefRefPtr<Shell>(shell_), t->id));
+      return true;
+    }
+    if (url.rfind(kProceedScheme, 0) == 0) {
+      const std::string target = PctDecode(url.substr(std::string(kProceedScheme).size()));
+      if (IsWeb(target)) { allowed_.push_back(HostOf(target)); b->GetMainFrame()->LoadURL(target); }
+      return true;
+    }
+    if (!IsWeb(url)) return false;
+    if (shell_->NavigationPolicy(b, f, url, user_gesture, is_redirect, std::find(allowed_.begin(), allowed_.end(), HostOf(url)) != allowed_.end())) return true;
+    {
+      std::string why;
+      const auto v = shell_->FilterRequest(url, "", RT_MAIN_FRAME, true, t->priv, &why);
+      if (v == Shell::RequestVerdict::kUpgrade) {
+        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, int tid, std::string u) {
+          if (auto* tab = s->ById(tid)) if (auto br = s->BrowserOf(tab)) br->GetMainFrame()->LoadURL("https" + u.substr(4));
+        }, CefRefPtr<Shell>(shell_), t->id, url));
+        return true;
+      }
+      if (v == Shell::RequestVerdict::kBlock) {
+        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, int tid, std::string u, std::string j) {
+          if (auto* tab = s->ById(tid)) s->ShowLockdownPage(tab, u, j);
+        }, CefRefPtr<Shell>(shell_), t->id, url, why));
+        return true;
+      }
+    }
+    if (shell_->SafePlayerOn() || shell_->SettingBool("force_safe_search")) {   // SafeSearch on Google / Bing / DuckDuckGo (setting force_safe_search or Safe video player); adult sites only with the player
+      const std::string red = SafeSearchRedirect(url);
+      if (!red.empty()) {
+        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, int tid, std::string u) { if (auto* tab = s->ById(tid)) if (auto br = s->BrowserOf(tab)) br->GetMainFrame()->LoadURL(u); }, CefRefPtr<Shell>(shell_), t->id, red));
+        return true;
+      }
+      if (shell_->SafePlayerOn() && SafeIsAdult(HostOf(url))) {
+        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, int tid, std::string u) {
+          if (auto* tab = s->ById(tid)) { s->ShowInternalPage(tab, "warning", "Blocked by Safe video player", SafePlayerHtml(u)); tab->check.level = Level::kHigh; tab->check.first_line = "Blocked by Safe video player"; s->PushState(); }
+        }, CefRefPtr<Shell>(shell_), t->id, url));
+        return true;
+      }
+    }
+    if (shell_->ThreatCheck(url) && std::find(allowed_.begin(), allowed_.end(), HostOf(url)) == allowed_.end()) {
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, int tid, std::string u) {
+        if (auto* tab = s->ById(tid)) { tab->pending_url = u; s->ShowInternalPage(tab, "warning", "Dangerous site blocked", ThreatHtml(u)); tab->check.level = Level::kHigh; tab->check.first_line = "Known malware / phishing address"; s->PushState(); }
+      }, CefRefPtr<Shell>(shell_), t->id, url));
+      return true;
+    }
+    if (!shell_->Setting("block_credential_harvesting", true)) return false;
+    const PageCheck pc = CheckPage(url);
+    if (pc.level == Level::kHigh && std::find(allowed_.begin(), allowed_.end(), pc.host) == allowed_.end()) {
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, int tid, std::string u) {
+        if (auto* tab = s->ById(tid)) s->ShowWarning(tab, u);
+      }, CefRefPtr<Shell>(shell_), t->id, url));
+      return true;  // cancelled: nothing was requested from the fake site
+    }
+    return false;
+  }
+
+  bool OnBeforeDownload(CefRefPtr<CefBrowser> db, CefRefPtr<CefDownloadItem> item, const CefString& name, CefRefPtr<CefBeforeDownloadCallback> cb) override {
+    bool handled = true;
+    if (Shell::Tab* dt = shell_->ByBrowser(db)) if (dt->untrusted) { shell_->Notice("Download blocked", UntrustedDownloadNote(HostOf(dt->url)), true); shell_->LogEvent("download", HostOf(dt->url), "blocked: untrusted-site sandbox"); return true; }
+    shell_->OnDownloadStarted(item, cb, name, &handled);
+    return handled;
+  }
+  void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb) override { shell_->OnDownloadChanged(item, cb); }
+  bool OnBeforePopup(CefRefPtr<CefBrowser> pb, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, cef_window_open_disposition_t, bool gesture,
+                     const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>& extra,
+                     bool*) override {
+    extra = shell_->ExtraInfoFor("", false);
+    if (Shell::Tab* pt = shell_->ByBrowser(pb)) if (pt->untrusted) return true;   // untrusted-site sandbox: no pop-ups at all
+    return !gesture && shell_->Setting("block_popups", true);  // pop-up blocker: only user-initiated windows open
+  }
+
+ private:
+  Shell* shell_;
+  std::vector<std::string> allowed_;
+  IMPLEMENT_REFCOUNTING(Client);
+};
+
+}  // namespace
+
+// ───────────────────────── Shell ─────────────────────────
+namespace {
+std::vector<Shell*> g_shells;               // every open window (UI thread only)
+
+std::vector<CefRefPtr<Shell>> g_keep;       // owns the extra windows
+}  // namespace
+
+Shell::Shell(const std::string& start_url, const std::string& v, const std::string& exe_dir, const std::string& data_dir, int cdp_port, std::shared_ptr<Store> shared)
+    : start_url_(start_url), app_version_(v), exe_dir_(exe_dir), data_dir_(data_dir), ui_prefix_(platform::FileUrl(exe_dir + "/ui/")),
+      cdp_port_(cdp_port), store_sp_(shared ? shared : std::make_shared<Store>()), store_(*store_sp_) {
+  sibling_ = shared != nullptr;
+}
+
+std::string Shell::EngineText() const {
+  return std::string("Chromium ") + std::to_string(CHROME_VERSION_MAJOR) + "." + std::to_string(CHROME_VERSION_MINOR) + "." +
+         std::to_string(CHROME_VERSION_BUILD) + "." + std::to_string(CHROME_VERSION_PATCH) + " (CEF " + CEF_VERSION + ", Safety core " + SafetyVersion() + ")";
+}
+
+void Shell::SetWindow(CefRefPtr<CefWindow> w) {
+  window_ = w;
+  platform::StyleWindow(reinterpret_cast<void*>(w->GetWindowHandle()));
+  CefRefPtr<CefImage> icon = CefImage::CreateImage();
+  std::ifstream f(exe_dir_ + "/assets/logo_256.png", std::ios::binary);
+  std::stringstream ss;
+  ss << f.rdbuf();
+  const std::string png = ss.str();
+  if (!png.empty() && icon->AddPNG(1.0f, png.data(), png.size())) { w->SetWindowIcon(icon); w->SetWindowAppIcon(icon); }
+}
+
+void Shell::Create() {
+  CEF_REQUIRE_UI_THREAD();
+  g_shells.push_back(this);
+  if (!sibling_) store_.Load(data_dir_ + "/store.json");
+  client_ = new Client(this);
+  CefMessageRouterConfig cfg;
+  router_ = CefMessageRouterBrowserSide::Create(cfg);
+  router_->AddHandler(this, false);
+  session_seed_ = static_cast<unsigned>(std::chrono::steady_clock::now().time_since_epoch().count() & 0x7fffffff) | 1u;
+  if (!sibling_) { SyncLockdown(); FilterLoadBuiltin(); ReloadFilters(); LoadExtensions(); VpnStartup(); }   // VPN first: the proxy preference below needs the gateway port
+  ApplyPreferences();
+
+  CefBrowserSettings bs;
+  bs.background_color = CefColorSetARGB(255, 233, 236, 242);
+  chrome_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "chrome.html", bs, nullptr, nullptr, new UiViewDel(this, 100, 90, true));
+  panel_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "panel.html", bs, nullptr, nullptr, new UiViewDel(this, 392, 100));
+  side_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "side.html", bs, nullptr, nullptr, new UiViewDel(this, -1, 100));
+  status_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "status.html", bs, nullptr, nullptr, new UiViewDel(this, 100, 26));
+  content_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings crow;
+  crow.horizontal = true;
+  content_layout_ = content_->SetToBoxLayout(crow);
+
+  CefBoxLayoutSettings col;
+  col.horizontal = false;
+  root_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  body_ = CefPanel::CreatePanel(nullptr);
+  auto row_layout = body_->SetToBoxLayout(row);
+  body_->AddChildView(side_view_);
+  body_->AddChildView(content_);
+  body_->AddChildView(panel_view_);
+  row_layout->SetFlexForView(content_, 1);
+  panel_view_->SetVisible(false);
+  side_view_->SetVisible(false);
+  auto col_layout = root_->SetToBoxLayout(col);
+  root_->AddChildView(chrome_view_);
+  root_->AddChildView(body_);
+  root_->AddChildView(status_view_);
+  col_layout->SetFlexForView(body_, 1);
+  CefWindow::CreateTopLevelWindow(new WindowDel(this, root_));
+}
+
+void Shell::CheckUpdates() {
+  if (!Setting("check_for_updates", true)) return;
+  const std::string update_url = UpdateNoticeUrl(SettingStr("update_channel") == "beta");   // the beta list is signed like the stable one
+  CheckForUpdates(update_url, app_version_, [this](const std::string& json) {
+    CefRefPtr<CefValue> v = CefParseJSON(json, JSON_PARSER_RFC);
+    if (v && v->GetType() == VTYPE_DICTIONARY && v->GetDictionary()->GetBool("ok")) {
+      store_.Set("update", v);
+      CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
+      if (SettingBool("auto_update_install")) {   // downloaded and checked in the background; installs when the browser is closed
+        Notice("Update " + d->GetString("version").ToString() + " is coming", "It downloads now and installs by itself when you close the browser.", false);
+        FetchInstaller(d->GetString("url"), d->GetString("sha256"), static_cast<long long>(d->GetDouble("size")), d->GetString("version"), false, false);
+      } else {
+        Notice("Update " + d->GetString("version").ToString() + " available", "Open the menu to download it. The notice is signed by the SPS maintainer.", false);
+      }
+    }
+  });
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->CheckUpdates(); }, CefRefPtr<Shell>(this)), 6 * 60 * 60 * 1000);
+}
+
+void Shell::Start() {
+  ApplyExtShortcuts();
+  if (sibling_ || app_mode_) {   // extra window, or a site app / floating window: one tab, no restore
+    if (sibling_) VaultOpen();
+    OpenTab(start_url_);
+    if (app_mode_ && window_) {
+      window_->SetTitle(app_name_);
+      if (app_pip_) { window_->SetAlwaysOnTop(true); window_->SetSize(CefSize(480, 320)); }
+    }
+    return;
+  }
+  VaultStartup();
+  BlockerLoadBuiltin();
+  RefreshLists(false);
+  StartSandboxMonitor();
+  PerfInit();
+  bool opened = false;
+  const std::string startup = SettingStr("startup_page");   // home | last | blank
+  if (Setting("restore_tabs", false) || startup == "last" || (crashed_last_run_ && SettingBool("tab_restore_on_crash"))) {
+    CefRefPtr<CefValue> v = store_.Get("session");
+    if (v && v->GetType() == VTYPE_LIST) {
+      for (size_t i = 0; i < v->GetList()->GetSize(); ++i) { const std::string u = v->GetList()->GetString(i); if (IsWeb(u)) { OpenTab(u, i == 0); opened = true; } }
+      if (opened) ActivateTab(tabs_.front().id);
+    }
+  }
+  if (!opened && SettingBool("restore_last_workspace")) {   // the workspace saved when the browser last closed
+    CefRefPtr<CefDictionaryValue> w = store_.Dict("workspaces");
+    if (w->HasKey("Last session") && w->GetType("Last session") == VTYPE_LIST) {
+      CefRefPtr<CefListValue> l = w->GetList("Last session");
+      for (size_t i = 0; i < l->GetSize(); ++i) { const std::string u = l->GetString(i); if (IsWeb(u)) { OpenTab(u, !opened); opened = true; } }
+      if (opened) ActivateTab(tabs_.front().id);
+    }
+  }
+  if (!opened) {
+    CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
+    std::string home = st->HasKey("homepage") ? st->GetString("homepage").ToString() : "";
+    OpenTab(start_url_.empty() && IsWeb(home) ? home : start_url_);
+  } else if (!start_url_.empty()) {
+    OpenTab(start_url_, true);   // a link or file from the OS opens next to the restored tabs
+  }
+  if (window_ && SettingBool("always_on_top")) window_->SetAlwaysOnTop(true);
+  VpnAutoConnect();
+  if (SettingBool("profile_picker_on_start")) OpenTab("sps://profiles", false, false);
+  {   // first start ever: the welcome tour (once; replay from Help > Take the tour)
+    CefRefPtr<CefValue> done = store_.Get("tour_done");
+    if (!(done && done->GetType() == VTYPE_BOOL && done->GetBool()))
+      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->OpenTab("sps://tour", true, false); }, CefRefPtr<Shell>(this)), 1200);
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->ThreatWatchRun(false); }, CefRefPtr<Shell>(this)), 90000);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { CefRefPtr<CefValue> r = s->store_.Get("update_ready"); if (r && r->GetType() == VTYPE_DICTIONARY) s->EmitBar("updready", "perm", "SPS Browser " + r->GetDictionary()->GetString("version").ToString() + " is ready. It installs by itself when you close the browser, or now.", {"Restart and update", "Later"}); }, CefRefPtr<Shell>(this)), 15000);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->DefaultBrowserPrompt(); }, CefRefPtr<Shell>(this)), 3000);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) {
+    if (!s->SettingBool("extensions_enabled") || !s->SettingBool("extensions_auto_update")) return;
+    s->CheckExtensionUpdates([s](int, int updated, const std::string& names, const std::string&) {
+      if (updated > 0) s->Notice("Extensions updated", names, false);
+    });
+  }, CefRefPtr<Shell>(this)), 60000);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->CheckUpdates(); }, CefRefPtr<Shell>(this)), 25000);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->Sleepers(); }, CefRefPtr<Shell>(this)), 60000);
+}
+
+bool Shell::Setting(const std::string& key, bool dflt) {
+  CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
+  return s->HasKey(key) && s->GetType(key) == VTYPE_BOOL ? s->GetBool(key) : dflt;
+}
+
+void Shell::ApplyPreferences() {
+  std::vector<std::pair<CefRefPtr<CefRequestContext>, bool>> all = {{CefRequestContext::GetGlobalContext(), false}};   // (context, is private)
+  for (auto& kv : contexts_) all.push_back({kv.second, kv.first == "private"});
+  CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
+  const std::string mode = st->HasKey("proxy_mode") ? st->GetString("proxy_mode").ToString() : "system";
+  const std::string server = st->HasKey("proxy_server") ? st->GetString("proxy_server").ToString() : "";
+  // Browser-only VPN: every context goes through the local gateway (overrides proxy_mode). If the gateway cannot start and the kill switch is on, the
+  // proxy points at a closed port, so nothing leaves the computer unprotected.
+  const bool vpn_browser = SettingStr("vpn_mode") == "browser";
+  const int vpn_port = vpn_browser ? VpnBrowserPort() : 0;
+  const bool vpn_proxy = vpn_browser && (vpn_port > 0 || SettingBool("vpn_kill_switch"));
+  for (auto& cp : all) {
+    CefRefPtr<CefRequestContext> ctx = cp.first;
+    const bool ctx_private = cp.second;
+    auto setb = [&](const char* name, bool v) {
+      CefRefPtr<CefValue> val = CefValue::Create();
+      val->SetBool(v);
+      CefString err;
+      if (ctx->CanSetPreference(name)) ctx->SetPreference(name, val, err);
+    };
+    setb("enable_do_not_track", Setting("do_not_track", true));
+    setb("profile.block_third_party_cookies", Setting("block_third_cookies", true) || (ctx_private && Setting("block_third_cookies_incognito", true)));
+    // proxy: "fixed_servers" never falls back to a direct connection, so a dead proxy/Tor means no traffic (kill switch)
+    CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
+    if (vpn_proxy) { p->SetString("mode", "fixed_servers"); p->SetString("server", "socks5://127.0.0.1:" + std::to_string(vpn_port > 0 ? vpn_port : 1)); }
+    else if (mode == "manual" || mode == "tor") { p->SetString("mode", "fixed_servers"); p->SetString("server", mode == "tor" ? "socks5://127.0.0.1:9050" : server); }
+    else if (mode == "direct") p->SetString("mode", "direct");
+    else p->SetString("mode", "system");
+    CefRefPtr<CefValue> pv = CefValue::Create();
+    pv->SetDictionary(p);
+    CefString err;
+    if (ctx->CanSetPreference("proxy")) ctx->SetPreference("proxy", pv, err);
+    // secure DNS (DNS over HTTPS) - applied only if this CEF build allows the preference
+    CefRefPtr<CefValue> dm = CefValue::Create();
+    dm->SetString(Setting("secure_dns", false) ? "secure" : "automatic");
+    if (ctx->CanSetPreference("dns_over_https.mode")) ctx->SetPreference("dns_over_https.mode", dm, err);
+    CefRefPtr<CefValue> dt = CefValue::Create();
+    dt->SetString("https://cloudflare-dns.com/dns-query");
+    if (ctx->CanSetPreference("dns_over_https.templates")) ctx->SetPreference("dns_over_https.templates", dt, err);
+    ApplyExtraPreferences(ctx);
+  }
+}
+
+Shell::Tab* Shell::ById(int id) { for (auto& t : tabs_) if (t.id == id) return &t; return nullptr; }
+Shell::Tab* Shell::Active() { return ById(active_); }
+CefRefPtr<CefBrowser> Shell::BrowserOf(Tab* t) { return t && t->view ? t->view->GetBrowser() : nullptr; }
+Shell::Tab* Shell::ByBrowser(CefRefPtr<CefBrowser> b) {
+  for (auto& t : tabs_) { auto tb = t.view ? t.view->GetBrowser() : nullptr; if (tb && b && tb->IsSame(b)) return &t; }
+  return nullptr;
+}
+bool Shell::IsTrusted(CefRefPtr<CefBrowser> b) {
+  for (auto v : {chrome_view_, panel_view_, side_view_, status_view_}) { auto ub = v ? v->GetBrowser() : nullptr; if (ub && b && ub->IsSame(b)) return true; }
+  return false;
+}
+
+int Shell::OpenTab(const std::string& url, bool activate, bool priv) {
+  const bool blank = url.empty();
+  CefBrowserSettings bs;
+  if (!Setting("load_images", true)) bs.image_loading = STATE_DISABLED;
+  if (!blank && !Setting("javascript", true)) bs.javascript = STATE_DISABLED;  // our own new-tab page needs scripts
+  CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
+  const std::string profile = priv ? "" : (st->HasKey("profile") ? st->GetString("profile").ToString() : "");
+  auto ctx = ContextFor(priv, profile);
+  auto view = CefBrowserView::CreateBrowserView(client_, blank ? ui_prefix_ + "newtab.html" : url, bs, blank ? nullptr : ExtraInfoFor(url, priv), ctx, new UiViewDel(this, 0, 0));
+  const int id = OpenTabWithView(view, activate);
+  Tab* t = ById(id);
+  t->priv = priv;
+  t->profile = profile;
+  if (blank) { t->internal = "newtab"; t->url = ui_prefix_ + "newtab.html"; if (priv) t->title = "Private tab"; }
+  return id;
+}
+
+int Shell::OpenTabWithView(CefRefPtr<CefBrowserView> view, bool activate) {
+  Tab t;
+  t.id = next_id_++;
+  t.view = view;
+  AddContentView(view);
+  view->SetVisible(false);
+  tabs_.push_back(t);
+  if (activate) ActivateTab(t.id); else PushState();
+  return t.id;
+}
+
+void Shell::ActivateTab(int id) {
+  Tab* t = ById(id);
+  if (!t) return;
+  if (t->sleeping) {  // wake a sleeping tab: build a fresh view with the saved address
+    CefBrowserSettings bs;
+    auto view = CefBrowserView::CreateBrowserView(client_, t->url, bs, ExtraInfoFor(t->url, t->priv), ContextFor(t->priv, t->profile), new UiViewDel(this, 0, 0));
+    AddContentView(view);
+    t->view = view;
+    t->sleeping = false;
+    t->loading = true;
+  }
+  if (split_id_ == id) split_id_ = active_ != id ? active_ : 0;   // clicking the other half swaps the halves
+  active_ = id;
+  t->last_active = NowMs();
+  for (auto& x : tabs_) if (x.view) x.view->SetVisible(x.id == id || (split_id_ && x.id == split_id_ && SettingBool("split_view_enabled")));
+  content_->Layout();
+  PushState();
+  t->view->RequestFocus();
+}
+
+void Shell::CloseTab(int id) {
+  auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
+  if (it == tabs_.end()) return;
+  const size_t idx = static_cast<size_t>(it - tabs_.begin());
+  if (!it->priv && IsWeb(it->url)) { closed_urls_.push_back(it->url); closed_info_.emplace_back(it->title, it->url); if (closed_urls_.size() > 20) closed_urls_.erase(closed_urls_.begin()); if (closed_info_.size() > 20) closed_info_.erase(closed_info_.begin()); }
+  if (it->view) { if (auto b = it->view->GetBrowser()) b->GetHost()->CloseBrowser(true); content_->RemoveChildView(it->view); }
+  if (id == split_id_) split_id_ = 0;
+  tabs_.erase(it);
+  if (tabs_.empty()) { if (window_) window_->Close(); return; }
+  if (id == active_) ActivateTab(tabs_[std::min(idx, tabs_.size() - 1)].id); else PushState();
+}
+
+void Shell::Navigate(const std::string& text) {
+  if (internal::IsSpsUrl(text)) { OpenInternal(text); return; }
+  Tab* t = Active();
+  CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
+  const std::string engine = st->HasKey("search_engine") ? st->GetString("search_engine").ToString() : "https://duckduckgo.com/?q=";
+  const std::vector<std::string> many = SplitMultiSearch(text);
+  if (!many.empty()) {   // multi_search: "cats | dogs" searches both, the second one in a new tab
+    for (size_t i = 1; i < many.size(); ++i) { std::string k = ResolveKeyword(many[i]); OpenTab(k.empty() ? ToUrl(many[i], engine) : k, false, t && t->priv); }
+    Navigate(many[0]);
+    return;
+  }
+  std::string url;
+  if (text.rfind("? ", 0) == 0) {   // "Paste and search": always a search, even when the text looks like an address
+    std::string q = text.substr(2), enc;
+    for (unsigned char c : q) { char buf[4]; if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') enc.push_back(static_cast<char>(c)); else { snprintf(buf, sizeof buf, "%%%02X", c); enc += buf; } }
+    url = engine + enc;
+  } else if (text.rfind("ipfs://", 0) == 0 || text.rfind("ipns://", 0) == 0) {   // decentralised addresses open through a public gateway
+    url = "https://ipfs.io/" + text.substr(0, 4) + "/" + text.substr(7);
+  } else {
+    url = ResolveKeyword(text);
+    if (url.empty()) url = ToUrl(text, engine);
+  }
+  if (!t || url.empty()) return;
+  user_nav_until_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count() + 2500;   // a typed address is not a "redirect"
+  if (auto b = BrowserOf(t)) { b->GetMainFrame()->LoadURL(url); t->view->RequestFocus(); }
+}
+
+void Shell::ShowInternalPage(Tab* t, const std::string& kind, const std::string& title, const std::string& html) {
+  t->internal = kind; t->title = title; t->check = PageCheck(); t->favicon.clear();
+  if (auto b = BrowserOf(t)) b->GetMainFrame()->LoadURL(DataUrl(html));
+  PushState();
+}
+void Shell::ShowWarning(Tab* t, const std::string& url) {
+  const PageCheck pc = CheckPage(url);
+  t->pending_url = url;
+  ShowInternalPage(t, "warning", "Possible fake site", WarningHtml(url, pc));
+  t->check = pc;
+  PushState();
+}
+
+void Shell::ShowPanel(const std::string& name) {
+  panel_name_ = name;
+  panel_open_ = !name.empty();
+  panel_view_->SetVisible(panel_open_);
+  body_->Layout();
+  if (panel_open_) EmitTo(panel_view_, "panel", JsonEscape(name));
+  PushState();
+}
+
+void Shell::Notice(const std::string& text, const std::string& tip, bool bad) {
+  notice_ = text; notice_tip_ = tip; notice_bad_ = bad;
+  PushState();
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->Notice("", "", false); }, CefRefPtr<Shell>(this)), 9000);
+}
+
+void Shell::RecordVisit(Tab* t) {
+  if (!IsWeb(t->url) || t->priv) return;
+  CefRefPtr<CefValue> v = store_.Get("history");
+  CefRefPtr<CefListValue> list = v && v->GetType() == VTYPE_LIST ? v->GetList()->Copy() : CefListValue::Create();
+  CefRefPtr<CefDictionaryValue> e = CefDictionaryValue::Create();
+  e->SetString("url", t->url);
+  e->SetString("title", t->title);
+  e->SetDouble("ts", static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()));
+  if (list->GetSize() > 0 && list->GetDictionary(list->GetSize() - 1)->GetString("url") == t->url) return;
+  list->SetDictionary(list->GetSize(), e);
+  while (list->GetSize() > 1000) list->Remove(0);
+  CefRefPtr<CefValue> nv = CefValue::Create();
+  nv->SetList(list);
+  store_.Set("history", nv);
+}
+
+std::string Shell::StateJson() {
+  Tab* a = Active();
+  std::ostringstream o;
+  o << "{\"tabs\":[";
+  for (size_t i = 0; i < tabs_.size(); ++i) {
+    const Tab& t = tabs_[i];
+    o << (i ? "," : "") << "{\"id\":" << t.id << ",\"title\":" << JsonEscape(t.title) << ",\"favicon\":" << JsonEscape(t.favicon) << ",\"loading\":" << (t.loading ? "true" : "false")
+      << ",\"active\":" << (t.id == active_ ? "true" : "false") << ",\"internal\":" << (t.internal.empty() ? "false" : "true")
+      << ",\"priv\":" << (t.priv ? "true" : "false") << ",\"pinned\":" << (t.pinned ? "true" : "false") << ",\"muted\":" << (t.muted ? "true" : "false")
+      << ",\"audible\":" << (t.audible ? "true" : "false") << ",\"sleeping\":" << (t.sleeping ? "true" : "false") << ",\"profile\":" << JsonEscape(t.profile) << ",\"group\":" << JsonEscape(t.group) << "}";
+  }
+  o << "],\"groups\":" << CefWriteJSON([&] { CefRefPtr<CefValue> gv = CefValue::Create(); gv->SetDictionary(store_.Dict("groups")->Copy(false)); return gv; }(), JSON_WRITER_DEFAULT).ToString() << ",";
+  std::string shown, address;
+  bool bookmarked = false;
+  if (a) {
+    shown = a->internal == "warning" ? a->pending_url : a->internal.empty() ? a->url : "";
+    if (a->internal != "warning" && !a->internal.empty()) address = internal::DisplayUrl(ui_prefix_, a->url);  // our own pages show as sps://name
+    else address = shown;
+    CefRefPtr<CefValue> bv = store_.Get("bookmarks");
+    if (bv && bv->GetType() == VTYPE_LIST && !shown.empty())
+      for (size_t i = 0; i < bv->GetList()->GetSize(); ++i) if (bv->GetList()->GetDictionary(i)->GetString("url") == shown) bookmarked = true;
+  }
+  o << "\"nav\":{\"back\":" << (a && a->can_back ? "true" : "false") << ",\"fwd\":" << (a && a->can_fwd ? "true" : "false") << ",\"loading\":" << (a && a->loading ? "true" : "false")
+    << "},\"address\":" << JsonEscape(address) << ",\"bookmarked\":" << (bookmarked ? "true" : "false") << ",\"panel\":" << JsonEscape(panel_open_ ? panel_name_ : "") << ",\"blocked\":" << (a ? a->blocked : 0) << ",\"priv\":" << (a && a->priv ? "true" : "false")
+    << ",\"lockdown\":" << (Setting("lockdown_mode", false) ? "true" : "false") << ",\"lockReason\":" << JsonEscape(Setting("lockdown_mode", false) && store_.Dict("settings")->HasKey("lockdown_reason") ? store_.Dict("settings")->GetString("lockdown_reason").ToString() : "")
+    << ",\"siteBlocker\":" << (a && AdBlockEnabledFor(HostOf(a->url)) ? "true" : "false") << ",\"downloads\":" << downloads_.size() << ",\"chip\":";
+  if (!notice_.empty()) {
+    o << "{\"level\":\"" << (notice_bad_ ? "high" : "medium") << "\",\"text\":" << JsonEscape(notice_) << ",\"tip\":" << JsonEscape(notice_tip_) << "}";
+  } else if (a && a->check.level != Level::kNone) {
+    const PageCheck& c = a->check;
+    std::string txt = "Secure", lvl = "ok";
+    if (c.level == Level::kOk && c.financial) txt = "Bank site: checks passed";
+    else if (c.level == Level::kMedium) { txt = "Be careful"; lvl = "medium"; }
+    else if (c.level == Level::kHigh) { txt = "DANGER: possible fake site"; lvl = "high"; }
+    o << "{\"level\":\"" << lvl << "\",\"text\":" << JsonEscape(txt) << ",\"tip\":" << JsonEscape(c.first_line) << ",\"bank\":" << (c.financial ? "true" : "false") << "}";
+  } else {
+    o << "null";
+  }
+  o << "}";
+  return o.str();
+}
+
+void Shell::EmitTo(CefRefPtr<CefBrowserView> v, const std::string& event, const std::string& json) {
+  auto b = v ? v->GetBrowser() : nullptr;
+  if (!b) return;
+  b->GetMainFrame()->ExecuteJavaScript("window.sps&&sps.emit(" + JsonEscape(event) + "," + json + ")", "", 0);
+}
+void Shell::PushState() {
+  if (!ui_ready_) return;
+  const std::string s = StateJson();
+  EmitTo(chrome_view_, "state", s);
+  EmitTo(side_view_, "state", s);
+  EmitTo(status_view_, "state", s);
+  if (panel_open_ && panel_ready_) EmitTo(panel_view_, "state", s);
+  UpdateWindowTitle();
+}
+
+std::string Shell::TrustInfoJson() {
+  Tab* t = Active();
+  std::string url = t ? (t->internal == "warning" ? t->pending_url : t->internal.empty() ? t->url : "") : "";
+  std::string kv;
+  CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
+  const std::string rec = RecommendedSettings();
+  std::stringstream ss(rec);
+  std::string item;
+  while (std::getline(ss, item, ';')) {
+    const std::string key = item.substr(0, item.find('='));
+    const bool dflt = key == "block_credential_harvesting" || key == "threat_warnings" || key == "check_for_updates";
+    kv += key + "=" + (Setting(key, dflt) ? "1" : "0") + ";";
+  }
+  return "{\"url\":" + JsonEscape(url) + ",\"check\":" + PageCheckJson(url.empty() ? "about:blank" : url) + ",\"audit\":" + AuditJson(kv) + ",\"engine\":" + JsonEscape(EngineText()) + "}";
+}
+
+void Shell::EnsureAgent() {
+  if (agent_.running() || !Setting("agent_enabled", false)) return;
+  CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
+  const std::string url = s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1";
+  const std::string model = s->HasKey("ai_model") ? s->GetString("ai_model").ToString() : "llama3.2";
+  agent_.Start(exe_dir_, data_dir_, cdp_port_, url, model, &agent_error_);
+}
+
+void Shell::DevCall(Tab* t, const std::string& method, CefRefPtr<CefDictionaryValue> params, DevCb cb) {
+  auto b = BrowserOf(t);
+  if (!b) { cb(false, "{}"); return; }
+  if (!t->dev_reg) t->dev_reg = b->GetHost()->AddDevToolsMessageObserver(new DevObserver(this));
+  const int id = ++dev_id_;
+  dev_pending_[id] = cb;
+  if (b->GetHost()->ExecuteDevToolsMethod(id, method, params) == 0) { dev_pending_.erase(id); cb(false, "{}"); }
+}
+void Shell::Evaluate(Tab* t, const std::string& expr, DevCb cb) {
+  CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
+  p->SetString("expression", expr);
+  p->SetBool("returnByValue", true);
+  p->SetBool("awaitPromise", false);
+  DevCall(t, "Runtime.evaluate", p, cb);
+}
+void Shell::OnDevResult(int id, bool ok, const std::string& json) {
+  auto it = dev_pending_.find(id);
+  if (it == dev_pending_.end()) return;
+  DevCb cb = it->second;
+  dev_pending_.erase(it);
+  cb(ok, json);
+}
+
+bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int64_t, const CefString& request, bool, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) {
+  CefRefPtr<CefValue> v = CefParseJSON(request, JSON_PARSER_RFC);
+  if (!v || v->GetType() != VTYPE_DICTIONARY) { cb->Failure(400, "bad request"); return true; }
+  CefRefPtr<CefDictionaryValue> m = v->GetDictionary();
+  const std::string cmd = Str(m, "cmd");
+  Tab* page_tab = ByBrowser(browser);
+  const std::string fu = frame ? frame->GetURL().ToString() : "";
+  const bool own_page = page_tab && (page_tab->internal == "settings" || page_tab->internal == "print") && fu.rfind(ui_prefix_ + page_tab->internal + ".html", 0) == 0;
+  const bool trusted = IsTrusted(browser) || own_page;
+  // Our other pages (sps://support, ...) are NOT trusted: each may call only the bridge commands listed for it in internal_pages.cc.
+  const bool page_cmd = page_tab && !page_tab->internal.empty() && internal::PageNameFromUrl(ui_prefix_, fu) == page_tab->internal && internal::BridgeAllows(page_tab->internal, cmd);
+  // The new-tab page (also from our ui/ folder) may only read bookmarks.
+  Tab* from_tab = ByBrowser(browser);
+  const bool newtab = from_tab && from_tab->internal == "newtab" && frame && frame->GetURL().ToString().rfind(ui_prefix_ + "newtab.html", 0) == 0;
+  if (newtab && !trusted && !page_cmd) {
+    // The new-tab page may only ask for its own data, edit its tiles, and use the same search helpers as the address bar (from the tab that is showing it).
+    static const char* kNewTabCmds[] = {"newtabData", "newtabPin", "newtabUnpin", "newtabHide", "newtabCustom", "newtabOpen", "newtabWeatherCity", "newsFeed", "suggest", "weather", "omniKeywords", "navigate", "panel", "openSettings"};
+    bool listed = false;
+    for (const char* c : kNewTabCmds) if (cmd == c) listed = true;
+    if (!listed) { cb->Failure(403, "not allowed"); return true; }
+    if (cmd == "newtabData" || cmd == "newtabPin" || cmd == "newtabUnpin" || cmd == "newtabHide" || cmd == "newtabOpen" || cmd == "newtabWeatherCity" || cmd == "newsFeed") return NewTabCommand(cmd, m, from_tab, cb);
+    if (cmd == "newtabCustom") { cb->Success("{\"html\":" + JsonEscape(from_tab->priv ? "" : CustomNewTabHtml()) + "}"); return true; }
+    if (cmd == "omniKeywords") { cb->Success(from_tab->priv ? "[]" : OmniKeywordsJson()); return true; }
+    if (cmd == "suggest") return OmniSuggest(Str(m, "q"), from_tab->priv, cb);
+    if (cmd == "weather") { const bool asked_by_box = m->GetType("omni") == VTYPE_BOOL && m->GetBool("omni");   // typed in the search box: sends text to a third party, so it follows search_suggestions
+      if (from_tab->priv || (asked_by_box && !SettingBool("search_suggestions"))) { cb->Success("{\"ok\":false}"); return true; } return WeatherLookup(Str(m, "city").substr(0, 80), cb); }
+    if (from_tab != Active()) { cb->Success("{}"); return true; }   // typing in a tab that is not in front does nothing
+    if (cmd == "navigate") { Navigate(Str(m, "text")); cb->Success("{}"); return true; }
+    if (cmd == "openSettings" && Str(m, "page") == "newtab") { OpenSettingsTab("newtab"); cb->Success("{}"); return true; }
+    if (cmd == "panel" && Str(m, "name") == "privacy") { ShowPanel("privacy"); cb->Success("{}"); return true; }
+    cb->Failure(403, "not allowed");
+    return true;
+  }
+  if (!(trusted || page_cmd)) { cb->Failure(403, "not allowed"); return true; }
+  if (!trusted && from_tab->priv && from_tab->internal != "images") { cb->Success("{}"); return true; }  // private/guest tabs never see the user's bookmarks
+
+  auto ok = [&](const std::string& json = "{}") { cb->Success(json); };
+  if (trusted && HandleSettingsCommand(cmd, m, cb)) return true;
+  if (trusted && HandleToolsCommand(cmd, m, cb, Active())) return true;
+  if (trusted && HandlePerfCommand(cmd, m, cb)) return true;
+  if (HandleSiteCommand(cmd, m, cb, trusted)) return true;
+  if (HandleExtrasCommand(cmd, m, cb, trusted)) return true;
+  if (!trusted && cmd.rfind("ext", 0) == 0 && HandleExtCommand(cmd, m, cb)) return true;   // the sps://extensions page
+  if (!trusted && (cmd == "taskList" || cmd == "taskSleep" || cmd == "taskClose" || cmd == "taskWake" || cmd == "errorLog") && HandlePerfCommand(cmd, m, cb)) return true;   // the sps://tasks page
+  if (trusted && HandleAiCommand(cmd, m, cb, Active())) return true;
+  if (cmd == "uiReady") { ui_ready_ = true; PushState(); ok(); }
+  else if (cmd == "panelReady") { panel_ready_ = true; PushState(); ok(); }
+  else if (cmd == "newTab") { OpenTab(""); ok(); }
+  else if (cmd == "activate") { ActivateTab(m->GetInt("id")); ok(); }
+  else if (cmd == "close") { RequestCloseTab(m->GetInt("id")); ok(); }
+  else if (cmd == "navigate") { Navigate(Str(m, "text")); ok(); }
+  else if (cmd == "openUrl") { const std::string u = Str(m, "url"); if (IsWeb(u)) { OpenTab(u, !(m->GetType("bg") == VTYPE_BOOL && m->GetBool("bg"))); } ok(); }
+  else if (cmd == "back") { Command(kBack); ok(); }
+  else if (cmd == "forward") { Command(kForward); ok(); }
+  else if (cmd == "reload") { Command(kReload); ok(); }
+  else if (cmd == "stop") { if (auto b = BrowserOf(Active())) b->StopLoad(); ok(); }
+  else if (cmd == "home") { if (auto b = BrowserOf(Active())) b->GetMainFrame()->LoadURL(ui_prefix_ + "newtab.html"); ok(); }
+  else if (cmd == "panel") { ShowPanel(Str(m, "name")); ok(); }
+  else if (cmd == "bookmark") { Command(kBookmark); ok(); }
+  else if (cmd == "devtools") { Command(kDevTools); ok(); }
+  else if (cmd == "print") { Command(kPrint); ok(); }
+  else if (cmd == "updateInfo") { CefRefPtr<CefValue> u = store_.Get("update"); ok(u ? CefWriteJSON(u, JSON_WRITER_DEFAULT).ToString() : "{}"); }
+  else if (cmd == "checkUpdate") { CheckUpdates(); ok(); }
+  else if (cmd == "about") { OpenInternal("sps://version"); ok(); }
+  else if (cmd == "openInternal") { OpenInternal(Str(m, "url")); ok(); }   // trusted pages only (the side panel menu)
+  else if (cmd == "supportInfo") { ok(SupportInfoJson()); }
+  else if (cmd == "appVersion") { ok("{\"version\":" + JsonEscape(app_version_) + "}"); }
+  else if (cmd == "uiSettings") { ok(UiSettingsJson()); }
+  else if (cmd == "storeGet") {
+    CefRefPtr<CefValue> val = store_.Get(Str(m, "key"));
+    ok(val ? "{\"value\":" + CefWriteJSON(val, JSON_WRITER_DEFAULT).ToString() + "}" : "{}");
+  } else if (cmd == "storeSet") {
+    CefRefPtr<CefValue> val = m->GetValue("value");
+    if (val && store_.Set(Str(m, "key"), val)) { PushState(); ok(); } else cb->Failure(400, "bad value");
+  } else if (cmd == "trustInfo") { ok(TrustInfoJson()); }
+  else if (cmd == "getSettings") {
+    CefRefPtr<CefValue> sv = CefValue::Create();
+    CefRefPtr<CefDictionaryValue> d = store_.Dict("settings")->Copy(false);
+    for (const char* k : {"https_only", "block_popups", "block_third_cookies", "do_not_track", "block_credential_harvesting", "warn_executable_downloads", "block_double_extension_downloads", "check_for_updates"})
+      d->SetBool(k, Setting(k, true));
+    d->SetBool("agent_enabled", Setting("agent_enabled", false));
+    for (const char* k : {"adblock", "threat_protection", "ask_download_location", "autofill", "save_passwords", "youtube_shield", "load_images", "javascript", "scan_downloads"})
+      d->SetBool(k, Setting(k, true));
+    for (const char* k : {"clear_on_exit", "secure_dns", "restore_tabs"}) d->SetBool(k, Setting(k, false));
+    if (!d->HasKey("search_engine")) d->SetString("search_engine", "https://duckduckgo.com/?q=");
+    if (!d->HasKey("homepage")) d->SetString("homepage", "");
+    if (!d->HasKey("proxy_mode")) d->SetString("proxy_mode", "system");
+    if (!d->HasKey("proxy_server")) d->SetString("proxy_server", "");
+    if (!d->HasKey("tab_sleep_minutes") || d->GetType("tab_sleep_minutes") != VTYPE_INT) d->SetInt("tab_sleep_minutes", 0);
+    sv->SetDictionary(d);
+    ok(CefWriteJSON(sv, JSON_WRITER_DEFAULT).ToString());
+  } else if (cmd == "setSetting") {
+    const std::string key = Str(m, "key");
+    static const char* known[] = {"https_only", "block_popups", "block_third_cookies", "do_not_track", "block_credential_harvesting", "warn_executable_downloads",
+                                  "block_double_extension_downloads", "check_for_updates", "agent_enabled", "ai_url", "ai_model",
+                                  "search_engine", "homepage", "restore_tabs", "clear_on_exit", "ask_download_location", "autofill", "tab_sleep_minutes", "adblock", "threat_protection",
+                                  "youtube_shield", "secure_dns", "scan_downloads", "load_images", "javascript", "proxy_mode", "proxy_server", "save_passwords"};
+    if (std::find_if(std::begin(known), std::end(known), [&](const char* k) { return key == k; }) == std::end(known)) { cb->Failure(400, "unknown setting"); return true; }
+    CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
+    CefRefPtr<CefValue> val = m->GetValue("value");
+    if (val->GetType() == VTYPE_BOOL) s->SetBool(key, val->GetBool());
+    else if (val->GetType() == VTYPE_INT) s->SetInt(key, std::max(0, std::min(100000, val->GetInt())));
+    else if (val->GetType() == VTYPE_DOUBLE) s->SetInt(key, std::max(0, std::min(100000, static_cast<int>(val->GetDouble()))));
+    else if (val->GetType() == VTYPE_STRING && val->GetString().size() < 300) {
+      std::string sv2 = val->GetString();
+      static const char* engines[] = {"https://duckduckgo.com/?q=", "https://www.google.com/search?q=", "https://www.bing.com/search?q=", "https://search.brave.com/search?q=", "https://www.startpage.com/do/search?q=", "https://www.ecosia.org/search?q="};
+      if (key == "search_engine" && std::none_of(std::begin(engines), std::end(engines), [&](const char* e) { return sv2 == e; })) { cb->Failure(400, "bad value"); return true; }
+      if (key == "proxy_mode" && sv2 != "system" && sv2 != "direct" && sv2 != "manual" && sv2 != "tor") { cb->Failure(400, "bad value"); return true; }
+      s->SetString(key, sv2);
+    }
+    store_.Save();
+    ApplyPreferences();
+    if (key == "agent_enabled" && !Setting("agent_enabled", false)) agent_.Stop();
+    ok();
+  } else if (cmd == "harden") {
+    CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
+    std::stringstream ss(RecommendedSettings());
+    std::string item;
+    while (std::getline(ss, item, ';')) { const size_t e = item.find('='); if (e != std::string::npos) s->SetBool(item.substr(0, e), item.substr(e + 1) == "1"); }
+    store_.Save();
+    ApplyPreferences();
+    ok();
+  } else if (cmd == "agentInfo") {
+    EnsureAgent();
+    ok("{\"enabled\":" + std::string(agent_.running() ? "true" : "false") + ",\"port\":" + std::to_string(agent_.port()) + ",\"token\":" + JsonEscape(agent_.token()) +
+       ",\"error\":" + JsonEscape(agent_error_) + "}");
+  } else if (cmd == "runJs" || cmd == "pageText") {
+    Tab* t = Active();
+    if (!t || !t->internal.empty() || !IsWeb(t->url)) { ok("{\"error\":\"Open a web page first.\"}"); return true; }
+    if (SettingBool("banking_block_ai_read") && IsBankingUrl(t->url) && (cmd == "pageText" || m->GetBool("ai"))) { ok("{\"error\":\"Banking shield: the AI may not read the page of a bank.\"}"); return true; }
+    const std::string expr = cmd == "pageText" ? "document.body?document.body.innerText.slice(0,20000):''" : Str(m, "code");
+    const std::string url = t->url;
+    const bool text = cmd == "pageText";
+    Evaluate(t, expr, [cb, text, url](bool good, const std::string& json) {
+      CefRefPtr<CefValue> r = CefParseJSON(json, JSON_PARSER_RFC);
+      std::string val, err;
+      if (good && r && r->GetType() == VTYPE_DICTIONARY) {
+        CefRefPtr<CefDictionaryValue> d = r->GetDictionary();
+        if (d->HasKey("exceptionDetails")) err = "The page script raised an error.";
+        else if (d->HasKey("result") && d->GetType("result") == VTYPE_DICTIONARY) {
+          CefRefPtr<CefValue> x = d->GetDictionary("result")->GetValue("value");
+          if (x) val = x->GetType() == VTYPE_STRING ? x->GetString().ToString() : CefWriteJSON(x, JSON_WRITER_DEFAULT).ToString();
+        }
+      } else err = "Could not run on this page.";
+      cb->Success(text ? "{\"text\":" + JsonEscape(val) + ",\"url\":" + JsonEscape(url) + "}" : "{\"value\":" + JsonEscape(val) + ",\"error\":" + JsonEscape(err) + "}");
+    });
+  } else if (HandleFeatureCommand(cmd, m, cb, Active())) {
+  } else { cb->Failure(404, "unknown command"); }
+  return true;
+}
+
+void Shell::Command(int cmd) {
+  if (IsExtShortcutId(cmd)) { RunExtShortcut(cmd); return; }
+  Tab* t = Active();
+  auto b = BrowserOf(t);
+  switch (cmd) {
+    case kNewTab: OpenTab(""); break;
+    case kNewWindow: NewWindow(""); break;
+    case kCloseTab: if (t) RequestCloseTab(t->id); break;
+    case kFocusMode: ToggleFocusMode(); break;
+    case kHelpPage: OpenTab("sps://help", true, false); break;
+    case kFocusAddress: if (chrome_view_) { chrome_view_->RequestFocus(); EmitTo(chrome_view_, "focusAddress", "null"); } break;
+    case kReload: if (b) { if (t->loading) b->StopLoad(); else b->Reload(); } break;
+    case kBack: if (b && b->CanGoBack()) b->GoBack(); break;
+    case kForward: if (b && b->CanGoForward()) b->GoForward(); break;
+    case kDevTools: if (b) { ApplyDevToolsLook(b); b->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint()); } break;
+    case kPrint: OpenPrintTab(); break;
+    case kTrust: ShowPanel(panel_name_ == "trust" && panel_open_ ? "" : "trust"); break;
+    case kHistory: ShowPanel(panel_name_ == "history" && panel_open_ ? "" : "history"); break;
+    case kLab: ShowPanel(panel_name_ == "lab" && panel_open_ ? "" : "lab"); break;
+    case kAi: ShowPanel(panel_name_ == "ai" && panel_open_ ? "" : "ai"); break;
+    case kBookmark: {
+      if (!t || !t->internal.empty() || !IsWeb(t->url)) break;
+      CefRefPtr<CefValue> v = store_.Get("bookmarks");
+      CefRefPtr<CefListValue> list = v && v->GetType() == VTYPE_LIST ? v->GetList()->Copy() : CefListValue::Create();
+      CefRefPtr<CefListValue> out = CefListValue::Create();
+      bool had = false;
+      for (size_t i = 0; i < list->GetSize(); ++i) {
+        if (list->GetDictionary(i)->GetString("url") == t->url) { had = true; continue; }
+        out->SetDictionary(out->GetSize(), list->GetDictionary(i)->Copy(false));
+      }
+      if (!had) { CefRefPtr<CefDictionaryValue> e = CefDictionaryValue::Create(); e->SetString("url", t->url); e->SetString("title", t->title); out->SetDictionary(out->GetSize(), e); }
+      CefRefPtr<CefValue> nv = CefValue::Create();
+      nv->SetList(out);
+      store_.Set("bookmarks", nv);
+      PushState();
+      break;
+    }
+    case kReopen: if (!closed_urls_.empty()) { std::string u = closed_urls_.back(); closed_urls_.pop_back(); if (!closed_info_.empty()) closed_info_.pop_back(); OpenTab(u); } break;
+    case kPrivate: OpenTab("", true, true); break;
+    case kFind: if (chrome_view_) { chrome_view_->RequestFocus(); EmitTo(chrome_view_, "openFind", "null"); } break;
+    case kZoomIn: case kZoomOut: case kZoomReset: if (b && t) {
+      const double step = std::max(1.0, std::min(50.0, SettingNum("page_zoom_step"))) / 100.0;   // page_zoom_step: percent per press
+      double z;
+      if (cmd == kZoomReset) z = DefaultZoomLevel();
+      else z = std::log(std::max(0.25, std::min(5.0, std::pow(1.2, t->zoom) + (cmd == kZoomIn ? step : -step)))) / std::log(1.2);
+      z = std::max(-7.6, std::min(8.8, z));
+      t->zoom = z; b->GetHost()->SetZoomLevel(z);
+      CefRefPtr<CefDictionaryValue> zd = store_.Dict("zoom");
+      if (!t->priv) { if (std::fabs(z - DefaultZoomLevel()) < 0.01) zd->Remove(HostOf(t->url)); else zd->SetDouble(HostOf(t->url), z); store_.Save(); }
+      Notice("Zoom " + std::to_string(static_cast<int>(100 * std::pow(1.2, z) + 0.5)) + "%", "", false);
+    } break;
+    case kClearData: ShowPanel("privacy"); break;
+    case kDownloads: ShowPanel(panel_name_ == "downloads" && panel_open_ ? "" : "downloads"); break;
+    case kFullscreen: if (window_) { window_->SetFullscreen(!window_->IsFullscreen()); ApplyLayout(); CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->ApplyLayout(); }, CefRefPtr<Shell>(this)), 250); } break;
+    case kPalette: if (chrome_view_) { chrome_view_->RequestFocus(); EmitTo(chrome_view_, "openPalette", "null"); } break;
+    case kNextTab: case kPrevTab: {
+      if (tabs_.size() < 2) break;
+      size_t i = 0;
+      for (; i < tabs_.size(); ++i) if (tabs_[i].id == active_) break;
+      i = cmd == kNextTab ? (i + 1) % tabs_.size() : (i + tabs_.size() - 1) % tabs_.size();
+      ActivateTab(tabs_[i].id);
+      break;
+    }
+    default:
+      if (cmd >= kTab1 && cmd < kTab1 + 9 && !tabs_.empty()) {
+        const size_t i = cmd == kTab1 + 8 ? tabs_.size() - 1 : static_cast<size_t>(cmd - kTab1);
+        if (i < tabs_.size()) ActivateTab(tabs_[i].id);
+      }
+  }
+}
+
+bool Shell::CanCloseAll() {
+  if (!close_confirmed_ && tabs_.size() > 1 && SettingBool("confirm_before_close")) {
+    EmitBar("quit", "quit", "Close the browser? " + std::to_string(tabs_.size()) + " tabs are open.", {"Close", "Stay"});
+    return false;
+  }
+  for (auto& t : tabs_) { auto b = BrowserOf(&t); if (b && !b->GetHost()->TryCloseBrowser()) return false; }
+  return true;
+}
+
+std::vector<Shell*> Shell::ShellsOpen() { return g_shells; }
+
+void Shell::OnWindowGone() {
+  if (g_shells.size() > 1 && !app_mode_) RememberClosedWindow();
+  if (g_shells.size() <= 1) InstallReadyUpdateOnQuit();   // a downloaded update installs silently when the last window closes
+  g_shells.erase(std::remove(g_shells.begin(), g_shells.end(), this), g_shells.end());
+  const bool last = g_shells.empty();
+  sbx_monitor_.Stop();
+  if (last) { Quit_Cleanup(); AiShutdown(); }
+  agent_.Stop();
+  tabs_.clear();
+  dev_pending_.clear();
+  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; panel_view_ = nullptr; side_view_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
+  if (last) { sync_pass_.assign(sync_pass_.size(), '\0'); CefQuitMessageLoop(); }
+  else if (sibling_) CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> self) { g_keep.erase(std::remove(g_keep.begin(), g_keep.end(), self), g_keep.end()); }, CefRefPtr<Shell>(this)));
+}
+
+// ───────────────────────── windows ─────────────────────────
+void Shell::NewWindow(const std::string& url) {
+  CefRefPtr<Shell> s = new Shell(url, app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  g_keep.push_back(s);
+  s->Create();
+}
+void Shell::NewAppWindow(const std::string& url, const std::string& name, bool pip) {
+  CefRefPtr<Shell> s = new Shell(url, app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  s->SetAppMode(name, pip);
+  g_keep.push_back(s);
+  s->Create();
+}
+void Shell::MoveTabToNewWindow(int id) {
+  Tab* t = ById(id);
+  if (!t) return;
+  std::string url = t->internal.empty() || t->internal == "settings" ? t->url : "";
+  if (t->internal == "warning") url = "";
+  const bool priv = t->priv;
+  if (tabs_.size() <= 1 && !priv) return;  // moving the only tab would just leave an empty window behind
+  NewWindow(url);
+  if (priv && !g_keep.empty()) { /* a private tab keeps no state anyway: the new window starts a fresh private tab */ g_keep.back()->OpenTab("", true, true); }
+  CloseTab(id);
+}
+void Shell::OnSettingChanged(const std::string& key) {
+  for (Shell* s : std::vector<Shell*>(g_shells)) s->OnSettingChangedLocal(key);
+}
+
+}  // namespace sps

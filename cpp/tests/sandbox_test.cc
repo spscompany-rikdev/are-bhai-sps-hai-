@@ -1,0 +1,55 @@
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+
+#include "../sandbox.h"
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+namespace fs = std::filesystem;
+static void SetEnv(const char* k, const char* v) {   // setenv exists only on POSIX; Windows has _putenv_s
+#ifdef _WIN32
+  _putenv_s(k, v);
+#else
+  setenv(k, v, 1);
+#endif
+}
+
+int main() {
+  using namespace sps::sandbox;
+  // options: level decides, explicit toggle wins
+  Options o = LoadOptions("{\"settings\":{\"sandbox_level\":\"standard\"}}", "/opt/sps", "/home/u/.sps", "/home/u/Downloads", "/home/u");
+  CHECK(o.level == "standard" && !o.scrub_env && !o.bwrap);
+  o = LoadOptions("{\"settings\":{\"sandbox_level\":\"standard\",\"sandbox_scrub_env\":true}}", "/opt/sps", "/d", "/dl", "/h");
+  CHECK(o.scrub_env);
+  o = LoadOptions("{}", "/a", "/b", "/c", "/d");
+  CHECK(o.level == "high" && o.scrub_env && o.bwrap && o.file_monitor);
+  o = LoadOptions("{\"settings\":{\"sandbox_level\":\"evil\"}}", "/a", "/b", "/c", "/d");
+  CHECK(o.level == "high");
+  CHECK(ParseJsonStrings("[\"a\",\"b\\\"c\",\"d\\\\e\"]") == (std::vector<std::string>{"a", "b\"c", "d\\e"}));
+  // env scrub
+  SetEnv("MY_SECRET_TOKEN", "x");
+  SetEnv("AWS_ACCESS_KEY_ID", "x");
+  SetEnv("HARMLESS", "y");
+  auto gone = ScrubEnvironment();
+  CHECK(!std::getenv("MY_SECRET_TOKEN") && !std::getenv("AWS_ACCESS_KEY_ID") && std::getenv("HARMLESS") && gone.size() >= 2);
+  // file monitor: only a NEW program file is reported
+  const fs::path root = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / "sps_sbx_test";
+  fs::remove_all(root);
+  fs::create_directories(root / "Downloads");
+  Options mo = LoadOptions("{}", "/opt/sps", (root / "data").string(), (root / "Downloads").string(), (root / "home").string());
+  { std::ofstream(root / "Downloads" / "old.sh") << "echo"; }
+  FileMonitor m;
+  m.SetWatched({(root / "Downloads").string()});
+  m.Start(mo, [](const FileEvent&) {}, 100000);
+  m.Stop();
+  { std::ofstream(root / "Downloads" / "new.sh") << "echo"; std::ofstream(root / "Downloads" / "pic.png") << "x"; }
+  auto ev = m.ScanOnce();
+  CHECK(ev.size() == 1 && ev[0].path.find("new.sh") != std::string::npos);
+  CHECK(m.ScanOnce().empty());
+  CHECK(StatusJson(mo, EnterResult{}).find("\"level\":\"high\"") != std::string::npos);
+  fs::remove_all(root);
+  std::puts(failures ? "FAILED" : "OK");
+  return failures ? 1 : 0;
+}

@@ -1,0 +1,209 @@
+#include "sandbox.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <sstream>
+
+#include "safety.h"
+
+#if defined(_WIN32)
+#include <stdlib.h>
+extern "C" char** _environ;
+#else
+extern char** environ;
+#endif
+
+namespace sps::sandbox {
+namespace fs = std::filesystem;
+namespace {
+// store.json lookups (no JSON parser needed for flat keys)
+size_t Find(const std::string& t, const char* key) { return t.find(std::string("\"") + key + "\""); }
+bool StoreHas(const std::string& t, const char* key) { return Find(t, key) != std::string::npos; }
+size_t ValuePos(const std::string& t, size_t p) {
+  size_t c = t.find(':', p);
+  if (c == std::string::npos) return std::string::npos;
+  ++c;
+  while (c < t.size() && (t[c] == ' ' || t[c] == '\n' || t[c] == '\t' || t[c] == '\r')) ++c;
+  return c;
+}
+bool StoreBool(const std::string& t, const char* key, bool dflt) {
+  const size_t p = Find(t, key);
+  if (p == std::string::npos) return dflt;
+  const size_t v = ValuePos(t, p);
+  if (v == std::string::npos) return dflt;
+  if (t.compare(v, 4, "true") == 0) return true;
+  if (t.compare(v, 5, "false") == 0) return false;
+  return dflt;
+}
+std::string StoreStr(const std::string& t, const char* key, const std::string& dflt) {
+  const size_t p = Find(t, key);
+  if (p == std::string::npos) return dflt;
+  const size_t v = ValuePos(t, p);
+  if (v == std::string::npos || t[v] != '"') return dflt;
+  std::string out;
+  for (size_t i = v + 1; i < t.size() && t[i] != '"'; ++i) { if (t[i] == '\\' && i + 1 < t.size()) ++i; out.push_back(t[i]); }
+  return out;
+}
+std::string Norm(std::string s) { for (auto& c : s) if (c == '\\') c = '/'; return s; }
+}  // namespace
+
+std::string OsName() {
+#if defined(_WIN32)
+  return "windows";
+#elif defined(__APPLE__)
+  return "macos";
+#else
+  return "linux";
+#endif
+}
+
+Options LoadOptions(const std::string& t, const std::string& exe_dir, const std::string& data_dir, const std::string& downloads_dir, const std::string& home) {
+  Options o;
+  o.level = StoreStr(t, "sandbox_level", "high");
+  if (o.level != "standard" && o.level != "high" && o.level != "paranoid") o.level = "high";
+  const std::string pj = SandboxLevelJson(o.level);
+  // an explicit user toggle wins; otherwise the level decides
+  o.file_monitor = StoreHas(t, "sandbox_file_monitor") ? StoreBool(t, "sandbox_file_monitor", true) : PolicyFlag(pj, "fileMonitor");
+  o.ask_new_programs = StoreBool(t, "sandbox_ask_new_programs", true);
+  o.scrub_env = StoreHas(t, "sandbox_scrub_env") ? StoreBool(t, "sandbox_scrub_env", true) : PolicyFlag(pj, "scrubEnv");
+  o.temp_jail = StoreHas(t, "sandbox_temp_jail") ? StoreBool(t, "sandbox_temp_jail", true) : PolicyFlag(pj, "tempJail");
+  o.job_limits = StoreHas(t, "sandbox_job_limits") ? StoreBool(t, "sandbox_job_limits", true) : PolicyFlag(pj, "jobObject");
+  o.block_child = StoreBool(t, "sandbox_block_child_processes", true);
+  o.bwrap = StoreHas(t, "sandbox_linux_bwrap") ? StoreBool(t, "sandbox_linux_bwrap", true) : PolicyFlag(pj, "bwrap");
+  o.net_isolation = StoreBool(t, "sandbox_net_isolation", false);
+  o.exe_dir = Norm(exe_dir);
+  o.data_dir = Norm(data_dir);
+  o.downloads_dir = Norm(downloads_dir);
+  o.home = Norm(home);
+  return o;
+}
+
+bool PolicyFlag(const std::string& j, const std::string& name) {
+  const size_t p = j.find("\"" + name + "\":");
+  return p != std::string::npos && j.compare(p + name.size() + 3, 4, "true") == 0;
+}
+int PolicyInt(const std::string& j, const std::string& name) {
+  const size_t p = j.find("\"" + name + "\":");
+  return p == std::string::npos ? 0 : std::atoi(j.c_str() + p + name.size() + 3);
+}
+
+std::vector<std::string> ParseJsonStrings(const std::string& j) {
+  std::vector<std::string> out;
+  for (size_t i = 0; i < j.size(); ++i) {
+    if (j[i] != '"') continue;
+    std::string s;
+    for (++i; i < j.size() && j[i] != '"'; ++i) {
+      if (j[i] != '\\') { s.push_back(j[i]); continue; }
+      if (++i >= j.size()) break;
+      switch (j[i]) {
+        case 'n': s.push_back('\n'); break;
+        case 't': s.push_back('\t'); break;
+        case 'r': s.push_back('\r'); break;
+        case 'u': {
+          if (i + 4 < j.size()) { s.push_back(static_cast<char>(std::strtol(j.substr(i + 1, 4).c_str(), nullptr, 16))); i += 4; }
+          break;
+        }
+        default: s.push_back(j[i]);
+      }
+    }
+    out.push_back(s);
+  }
+  return out;
+}
+
+std::vector<std::string> ScrubEnvironment() {
+  std::string pairs;
+#if defined(_WIN32)
+  char** env = _environ;
+#else
+  char** env = environ;
+#endif
+  for (char** e = env; e && *e; ++e) { pairs += *e; pairs += '\n'; }
+  const std::vector<std::string> gone = ParseJsonStrings(SandboxScrubEnvJson(pairs));
+  for (const std::string& k : gone) {
+#if defined(_WIN32)
+    _putenv_s(k.c_str(), "");
+#else
+    unsetenv(k.c_str());
+#endif
+  }
+  return gone;
+}
+
+std::string StatusJson(const Options& o, const EnterResult& r) {
+  auto arr = [](const std::vector<std::string>& v) {
+    std::string s = "[";
+    for (size_t i = 0; i < v.size(); ++i) s += (i ? "," : "") + JsonEscape(v[i]);
+    return s + "]";
+  };
+  return "{\"os\":" + JsonEscape(OsName()) + ",\"level\":" + JsonEscape(o.level) + ",\"policy\":" + SandboxLevelJson(o.level) + ",\"layers\":" + arr(r.layers) + ",\"notes\":" + arr(r.notes) +
+         ",\"insideContainer\":" + (r.inside_container ? "true" : "false") + ",\"fileMonitor\":" + (o.file_monitor ? "true" : "false") + "}";
+}
+
+// ---------------------------------------------------------------- file monitor
+void FileMonitor::Start(const Options& o, Callback cb, int interval_ms) {
+  Stop();
+  o_ = o;
+  cb_ = std::move(cb);
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    if (dirs_.empty()) {
+      dirs_ = {o.downloads_dir, o.home + "/Desktop", o.home + "/Documents", o.home};
+      dirs_.erase(std::remove(dirs_.begin(), dirs_.end(), std::string()), dirs_.end());
+    }
+    seen_.clear();
+  }
+  ScanOnce();  // everything that exists now is old news
+  run_ = true;
+  th_ = std::thread([this, interval_ms] {
+    while (run_) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(interval_ms));
+      if (!run_) break;
+      for (const FileEvent& e : ScanOnce()) if (cb_ && o_.ask_new_programs) cb_(e);
+    }
+  });
+}
+void FileMonitor::Stop() {
+  run_ = false;
+  if (th_.joinable()) th_.join();
+}
+void FileMonitor::Forget(const std::string& path) { std::lock_guard<std::mutex> l(mu_); seen_.erase(Norm(path)); }
+
+std::vector<FileEvent> FileMonitor::ScanOnce() {
+  std::vector<FileEvent> events;
+  std::vector<std::string> dirs;
+  { std::lock_guard<std::mutex> l(mu_); dirs = dirs_; }
+  const auto now = std::chrono::system_clock::now();
+  for (const std::string& d : dirs) {
+    std::error_code ec;
+    if (!fs::is_directory(d, ec)) continue;
+    // depth: the user's home itself is scanned flat, other folders two levels deep
+    const bool flat = Norm(d) == o_.home;
+    auto consider = [&](const fs::directory_entry& e) {
+      std::error_code ec2;
+      if (!e.is_regular_file(ec2)) return;
+      const std::string p = Norm(e.path().string());
+      const auto mt = std::chrono::clock_cast<std::chrono::system_clock>(e.last_write_time(ec2));
+      if (ec2) return;
+      const double age = std::chrono::duration<double>(now - mt).count();
+      const bool fresh = age >= -5 && age <= 20.0;  // FRESH_SECONDS in sandbox.rs
+      std::lock_guard<std::mutex> l(mu_);
+      if (!fresh) { seen_.insert(p); return; }       // an old file is never "a new write"
+      if (seen_.count(p)) return;
+      seen_.insert(p);
+      if (SandboxAskAbout(OsName(), o_.exe_dir, o_.data_dir, o_.home, p, 1, true)) events.push_back({p, "new_program_file"});
+    };
+    if (flat) { for (auto& e : fs::directory_iterator(d, fs::directory_options::skip_permission_denied, ec)) consider(e); }
+    else {
+      fs::recursive_directory_iterator it(d, fs::directory_options::skip_permission_denied, ec), end;
+      for (; !ec && it != end; it.increment(ec)) {
+        if (it.depth() > 2) { it.disable_recursion_pending(); continue; }
+        consider(*it);
+      }
+    }
+  }
+  return events;
+}
+
+}  // namespace sps::sandbox
