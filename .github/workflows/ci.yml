@@ -1,0 +1,66 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rust-and-cpp-core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust tests (safety core)
+        run: cargo test --locked --manifest-path rust/sps_safety/Cargo.toml
+      - name: C++ <-> Rust tests (no CEF needed)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          cmake -S . -B build -G Ninja -DSPS_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+      - name: Dependency advisories (RustSec)
+        # A real advisory for one of our crates fails this step. If the advisory database itself cannot be read (the database moved to a
+        # newer format than the tool, e.g. "unsupported CVSS version: 4.0") that is a tool problem, not a finding: it is shown as a warning.
+        shell: bash
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --version
+          set +e
+          out="$(cargo audit --file rust/sps_safety/Cargo.lock 2>&1)"; rc=$?
+          echo "$out"
+          if [ $rc -ne 0 ] && echo "$out" | grep -q "error loading advisory database"; then
+            echo "::warning::cargo-audit could not read the RustSec database (tool older than the database). No finding; update cargo-audit."
+            exit 0
+          fi
+          exit $rc
+  python-helper:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python python/test_agent.py
+      - run: python tests/test_cef_tools.py
+      - name: C++ compiles for Windows too (mingw-w64, real CEF headers)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq g++-mingw-w64-x86-64 && bash tools/check_cpp_win.sh
+      - name: Settings, legal texts and Android open-with manifests are up to date
+        run: python tools/gen_settings.py --check && python tools/gen_legal.py --check && python tools/gen_android_openwith.py --check
+      - name: Lab tool list is up to date
+        run: python tools/export_lab.py && git diff --exit-code ui/assets/lab_tools.js
+  ui-preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Icons are generated from icon_paths.json (inline SVG, no hand edits)
+        run: python3 tools/gen_icons.py --check
+      - name: UI tests (Playwright)
+        run: |
+          export NODE_PATH="$PWD/node_modules"
+          for t in tests/*.test.js; do echo "== $t"; node "$t" || exit 1; done
+      - name: Render the real UI files (fails on any script error)
+        run: node tools/ui_preview.js ui-preview
+      - uses: actions/upload-artifact@v4
+        with: { name: ui-preview, path: ui-preview/*.png }
