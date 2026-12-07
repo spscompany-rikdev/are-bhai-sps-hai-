@@ -1,0 +1,28 @@
+build/
+third_party/
+rust/sps_safety/target/
+dist/
+out/
+__pycache__/
+*.pyc
+ui-preview/
+node_modules/
+
+# secrets and signing keys must NEVER be committed (they belong in GitHub > Settings > Secrets)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+local.properties
+signing.properties
+*private_key*
+*PRIVATE_KEY*
+# build output of the Android project
+android/.gradle/
+android/build/
+android/app/build/
+*.log
