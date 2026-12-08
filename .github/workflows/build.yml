@@ -57,7 +57,7 @@ jobs:
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad version: \"$V\" - use three numbers like 1.2.3 (a leading v is fine)"; exit 1; }
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
@@ -108,7 +108,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.rust }}" }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Linux build tools
         if: runner.os == 'Linux'
@@ -261,7 +261,7 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - run: python tools/build_extension.py "${{ needs.meta.outputs.version }}"
       - uses: actions/upload-artifact@v4
@@ -275,7 +275,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { token: "${{ secrets.AUTO_RELEASE_TOKEN || github.token }}", fetch-depth: 0 }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
         with: { path: art, merge-multiple: true }
