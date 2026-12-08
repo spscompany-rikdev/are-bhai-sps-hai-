@@ -68,8 +68,15 @@ Options LoadOptions(const std::string& t, const std::string& exe_dir, const std:
   o.file_monitor = StoreHas(t, "sandbox_file_monitor") ? StoreBool(t, "sandbox_file_monitor", true) : PolicyFlag(pj, "fileMonitor");
   o.ask_new_programs = StoreBool(t, "sandbox_ask_new_programs", true);
   o.scrub_env = StoreHas(t, "sandbox_scrub_env") ? StoreBool(t, "sandbox_scrub_env", true) : PolicyFlag(pj, "scrubEnv");
+#ifdef _WIN32
+  // Windows: a Job Object around the browser and a redirected TEMP stop Chromium's own sandbox from launching the GPU process
+  // ("GPU process launch failed: error_code=18"), so these two are opt-in here (switch them on in Settings > Sandbox).
+  o.temp_jail = StoreBool(t, "sandbox_temp_jail", false);
+  o.job_limits = StoreBool(t, "sandbox_job_limits", false);
+#else
   o.temp_jail = StoreHas(t, "sandbox_temp_jail") ? StoreBool(t, "sandbox_temp_jail", true) : PolicyFlag(pj, "tempJail");
   o.job_limits = StoreHas(t, "sandbox_job_limits") ? StoreBool(t, "sandbox_job_limits", true) : PolicyFlag(pj, "jobObject");
+#endif
   o.block_child = StoreBool(t, "sandbox_block_child_processes", true);
   o.bwrap = StoreHas(t, "sandbox_linux_bwrap") ? StoreBool(t, "sandbox_linux_bwrap", true) : PolicyFlag(pj, "bwrap");
   o.net_isolation = StoreBool(t, "sandbox_net_isolation", false);
@@ -175,7 +182,6 @@ std::vector<FileEvent> FileMonitor::ScanOnce() {
   std::vector<FileEvent> events;
   std::vector<std::string> dirs;
   { std::lock_guard<std::mutex> l(mu_); dirs = dirs_; }
-  const auto now = std::chrono::system_clock::now();
   for (const std::string& d : dirs) {
     std::error_code ec;
     if (!fs::is_directory(d, ec)) continue;
@@ -185,9 +191,10 @@ std::vector<FileEvent> FileMonitor::ScanOnce() {
       std::error_code ec2;
       if (!e.is_regular_file(ec2)) return;
       const std::string p = Norm(e.path().string());
-      const auto mt = std::chrono::clock_cast<std::chrono::system_clock>(e.last_write_time(ec2));
+      // (std::chrono::clock_cast is missing in Apple's libc++: compare in the file clock itself instead of converting to the system clock)
+      const auto ft = e.last_write_time(ec2);
       if (ec2) return;
-      const double age = std::chrono::duration<double>(now - mt).count();
+      const double age = std::chrono::duration<double>(fs::file_time_type::clock::now() - ft).count();
       const bool fresh = age >= -5 && age <= 20.0;  // FRESH_SECONDS in sandbox.rs
       std::lock_guard<std::mutex> l(mu_);
       if (!fresh) { seen_.insert(p); return; }       // an old file is never "a new write"

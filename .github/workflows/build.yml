@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version: { description: "Version x.y.z (empty = VERSION file)", required: false, default: "" }
-      release: { description: "Publish a GitHub release", type: boolean, default: false }
+      release: { description: "Publish a GitHub release", type: boolean, default: true }
   workflow_call:
     inputs:
       version: { type: string, required: false, default: "" }
@@ -208,6 +208,7 @@ jobs:
           $exe = "dist\SPS Browser\SPS Browser.exe"
           function Run-Once([string]$label) {
             Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' -or $_.ProcessName -like 'sps_browser*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+            $d0 = Join-Path $env:LOCALAPPDATA "SPS Browser"; Remove-Item (Join-Path $d0 "safe_mode.on"),(Join-Path $d0 "starting.flag"),(Join-Path $d0 "running.flag") -ErrorAction SilentlyContinue
             $p = Start-Process -FilePath $exe -PassThru
             Start-Sleep -Seconds 20
             $n = @(Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' }).Count
@@ -225,6 +226,14 @@ jobs:
             New-Item -ItemType Directory -Force $dd | Out-Null
             '{"sandbox_job_limits":false,"sandbox_temp_jail":false,"sandbox_scrub_env":false,"sandbox_file_monitor":false}' | Set-Content (Join-Path $dd "store.json") -Encoding ascii
             $ok2 = Run-Once "all SPS layers off"
+            if ($ok2) {
+              foreach ($k in 'sandbox_job_limits','sandbox_temp_jail','sandbox_scrub_env','sandbox_file_monitor') {
+                $o = [ordered]@{sandbox_job_limits=$false;sandbox_temp_jail=$false;sandbox_scrub_env=$false;sandbox_file_monitor=$false}; $o[$k] = $true
+                ($o | ConvertTo-Json -Compress) | Set-Content (Join-Path $dd "store.json") -Encoding ascii
+                Remove-Item (Join-Path $dd "safe_mode.on"),(Join-Path $dd "starting.flag") -ErrorAction SilentlyContinue
+                [void](Run-Once "only $k on")
+              }
+            }
             if ($ok2) { Write-Host "::error::The browser only starts with the SPS sandbox layers switched off: one of them (Job Object / temp jail / env scrub) is the cause." }
             else { Write-Host "::error::The browser crashes even with every SPS layer off: the cause is CEF itself or a missing file in the folder." }
             throw "Smoke test failed"
