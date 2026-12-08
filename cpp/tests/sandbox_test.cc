@@ -51,5 +51,20 @@ int main() {
   CHECK(StatusJson(mo, EnterResult{}).find("\"level\":\"high\"") != std::string::npos);
   fs::remove_all(root);
   std::puts(failures ? "FAILED" : "OK");
+    {  // start-up guard: a start that never finished switches the next one to safe mode, a finished one does not
+    const std::string d = (fs::temp_directory_path() / "sps_startup_guard_test").generic_string();
+    std::error_code ec; fs::remove_all(d, ec);
+    CHECK(!StartupBegin(d));            // first start
+    StartupDone(d);
+    CHECK(!StartupBegin(d));            // the first one finished: normal
+    CHECK(StartupBegin(d));             // this one did not finish: safe mode now ...
+    CHECK(fs::exists(d + "/safe_mode.on"));
+    StartupDone(d);
+    CHECK(StartupBegin(d));             // ... and it stays on until safe_mode.on is deleted
+    fs::remove(d + "/safe_mode.on", ec); StartupDone(d);
+    CHECK(!StartupBegin(d));
+    CHECK(!SafeModeResult(d).notes.empty());
+    fs::remove_all(d, ec);
+  }
   return failures ? 1 : 0;
 }

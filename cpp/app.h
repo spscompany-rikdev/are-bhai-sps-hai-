@@ -38,6 +38,8 @@ void SetSandboxStatus(const std::string& json);
 const std::string& SandboxStatus();
 // Settings shared by all platform entry points.
 void FillSettings(CefSettings& s, const std::string& data_dir, int cdp_port);
+// 15 s after start-up the "starting" marker is removed (see sandbox.h StartupBegin): a crash before that moment switches the next start to safe mode.
+void ScheduleStartupDone(const std::string& data_dir);
 // Reads "agent_enabled" from store.json before CEF starts (decides whether the DevTools port is opened). Returns 0 when off.
 int CdpPortFromStore(const std::string& data_dir);
 }  // namespace sps

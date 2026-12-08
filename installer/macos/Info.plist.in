@@ -9,8 +9,14 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>
-  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>NSCameraUsageDescription</key><string>Web sites you allow can use the camera.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Web sites you allow can use the microphone.</string>
+  <key>NSLocationUsageDescription</key><string>Web sites you allow can ask for your location.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Web sites you allow can ask for your location.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Web sites you allow can connect to Bluetooth devices.</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>CFBundleURLTypes</key><array>
     <dict><key>CFBundleURLName</key><string>Web site URL</string><key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array></dict>

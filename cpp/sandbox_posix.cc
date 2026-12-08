@@ -1,5 +1,8 @@
 // Linux: bubblewrap + seccomp.  macOS: Seatbelt.  Called once in the browser process, before CEF starts.
 #include <fcntl.h>
+#if defined(__linux__)
+#include <sched.h>
+#endif
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
@@ -54,6 +57,19 @@ bool BwrapWorks(const std::string& bwrap) {
   return WIFEXITED(st) && WEXITSTATUS(st) == 0;
 }
 }  // namespace
+
+#if defined(__linux__)
+bool ChromiumSandboxUsable(const std::string& exe_dir) {
+  struct stat st;
+  if (stat((exe_dir + "/chrome-sandbox").c_str(), &st) == 0 && st.st_uid == 0 && (st.st_mode & S_ISUID)) return true;
+  const pid_t pid = fork();
+  if (pid < 0) return true;                       // cannot test: do not weaken anything
+  if (pid == 0) _exit(unshare(CLONE_NEWUSER) == 0 ? 0 : 1);
+  int status = 0;
+  waitpid(pid, &status, 0);
+  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+#endif
 
 EnterResult Enter(const Options& o, int argc, char** argv) {
   EnterResult r;

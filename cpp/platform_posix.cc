@@ -19,14 +19,28 @@
 #include "pages.h"
 #if defined(__APPLE__)
 #include <CoreServices/CoreServices.h>
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 
 namespace sps::platform {
 std::string ExeDir() {
+#if defined(__APPLE__)
+  // The program lives in SPS Browser.app/Contents/MacOS; ui/, assets/, python/ and vpn/ are in SPS Browser.app/Contents/Resources.
+  char res[PATH_MAX] = {};
+  CFBundleRef b = CFBundleGetMainBundle();
+  CFURLRef u = b ? CFBundleCopyResourcesDirectoryURL(b) : nullptr;
+  if (u) {
+    const bool ok = CFURLGetFileSystemRepresentation(u, true, reinterpret_cast<UInt8*>(res), sizeof res);
+    CFRelease(u);
+    if (ok && res[0] == '/') return std::string(res);
+  }
+  return ".";
+#else
   char buf[PATH_MAX] = {};
   ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
   std::string p = n > 0 ? std::string(buf, static_cast<size_t>(n)) : ".";
   return p.substr(0, p.find_last_of('/'));
+#endif
 }
 std::string FileUrl(const std::string& path) {
   std::string o = "file://";

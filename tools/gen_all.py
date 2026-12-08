@@ -165,7 +165,7 @@ w("=" * 78); w("6. NOT YET / KNOWN LIMITS (honest)"); w("=" * 78)
 for a, f in notyet: w("  - [%s] %s" % (a, f))
 for x in ["Tools Pack leftovers: close duplicate tabs, open URLs from clipboard, reset all zoom, toggle bookmarks bar button",
           "%d settings are 'saved only' (listed in section 4)" % cnt.get("saved only (not enforced yet)", 0),
-          "macOS: CI job is experimental; the .app bundle with helper apps and its Info.plists are not finished",
+          "macOS: CI builds SPS Browser.app with helper apps (written without a Mac to test it: first runs may need fixes)",
           "Nothing was run inside a real CEF window or on real Windows hardware in the build sandbox: first run = CI smoke test",
           "Whole-PC WireGuard VPN needs the official WireGuard program + admin rights; untested on real machines",
           "Chrome Web Store extensions, Google account sync, Widevine DRM, H.264 depend on the CEF build chosen (CEF 'minimal' has no proprietary codecs)",

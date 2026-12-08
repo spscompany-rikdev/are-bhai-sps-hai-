@@ -1,4 +1,6 @@
 #include "app.h"
+#include "include/cef_task.h"
+#include "sandbox.h"
 
 #include <fstream>
 #include <sstream>
@@ -215,12 +217,25 @@ static std::string g_sandbox_status = "{}";
 void SetSandboxStatus(const std::string& j) { g_sandbox_status = j; }
 const std::string& SandboxStatus() { return g_sandbox_status; }
 
+namespace {
+class StartupDoneTask : public CefTask {
+ public:
+  explicit StartupDoneTask(std::string d) : d_(std::move(d)) {}
+  void Execute() override { sandbox::StartupDone(d_); }
+ private:
+  std::string d_;
+  IMPLEMENT_REFCOUNTING(StartupDoneTask);
+};
+}  // namespace
+void ScheduleStartupDone(const std::string& data_dir) { CefPostDelayedTask(TID_UI, new StartupDoneTask(data_dir), 15000); }
+
 void FillSettings(CefSettings& s, const std::string& data_dir, int cdp_port) {
   s.persist_session_cookies = true;
   CefString(&s.root_cache_path) = data_dir;
   CefString(&s.cache_path) = data_dir + "/Default";
   CefString(&s.user_agent_product) = "SPSBrowser/" SPS_VERSION;
   CefString(&s.resources_dir_path) = "";
+  CefString(&s.log_file) = data_dir + "/debug.log";   // %LOCALAPPDATA%\\SPS Browser\\debug.log: first place to look when something does not start
   s.log_severity = LOGSEVERITY_WARNING;
   s.remote_debugging_port = cdp_port;  // 0 = off; DevTools protocol is only opened when the Python helper is enabled
 }

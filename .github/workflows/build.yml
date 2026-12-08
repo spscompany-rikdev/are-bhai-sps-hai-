@@ -96,13 +96,10 @@ jobs:
           - { id: windows-arm64, os: windows-2022,    cef: windowsarm64, cmake: '-G "Visual Studio 17 2022" -A ARM64', rust: aarch64-pc-windows-msvc,  exp: false }
           - { id: linux-x64,     os: ubuntu-24.04,    cef: linux64,      cmake: '-G Ninja',                            rust: x86_64-unknown-linux-gnu, exp: false }
           - { id: linux-arm64,   os: ubuntu-24.04-arm, cef: linuxarm64,  cmake: '-G Ninja -DPROJECT_ARCH=arm64',       rust: aarch64-unknown-linux-gnu, exp: false }
-          # macOS is switched off for now: it needs an app bundle (CEF framework + helper apps) that is not finished yet (see docs/PARITY.md); CMake stops at libcef_lib.
-          # - { id: macos-arm64,   os: macos-15,        cef: macosarm64,   cmake: '-G Ninja',                            rust: aarch64-apple-darwin,     exp: true }
-          # macOS is switched off for now: it needs an app bundle (CEF framework + helper apps) that is not finished yet (see docs/PARITY.md); CMake stops at libcef_lib.
-          # - { id: macos-x64,     os: macos-15-intel,  cef: macosx64,     cmake: '-G Ninja',                            rust: x86_64-apple-darwin,      exp: true }
-    name: desktop ${{ matrix.id }}
+          - { id: macos-arm64,   os: macos-15,        cef: macosarm64,   cmake: '-G Ninja',                            rust: aarch64-apple-darwin,     exp: true }
+          - { id: macos-x64,     os: macos-15-intel,  cef: macosx64,     cmake: '-G Ninja',                            rust: x86_64-apple-darwin,      exp: true }
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.exp }}   # macOS: the app bundle / helper apps are not finished yet, see docs/PARITY.md
+    continue-on-error: ${{ matrix.exp }}   # macOS: first builds of the app bundle (written without a Mac to test it): a failure there does not stop the release
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -147,21 +144,46 @@ jobs:
           for d in build/Release build/sps_browser build/Release/sps_browser; do [[ -d "$d" ]] && OUT="$d" && break; done
           [[ -z "$OUT" ]] && OUT="$(find build -type d -name Release | head -n1)"
           mkdir -p "dist/SPS Browser"
-          cp -R "$OUT"/. "dist/SPS Browser/"
-          cp LICENSE "dist/SPS Browser/LICENSE.txt"; cp extras/SPS_BROWSER_NOTICE.txt extras/THIRD_PARTY_NOTICES.txt extras/TERMS_AND_CONDITIONS.md extras/PRIVACY_POLICY.md "dist/SPS Browser/"
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            # only the main app (the helper apps are already inside it, in Contents/Frameworks); data files live in Contents/Resources
+            cp -R "$OUT/SPS Browser.app" "dist/SPS Browser/"
+            PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
+            # app icon: the .icns is made from the PNG with the tools every Mac has
+            I="$RUNNER_TEMP/sps.iconset"; mkdir -p "$I"
+            for n in 16 32 64 128 256 512 1024; do sips -z $n $n assets/sps_browser_256.png --out "$I/t$n.png" >/dev/null; done
+            cp "$I/t16.png" "$I/icon_16x16.png"; cp "$I/t32.png" "$I/icon_16x16@2x.png"; cp "$I/t32.png" "$I/icon_32x32.png"; cp "$I/t64.png" "$I/icon_32x32@2x.png"
+            cp "$I/t128.png" "$I/icon_128x128.png"; cp "$I/t256.png" "$I/icon_128x128@2x.png"; cp "$I/t256.png" "$I/icon_256x256.png"; cp "$I/t512.png" "$I/icon_256x256@2x.png"
+            cp "$I/t512.png" "$I/icon_512x512.png"; cp "$I/t1024.png" "$I/icon_512x512@2x.png"; rm -f "$I"/t*.png
+            iconutil -c icns "$I" -o "$PKG/sps_browser.icns"
+          else
+            cp -R "$OUT"/. "dist/SPS Browser/"
+            PKG="dist/SPS Browser"
+          fi
+          cp LICENSE "$PKG/LICENSE.txt"; cp extras/SPS_BROWSER_NOTICE.txt extras/THIRD_PARTY_NOTICES.txt extras/TERMS_AND_CONDITIONS.md extras/PRIVACY_POLICY.md "$PKG/"
           if [[ "${{ runner.os }}" == "Linux" ]]; then cp installer/linux/install.sh installer/linux/sps-browser.desktop "dist/SPS Browser/"; chmod +x "dist/SPS Browser/install.sh"; fi
-          if [[ "${{ runner.os }}" == "macOS" ]]; then sed "s/@VERSION@/${{ needs.meta.outputs.version }}/g" installer/macos/Info.plist.in > "dist/SPS Browser/Info.plist"; fi
           ls "dist/SPS Browser" | head -50
       - name: Bundle the free VPN helpers (wireproxy, Tor, WireGuard installer)
         shell: bash
         run: |
           case "${{ matrix.id }}" in *-x64) A=amd64;; *-x86) A=386;; *-arm64) A=arm64;; esac
           STRICT=""; [[ "${{ matrix.id }}" == "windows-x64" || "${{ matrix.id }}" == "linux-x64" ]] && STRICT="--strict"   # a main release never ships without a working VPN
-          python tools/fetch_vpn_components.py "dist/SPS Browser" --arch "$A" $STRICT
-          ls "dist/SPS Browser/vpn" || true
+          PKG="dist/SPS Browser"; [[ "${{ runner.os }}" == "macOS" ]] && PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
+          python tools/fetch_vpn_components.py "$PKG" --arch "$A" $STRICT
+          ls "$PKG/vpn" || true
       - name: File list for "Check files / Repair" (after the helpers are in, so every file is listed)
         shell: bash
-        run: python3 tools/make_manifest.py "dist/SPS Browser"
+        run: |
+          PKG="dist/SPS Browser"; [[ "${{ runner.os }}" == "macOS" ]] && PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
+          python3 tools/make_manifest.py "$PKG"
+      - name: macOS - sign the app (ad-hoc) so that it starts on Apple silicon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Not a paid Apple signature: the first start needs right-click > Open (or: xattr -dr com.apple.quarantine "SPS Browser.app").
+          codesign --force --deep --sign - "dist/SPS Browser/SPS Browser.app"
+          codesign --verify --deep "dist/SPS Browser/SPS Browser.app" && echo "signature ok"
+          plutil -lint "dist/SPS Browser/SPS Browser.app/Contents/Info.plist"
+          ls "dist/SPS Browser/SPS Browser.app/Contents/Frameworks"
       - name: Package
         shell: bash
         run: |
@@ -190,7 +212,7 @@ jobs:
             Start-Sleep -Seconds 20
             $n = @(Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' }).Count
             if ($p.HasExited) { Write-Host ("{0}: exited early, code 0x{1:X8}" -f $label, $p.ExitCode); return $false }
-            Write-Host "$label: alive, $n browser processes"
+            Write-Host "${label}: alive, $n browser processes"
             Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' } | Stop-Process -Force -ErrorAction SilentlyContinue
             return ($n -ge 3)
           }

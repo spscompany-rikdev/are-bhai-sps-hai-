@@ -54,7 +54,7 @@ EOT
   touch "$H/.ready"
 fi
 cd "$ROOT/cpp"
-if [[ $# -gt 0 ]]; then FILES=("$@"); else FILES=($(ls *.cc | grep -v -E '_win\.cc$|^main_win|^sandbox_win')); fi
+if [[ $# -gt 0 ]]; then FILES=("$@"); else FILES=($(ls *.cc | grep -v -E '_win\.cc$|^main_win|^sandbox_win|_mac\.cc$')); fi
 fail=0
 for f in "${FILES[@]}"; do
   out="$(g++ -std=c++20 -fsyntax-only -Wall -Wno-unused-parameter -DGENERATING_CEF_API_HASH -DSPS_VERSION='"0.0.0"' -I"$H" -I. "$f" 2>&1 | grep -E "error|warning" -A2 | head -30 || true)"

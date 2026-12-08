@@ -39,14 +39,17 @@ int RunMain(HINSTANCE inst, void* sandbox_info) {
   std::string home = pn ? prof : data;
   for (char& c : home) if (c == '\\') c = '/';
   const auto opts = sps::sandbox::LoadOptions(store.str(), sps::platform::ExeDir(), data, sps::platform::DownloadsDir(), home);
-  const auto sbx = sps::sandbox::Enter(opts, 0, nullptr);
+  const bool safe = sps::sandbox::StartupBegin(data);
+  const auto sbx = safe ? sps::sandbox::SafeModeResult(data) : sps::sandbox::Enter(opts, 0, nullptr);
   sps::SetSandboxStatus(sps::sandbox::StatusJson(opts, sbx));
   CefSettings settings;
   sps::FillSettings(settings, data, cdp);
   if (!sandbox_info) settings.no_sandbox = true;
   if (!CefInitialize(args, settings, app, sandbox_info)) return CefGetExitCode();
+  sps::ScheduleStartupDone(data);
   CefRunMessageLoop();
   CefShutdown();
+  sps::sandbox::StartupDone(data);
   return 0;
 }
 }  // namespace

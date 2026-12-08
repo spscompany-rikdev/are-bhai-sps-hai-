@@ -39,8 +39,19 @@ std::vector<std::string> ParseJsonStrings(const std::string& json_array);
 std::vector<std::string> ScrubEnvironment();       // unsets secrets (API keys, tokens, cloud credentials) in this process, returns the removed names
 std::string StatusJson(const Options& o, const EnterResult& r);
 
+// Start-up guard (same on every OS). If the previous start never finished (crash while starting), a marker file "safe_mode.on" is created in the data
+// folder and from then on the extra SPS sandbox layers (Job Object / process mitigations / bubblewrap + seccomp / Seatbelt) stay off, so a layer that does not
+// work on this computer can never lock the user out of the browser. Delete safe_mode.on (or set SPS_SAFE_MODE=0 is NOT needed) to try the layers again.
+bool StartupBegin(const std::string& data_dir);       // true = run in safe mode. Call once, in the browser process, before Enter().
+void StartupDone(const std::string& data_dir);        // the start worked (called 15 s after CefInitialize and on a clean exit)
+EnterResult SafeModeResult(const std::string& data_dir);
+
 // Platform part: sandbox_win.cc / sandbox_posix.cc
 EnterResult Enter(const Options& o, int argc, char** argv);
+#if defined(__linux__)
+// Can Chromium's own sandbox start here? (setuid chrome-sandbox next to the program, or unprivileged user namespaces.)  Ubuntu 24.04 blocks the second by default.
+bool ChromiumSandboxUsable(const std::string& exe_dir);
+#endif
 
 struct FileEvent { std::string path, reason; };
 class FileMonitor {

@@ -1,3 +1,4 @@
+#include <fstream>
 #include "sandbox.h"
 
 #include <algorithm>
@@ -206,4 +207,30 @@ std::vector<FileEvent> FileMonitor::ScanOnce() {
   return events;
 }
 
+}  // namespace sps::sandbox
+
+namespace sps::sandbox {
+bool StartupBegin(const std::string& data_dir) {
+  std::error_code ec;
+  std::filesystem::create_directories(data_dir, ec);
+  const std::filesystem::path starting = std::filesystem::path(data_dir) / "starting.flag";
+  const std::filesystem::path sticky = std::filesystem::path(data_dir) / "safe_mode.on";
+  if (std::filesystem::exists(starting, ec)) {   // the last start did not reach "done": it crashed (or was killed) while starting
+    std::ofstream f(sticky, std::ios::trunc);
+    f << "The last start of SPS Browser did not finish, so the extra SPS sandbox layers are switched off (safe mode).\n"
+         "Delete this file to switch them on again.\n";
+  }
+  { std::ofstream f(starting, std::ios::trunc); f << "starting\n"; }
+  const char* env = std::getenv("SPS_SAFE_MODE");
+  return std::filesystem::exists(sticky, ec) || (env && std::string(env) == "1");
+}
+void StartupDone(const std::string& data_dir) {
+  std::error_code ec;
+  std::filesystem::remove(std::filesystem::path(data_dir) / "starting.flag", ec);
+}
+EnterResult SafeModeResult(const std::string& data_dir) {
+  EnterResult r;
+  r.notes.push_back("Safe mode: the last start did not finish, so the extra SPS sandbox layers are off. Delete " + data_dir + "/safe_mode.on to try them again.");
+  return r;
+}
 }  // namespace sps::sandbox
