@@ -1,0 +1,539 @@
+# ═══════════════════════════════════════════════════════════════════════════════════════
+#  SPS Browser - automatic build for Windows, Linux and macOS
+#
+#  WHEN IT RUNS
+#    * every push to the main branch ........ tests + builds, files appear under "Artifacts" of the run
+#    * every pull request ................... tests only
+#    * you push a tag like  v38.0.0 ......... tests + builds + creates a GitHub RELEASE with all downloads,
+#                                              SHA256SUMS and (if you added the secret) the signed update block
+#    * "Run workflow" button (Actions tab) .. same as a push; you may type a version
+#
+#  Windows is REQUIRED to succeed. Linux and macOS are best-effort (a failure there never blocks a release).
+# ═══════════════════════════════════════════════════════════════════════════════════════
+name: Build SPS Browser
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, e.g. 38.0.0 (empty = the VERSION written in src/SPS_BROWSER.py)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# A newer push must NOT kill a build that is already running (that cancelled the Windows installer step before).
+# Only pull-request builds are replaced by newer ones.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  FORCE_COLOR: "0"
+
+jobs:
+  # ───────────────────────────── 1. which version are we building? ─────────────────────────────
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"
+          elif [[ -n "$INPUT_VERSION" ]]; then V="$INPUT_VERSION"
+          else V="$(grep -oP '^VERSION\s*=\s*"\K[^"]+' src/SPS_BROWSER.py)"; fi
+          if [[ ! "$V" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]]; then echo "::error::bad version '$V' (use 38.0.0)"; exit 1; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Building SPS Browser $V"
+
+  # ───────────────────────────── 2. unit tests ─────────────────────────────
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-*.txt
+      - name: Linux libraries for Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3 \
+            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64
+      - run: pip install -r requirements-build.txt
+      - name: Run all tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+  # ───────────────────────────── 3a. WINDOWS (installer + portable zip) ─────────────────────────────
+  windows:
+    needs: [meta, test]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-*.txt
+      - run: python -m pip install -r requirements-build.txt
+      - name: Optional extras (text-to-speech for "Read aloud")
+        continue-on-error: true
+        run: python -m pip install -r requirements-optional.txt
+      - name: Local AI engine (llama-cpp-python 0.3.21 CPU wheel; the build continues without it if none exists)
+        run: python tools/install_ai.py
+      - name: Use my update key (public part is derived from the secret)
+        shell: bash
+        env:
+          UPDATE_KEY: ${{ secrets.SPS_UPDATE_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$UPDATE_KEY" ]]; then
+            umask 077; printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update_key.txt"
+            python tools/use_my_key.py "$RUNNER_TEMP/update_key.txt"
+            rm -f "$RUNNER_TEMP/update_key.txt"
+          else
+            echo "::notice::Secret SPS_UPDATE_PRIVATE_KEY is not set - the built-in test public key stays (updates cannot be verified for real)."
+          fi
+      - name: Build the two programs (PyInstaller + self-test)
+        run: python tools/ci_build.py --version $env:VERSION
+      - name: Microsoft Visual C++ runtime (goes inside the installer)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force installer\redist | Out-Null
+          Invoke-WebRequest -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile installer\redist\vc_redist.x64.exe -UseBasicParsing
+          if ((Get-Item installer\redist\vc_redist.x64.exe).Length -lt 10000000) { throw 'vc_redist.x64.exe download looks incomplete' }
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 not found' }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\SPS_Browser_Setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+          Get-ChildItem installer\Output
+      - name: Install test of the real installer (automatic patch releases only)
+        # An automatic release must not reach users unless the REAL installer installs, the installed program passes its self-test,
+        # and the uninstaller removes it again. Any failure here stops the release (fail closed).
+        if: startsWith(github.event.head_commit.message, 'Auto-patch')
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer\Output\SPS_Browser_Setup_v*.exe | Select-Object -First 1
+          $dir = "$env:RUNNER_TEMP\spstest"
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$dir","/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 60; throw "installer exit code $($p.ExitCode)" }
+          if (-not (Test-Path "$dir\SPS_Browser.exe")) { throw "SPS_Browser.exe was not installed" }
+          $env:QT_QPA_PLATFORM = "offscreen"; $env:QTWEBENGINE_CHROMIUM_FLAGS = "--no-sandbox"
+          $r = Start-Process -FilePath "$dir\SPS_Browser_Core.exe" -ArgumentList "--selftest" -Wait -PassThru
+          $res = "$dir\selftest_result.txt"
+          if (-not (Test-Path $res)) { throw "installed program wrote no self-test result" }
+          $txt = Get-Content $res -Raw; Write-Host $txt
+          if ($r.ExitCode -ne 0 -or $txt -notmatch "SELFTEST PASSED") { throw "installed program failed its self-test" }
+          $u = Get-ChildItem "$dir\unins*.exe" | Select-Object -First 1
+          $q = Start-Process -FilePath $u.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Test-Path "$dir\SPS_Browser.exe") { throw "uninstaller left the program behind" }
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\SPS_Browser -DestinationPath "installer\Output\SPS_Browser_Windows_x64_Portable_v$env:VERSION.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: installer/Output/*
+          if-no-files-found: error
+
+  # ───────────────────────────── 3b. LINUX (best effort) ─────────────────────────────
+  linux:
+    needs: [meta, test]
+    runs-on: ubuntu-22.04           # older system = the program also runs on older Linux versions
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-*.txt
+      - name: Linux libraries for Qt / WebEngine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3 \
+            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0
+      - run: python -m pip install -r requirements-build.txt
+      - name: Local AI engine (optional)
+        run: python tools/install_ai.py
+      - name: Use my update key (public part is derived from the secret)
+        shell: bash
+        env:
+          UPDATE_KEY: ${{ secrets.SPS_UPDATE_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$UPDATE_KEY" ]]; then
+            umask 077; printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update_key.txt"
+            python tools/use_my_key.py "$RUNNER_TEMP/update_key.txt"
+            rm -f "$RUNNER_TEMP/update_key.txt"
+          else
+            echo "::notice::Secret SPS_UPDATE_PRIVATE_KEY is not set - the built-in test public key stays (updates cannot be verified for real)."
+          fi
+      - name: Build (PyInstaller + self-test)
+        run: python tools/ci_build.py --version "$VERSION"
+      - name: Pack
+        run: |
+          mkdir -p out
+          tar -C dist -czf "out/SPS_Browser_Linux_x64_v${VERSION}.tar.gz" SPS_Browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: out/*
+          if-no-files-found: error
+
+  # ───────────────────────────── 3c. macOS (best effort, Apple-silicon) ─────────────────────────────
+  macos:
+    needs: [meta, test]
+    runs-on: macos-latest
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-*.txt
+      - run: python -m pip install -r requirements-build.txt
+      - name: Local AI engine (optional)
+        run: python tools/install_ai.py
+      - name: App icon (.icns made from the logo)
+        run: |
+          set -e
+          I=assets/icon.iconset; mkdir -p "$I"; S=assets/sps_browser_256.png
+          for n in 16 32 64 128 256; do sips -z $n $n "$S" --out "$I/tmp_$n.png" >/dev/null; done
+          cp "$I/tmp_16.png"  "$I/icon_16x16.png";      cp "$I/tmp_32.png"  "$I/icon_16x16@2x.png"
+          cp "$I/tmp_32.png"  "$I/icon_32x32.png";      cp "$I/tmp_64.png"  "$I/icon_32x32@2x.png"
+          cp "$I/tmp_128.png" "$I/icon_128x128.png";    cp "$I/tmp_256.png" "$I/icon_128x128@2x.png"
+          cp "$I/tmp_256.png" "$I/icon_256x256.png";    rm "$I"/tmp_*.png
+          iconutil -c icns "$I" -o assets/sps_browser.icns
+      - name: Use my update key (public part is derived from the secret)
+        shell: bash
+        env:
+          UPDATE_KEY: ${{ secrets.SPS_UPDATE_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$UPDATE_KEY" ]]; then
+            umask 077; printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update_key.txt"
+            python tools/use_my_key.py "$RUNNER_TEMP/update_key.txt"
+            rm -f "$RUNNER_TEMP/update_key.txt"
+          else
+            echo "::notice::Secret SPS_UPDATE_PRIVATE_KEY is not set - the built-in test public key stays (updates cannot be verified for real)."
+          fi
+      - name: Build (PyInstaller + self-test)
+        env:
+          SPS_SELFTEST_SOFT: "1"      # macOS is best-effort: a failed self-test becomes a warning, the package is still made
+        run: python tools/ci_build.py --version "$VERSION"
+      - name: Pack
+        run: |
+          mkdir -p out
+          ditto -c -k --sequesterRsrc --keepParent "dist/SPS Browser.app" "out/SPS_Browser_macOS_arm64_v${VERSION}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: out/*
+          if-no-files-found: error
+
+  # ───────────────── 3d. EXTRA CPU types (best effort - never blocks the release) ─────────────────
+  # Windows 32-bit is NOT possible: Qt6 WebEngine (the browser engine) does not exist for 32-bit Windows.
+  extras:
+    needs: [meta, test]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash          # Windows runners use PowerShell by default; these steps are written for bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04-arm, kind: linux, label: Linux_arm64 }
+          - { os: macos-15-intel,   kind: macos, label: macOS_intel }
+          - { os: windows-11-arm,   kind: windows, label: Windows_arm64 }   # Surface Pro X / Snapdragon PCs (portable zip)
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      SPS_SELFTEST_SOFT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Linux libraries for Qt / WebEngine
+        if: matrix.kind == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3 \
+            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0
+      - run: python -m pip install -r requirements-build.txt
+      - name: Local AI engine (optional)
+        run: python tools/install_ai.py
+      - name: Use my update key (public part is derived from the secret)
+        shell: bash
+        env:
+          UPDATE_KEY: ${{ secrets.SPS_UPDATE_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$UPDATE_KEY" ]]; then
+            umask 077; printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update_key.txt"
+            python tools/use_my_key.py "$RUNNER_TEMP/update_key.txt"
+            rm -f "$RUNNER_TEMP/update_key.txt"
+          else
+            echo "::notice::Secret SPS_UPDATE_PRIVATE_KEY is not set - the built-in test public key stays (updates cannot be verified for real)."
+          fi
+      - name: Build (PyInstaller + self-test)
+        run: python tools/ci_build.py --version "$VERSION"
+      - name: Pack
+        run: |
+          mkdir -p out
+          if [[ "${{ matrix.kind }}" == "linux" ]]; then
+            tar -C dist -czf "out/SPS_Browser_${{ matrix.label }}_v${VERSION}.tar.gz" SPS_Browser
+          elif [[ "${{ matrix.kind }}" == "windows" ]]; then
+            powershell -NoProfile -Command "Compress-Archive -Path dist\\SPS_Browser -DestinationPath out\\SPS_Browser_${{ matrix.label }}_Portable_v${VERSION}.zip"
+          else
+            ditto -c -k --sequesterRsrc --keepParent "dist/SPS Browser.app" "out/SPS_Browser_${{ matrix.label }}_v${VERSION}.zip"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extra-${{ matrix.label }}
+          path: out/*
+          if-no-files-found: error
+
+  # ───────────────── 3e. ANDROID APK (best effort - never blocks the release) ─────────────────
+  # The desktop browser (PyQt6) cannot run on Android, so the phone app is a separate small app in the folder android/
+  # (Java + the system WebView = Chromium). It has its own address bar, downloads, full-screen video, https-only.
+  android:
+    needs: [meta, test]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Android SDK (the runner already has it; install the parts we need)
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using Android SDK at $SDK"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          [[ -x "$SM" ]] || SM="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | head -n1)"
+          set +o pipefail
+          yes | "$SM" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SM" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          echo "sdk.dir=$SDK" > android/local.properties
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KS_B64" && -n "$KS_PASS" && -n "$KS_ALIAS" ]]; then
+            printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/sps-release.jks"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/sps-release.jks"
+              echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "ANDROID_KEY_ALIAS=$KS_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=${KEY_PASS:-$KS_PASS}"
+            } >> "$GITHUB_ENV"
+            echo "::notice::APK is signed with YOUR permanent key (updates install over the old app)."
+          else
+            mkdir -p ~/.android
+            [[ -f ~/.android/debug.keystore ]] || keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "::warning::No ANDROID_KEYSTORE_* secrets - the APK is signed with a temporary key. It installs, but each build has a different signature (see GITHUB_SETUP.md)."
+          fi
+      - name: Build the APK
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+      - name: Name and checksum
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/SPS_Browser_Android_v${VERSION}.apk"
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extra-Android
+          path: out/*
+          if-no-files-found: error
+
+  extension:
+    needs: [meta, test]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the Chrome/Chromium extension zip
+        run: python tools/build_extension.py "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extra-Extension
+          path: dist_ext/*.zip
+          if-no-files-found: error
+
+  attach-extras:
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success'
+    needs: [meta, release, extras, android, extension]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: extra-*
+          path: extra-files
+          merge-multiple: true
+        continue-on-error: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: extra-files/*
+          fail_on_unmatched_files: false
+      # SHA256SUMS.txt was written by the 'release' job BEFORE the .apk and the extension zips existed, so the phone app found no
+      # checksum for its update and deleted the download. Add the extra files to the list now.
+      - name: Add the extra files (apk, extension zips) to SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -e
+          mkdir -p sums && cd sums
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --clobber || : > SHA256SUMS.txt
+          (cd ../extra-files && find . -mindepth 1 -maxdepth 1 -type f -printf '%P\n' | sort | xargs -r -d '\n' sha256sum) > extra.txt || : > extra.txt
+          python3 - <<'PY'
+          names = {l.split(None, 1)[1].strip().lstrip('*') for l in open('extra.txt') if l.strip()}
+          keep = [l for l in open('SHA256SUMS.txt') if l.strip() and l.split(None, 1)[1].strip().lstrip('*') not in names]
+          open('SHA256SUMS.txt', 'w').write(''.join(keep) + open('extra.txt').read())
+          PY
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+
+  # ───────────────────────────── 4. RELEASE (only for tags like v38.0.0) ─────────────────────────────
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success'
+    needs: [meta, windows, linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # create the release
+      id-token: write          # build provenance (proof that GitHub built these files)
+      attestations: write
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{windows-x64,linux-x64,macos-arm64}*"
+          path: release-files
+          merge-multiple: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Software bill of materials (SBOM)
+        run: python tools/make_sbom.py "$VERSION" > "release-files/SBOM_v${VERSION}.cdx.json"
+      - name: SHA-256 list
+        run: |
+          cd release-files
+          find . -mindepth 1 -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%P\n' | sort | xargs -d '\n' sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Signed update block for the in-browser updater
+        env:
+          UPDATE_KEY: ${{ secrets.SPS_UPDATE_PRIVATE_KEY }}
+          REPO: ${{ github.repository }}
+        run: |
+          : > release_notes.md
+          {
+            echo "## SPS Browser $VERSION"
+            echo
+            echo "Downloads: Windows installer (recommended), Windows portable zip, Linux .tar.gz, macOS .zip, Android .apk (extras are added a few minutes after the release)."
+            echo "Check a download with:  \`sha256sum -c SHA256SUMS.txt\`  (Windows: \`certutil -hashfile <file> SHA256\`)."
+            echo
+          } >> release_notes.md
+          if [[ -z "$UPDATE_KEY" ]]; then
+            echo "::notice::Secret SPS_UPDATE_PRIVATE_KEY is not set - no update block was made (see GITHUB_SETUP.md)."
+          else
+            umask 077; printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update_key.txt"
+            python tools/use_my_key.py "$RUNNER_TEMP/update_key.txt"       # same public key that was built into the programs
+            F="release-files/SPS_Browser_Setup_v${VERSION}.exe"
+            ls -la release-files
+            [[ -f "$F" ]] || { echo "::error::$F not found - is the Windows installer in the artifacts?"; exit 1; }
+            python tools/publish_update.py "$F" "$VERSION" "https://github.com/${REPO}/releases/download/v${VERSION}/SPS_Browser_Setup_v${VERSION}.exe" \
+              --key "$RUNNER_TEMP/update_key.txt" --notes "SPS Browser $VERSION" > update_block.txt
+            rm -f "$RUNNER_TEMP/update_key.txt"
+            cp update_block.txt release-files/SPS_UPDATE.txt     # the browser reads this file from the latest release (automatic updates)
+            { echo "### Update block (paste into the Google Sites updates page as plain text)"; echo '```'; cat update_block.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Signed update block is in the job summary of this run."
+          fi
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-files/*
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: SPS Browser ${{ env.VERSION }}
+          body_path: release_notes.md
+          files: release-files/*
+          fail_on_unmatched_files: true
+
+  # ───────────── If an AUTOMATIC patch release fails to build, undo it so main is never left broken ─────────────
+  auto-patch-rollback:
+    if: always() && startsWith(github.ref, 'refs/tags/v') && startsWith(github.event.head_commit.message, 'Auto-patch') && (needs.windows.result == 'failure' || needs.release.result == 'failure')
+    needs: [meta, windows, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.AUTO_RELEASE_TOKEN || github.token }}
+      - name: Undo the automatic patch and open an Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git config user.name "sps-auto-patch"; git config user.email "auto-patch@users.noreply.github.com"
+          git revert --no-edit "$GITHUB_SHA" && git push origin HEAD:main || echo "::warning::could not revert automatically - please revert $GITHUB_SHA by hand"
+          git push origin --delete "$TAG" || true
+          gh issue create --title "Auto-patch stopped in build: $TAG did not build" \
+            --body "The automatic patch ($GITHUB_SHA) passed the tests but the Windows build or install test failed, so nothing was released. The change was reverted on main. Details: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID . The new library version probably needs a change in the code. Close this Issue after fixing to let the daily auto-patch continue."
+

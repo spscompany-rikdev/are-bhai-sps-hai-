@@ -1,0 +1,37 @@
+# Every 3 hours: is a Chromium / V8 / Qt flaw being EXPLOITED IN THE WILD (CISA KEV list, free)?
+# If yes: open an Issue (once per CVE) and start the auto-patch right away instead of waiting for tomorrow.
+name: Threat watch
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  actions: write
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ask the exploited-vulnerability list
+        run: |
+          python tools/threat_watch.py --days 14 > found.jsonl || true
+          cat found.jsonl
+          ENGINE="$(grep -E '^PyQt6-WebEngine-Qt6==' requirements-build.txt | head -n1)"
+          NEW=0
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            CVE="$(echo "$line" | python -c 'import sys,json;print(json.loads(sys.stdin.read())["cve"])')"
+            if [ "$(gh issue list --state all --search "$CVE in:title" --json number --jq length)" = "0" ]; then
+              BODY="$(echo "$line" | python -c 'import sys,json;d=json.loads(sys.stdin.read());print("**%s** (%s) - added to the CISA list of vulnerabilities exploited in the wild on %s.\n\n%s\n\nOur pinned engine: %s. Check the Chromium version inside SPS Browser: Menu -> About -> Engine.\n\nThe auto-patch was started now. If Qt has no fixed version yet there is nothing to install automatically - then consider the mitigations in docs/ZERO_DAY_PLAN.md." % (d["name"],d["product"],d["added"],d["text"],"'"$ENGINE"'"))')"
+              gh issue create --title "Exploited in the wild: $CVE" --body "$BODY" || true
+              NEW=1
+            fi
+          done < found.jsonl
+          if [ "$NEW" = "1" ]; then gh workflow run auto-patch.yml || true; fi

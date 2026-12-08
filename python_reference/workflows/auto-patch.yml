@@ -1,0 +1,115 @@
+# ════════════════════════════════════════════════════════
+#  Daily auto-patch  (free: GitHub Actions on a public repository)
+#
+#  Every day (and whenever you press "Run workflow"):
+#    1. looks on PyPI for newer SAFE versions of the pinned libraries (Qt/Chromium engine, requests, certifi ...)
+#       - same major.minor only, stable releases only, never a downgrade, yanked versions skipped
+#    2. checks the current pins for known vulnerabilities (pip-audit, free)
+#    3. if something is newer: applies it, runs the whole test suite
+#    4. tests pass  -> raises the patch version, commits, pushes tag vX.Y.Z -> build.yml builds, signs the update notice,
+#                      publishes the release -> every browser updates itself
+#       tests fail  -> NOTHING is released and an Issue is opened so you can look
+#
+#  ONE-TIME SETUP (2 minutes): see AUTO_PATCH.md  (secret AUTO_RELEASE_TOKEN so the new tag can start the build)
+# ════════════════════════════════════════════════════════
+name: Auto patch
+
+on:
+  schedule:
+    - cron: "17 3 * * *"        # every day 03:17 UTC (08:47 India)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: auto-patch
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      QT_QPA_PLATFORM: offscreen
+      QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.AUTO_RELEASE_TOKEN || github.token }}      # a personal token makes the pushed tag start build.yml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Look for newer safe versions
+        id: look
+        run: |
+          # If an earlier auto-patch failure is still an open Issue, wait for a human (close the Issue to resume) - no daily repeats.
+          N="$(gh issue list --state open --search 'Auto-patch stopped in:title' --json number --jq length 2>/dev/null || echo 0)"
+          if [ "${N:-0}" -gt 0 ]; then
+            echo "An earlier auto-patch failure is still open as an Issue - waiting for a human. Close the Issue to resume."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            python tools/auto_patch.py --check
+          fi
+
+      - name: Known vulnerabilities in the current pins (pip-audit)
+        continue-on-error: true
+        run: |
+          python -m pip install pip-audit
+          echo "### pip-audit" >> "$GITHUB_STEP_SUMMARY"
+          pip-audit -r requirements-build.txt --no-deps --disable-pip 2>&1 | tee audit.txt | tail -40 >> "$GITHUB_STEP_SUMMARY" || true
+          if grep -qi "found .* known vulnerabilit" audit.txt; then echo "vuln=true" >> "$GITHUB_ENV"; fi
+
+      - name: Apply the new pins
+        if: steps.look.outputs.changed == 'true'
+        run: python tools/auto_patch.py --apply
+
+      - name: Linux libraries for Qt
+        if: steps.look.outputs.changed == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3 \
+            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64
+
+      - name: Install the new libraries and run ALL tests
+        id: test
+        if: steps.look.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          pip install -r requirements-build.txt
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Tests failed - release nothing, open an Issue
+        if: steps.look.outputs.changed == 'true' && steps.test.outcome == 'failure'
+        run: |
+          gh issue create --title "Auto-patch stopped: tests failed with ${{ steps.look.outputs.summary }}" \
+            --body "The daily auto-patch wanted to update: ${{ steps.look.outputs.summary }}. The test suite failed, so nothing was changed or released. See the run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          exit 1
+
+      - name: Commit, tag and release
+        if: steps.look.outputs.changed == 'true' && steps.test.outcome == 'success'
+        run: |
+          CUR="$(grep -oP '^VERSION\s*=\s*"\K[^"]+' src/SPS_BROWSER.py)"
+          TAG="$(git tag -l 'v*' --sort=-v:refname | head -n1 | sed 's/^v//')"
+          BASE="$(printf '%s\n%s\n' "$CUR" "${TAG:-0.0.0}" | sort -V | tail -n1)"
+          NEW="$(python tools/auto_patch.py --next-version "$BASE")"
+          sed -i -E "s/^(VERSION\s*=\s*\")[^\"]*(\")/\1${NEW}\2/" src/SPS_BROWSER.py
+          sed -i -E "s/^(#define APP_VERSION\s+\")[^\"]*(\")/\1${NEW}\2/" installer/SPS_Browser_Setup.iss
+          git config user.name "sps-auto-patch"; git config user.email "auto-patch@users.noreply.github.com"
+          git add -A
+          git commit -m "Auto-patch ${NEW}: ${{ steps.look.outputs.summary }}"
+          git tag "v${NEW}"
+          git push origin HEAD:main "v${NEW}"
+          echo "### Released v${NEW}: ${{ steps.look.outputs.summary }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "${{ secrets.AUTO_RELEASE_TOKEN }}" ]; then
+            echo "::warning::Secret AUTO_RELEASE_TOKEN is not set - the tag was pushed but GitHub does not start the build for it. Add the token (see AUTO_PATCH.md) or run build.yml by hand."
+          fi
+
+      - name: A known vulnerability exists that we could not fix automatically
+        if: env.vuln == 'true' && steps.look.outputs.changed != 'true'
+        run: |
+          gh issue create --title "Known vulnerability in a pinned library (no safe automatic fix)" \
+            --body "pip-audit found a known vulnerability in requirements-build.txt and the daily auto-patch has no newer SAFE version (same major.minor) to move to. Please look: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
