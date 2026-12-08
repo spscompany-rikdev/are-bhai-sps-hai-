@@ -2,6 +2,7 @@
 // manager page) and from an unpacked folder; extensions written inside the browser (JavaScript or CSS, like the old SPS extensions); run-on-click;
 // export; toggle and remove.  What runs: content scripts, styles and declarativeNetRequest block rules (see ext_core.cc).  Background workers,
 // popups and options pages of store extensions are NOT run; the manager shows that as a note on the extension.
+#include <cstdlib>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -343,7 +344,7 @@ std::string Shell::InstallExtensionData(const std::string& data, const std::stri
 
 // dotted version compare: "1.2.10" > "1.2.9"
 static bool VersionNewer(const std::string& a, const std::string& b) {
-  auto parts = [](const std::string& v) { std::vector<long> r; std::stringstream ss(v); std::string t; while (std::getline(ss, t, '.')) { try { r.push_back(std::stol(t)); } catch (...) { r.push_back(0); } } return r; };
+  auto parts = [](const std::string& v) { std::vector<long> r; std::stringstream ss(v); std::string t; while (std::getline(ss, t, '.')) r.push_back(std::strtol(t.c_str(), nullptr, 10)); return r; };
   const std::vector<long> x = parts(a), y = parts(b);
   for (size_t i = 0; i < std::max(x.size(), y.size()); ++i) { const long p = i < x.size() ? x[i] : 0, q = i < y.size() ? y[i] : 0; if (p != q) return p > q; }
   return false;

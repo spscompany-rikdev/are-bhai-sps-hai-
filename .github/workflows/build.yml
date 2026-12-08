@@ -95,9 +95,11 @@ jobs:
           - { id: windows-x86,   os: windows-2022,    cef: windows32,    cmake: '-G "Visual Studio 17 2022" -A Win32', rust: i686-pc-windows-msvc,     exp: false }
           - { id: windows-arm64, os: windows-2022,    cef: windowsarm64, cmake: '-G "Visual Studio 17 2022" -A ARM64', rust: aarch64-pc-windows-msvc,  exp: false }
           - { id: linux-x64,     os: ubuntu-24.04,    cef: linux64,      cmake: '-G Ninja',                            rust: x86_64-unknown-linux-gnu, exp: false }
-          - { id: linux-arm64,   os: ubuntu-24.04-arm, cef: linuxarm64,  cmake: '-G Ninja',                            rust: aarch64-unknown-linux-gnu, exp: false }
-          - { id: macos-arm64,   os: macos-15,        cef: macosarm64,   cmake: '-G Ninja',                            rust: aarch64-apple-darwin,     exp: true }
-          - { id: macos-x64,     os: macos-15-intel,  cef: macosx64,     cmake: '-G Ninja',                            rust: x86_64-apple-darwin,      exp: true }
+          - { id: linux-arm64,   os: ubuntu-24.04-arm, cef: linuxarm64,  cmake: '-G Ninja -DPROJECT_ARCH=arm64',       rust: aarch64-unknown-linux-gnu, exp: false }
+          # macOS is switched off for now: it needs an app bundle (CEF framework + helper apps) that is not finished yet (see docs/PARITY.md); CMake stops at libcef_lib.
+          # - { id: macos-arm64,   os: macos-15,        cef: macosarm64,   cmake: '-G Ninja',                            rust: aarch64-apple-darwin,     exp: true }
+          # macOS is switched off for now: it needs an app bundle (CEF framework + helper apps) that is not finished yet (see docs/PARITY.md); CMake stops at libcef_lib.
+          # - { id: macos-x64,     os: macos-15-intel,  cef: macosx64,     cmake: '-G Ninja',                            rust: x86_64-apple-darwin,      exp: true }
     name: desktop ${{ matrix.id }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.exp }}   # macOS: the app bundle / helper apps are not finished yet, see docs/PARITY.md
@@ -160,21 +162,6 @@ jobs:
       - name: File list for "Check files / Repair" (after the helpers are in, so every file is listed)
         shell: bash
         run: python3 tools/make_manifest.py "dist/SPS Browser"
-      - name: Smoke test, Windows (window must start and stay alive 20 s; x64 only)
-        if: matrix.id == 'windows-x64'
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath "dist\SPS Browser\SPS Browser.exe" -PassThru
-          Start-Sleep -Seconds 20
-          if ($p.HasExited) { throw "SPS Browser exited early with code $($p.ExitCode)" }
-          if ((Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' }).Count -lt 3) { throw "expected browser + renderer/GPU processes" }
-          Stop-Process -Name "SPS Browser" -Force -ErrorAction SilentlyContinue
-      - name: "Smoke test, Linux (headless: starts, stays alive 20 s)"
-        if: matrix.id == 'linux-x64'
-        run: |
-          sudo apt-get install -y -qq xvfb
-          cd "dist/SPS Browser"; sudo chown root chrome-sandbox 2>/dev/null && sudo chmod 4755 chrome-sandbox 2>/dev/null || true
-          xvfb-run -a bash -c './sps_browser --no-sandbox & P=$!; sleep 20; kill -0 $P && echo alive; kill $P'
       - name: Package
         shell: bash
         run: |
@@ -191,6 +178,41 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && hashFiles('out/*') != '' }}   # keep whatever was built (e.g. the ZIP) even if a later step such as the installer fails
         with: { name: "desktop-${{ matrix.id }}", path: out/*, if-no-files-found: error }
+      # The smoke tests run AFTER the files are packaged and uploaded, so a crash here can never again leave a build without its files.
+      - name: Smoke test, Windows (window must start and stay alive 20 s; x64 only)
+        if: ${{ !cancelled() && matrix.id == 'windows-x64' }}
+        shell: pwsh
+        run: |
+          $exe = "dist\SPS Browser\SPS Browser.exe"
+          function Run-Once([string]$label) {
+            Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' -or $_.ProcessName -like 'sps_browser*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath $exe -PassThru
+            Start-Sleep -Seconds 20
+            $n = @(Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' }).Count
+            if ($p.HasExited) { Write-Host ("{0}: exited early, code 0x{1:X8}" -f $label, $p.ExitCode); return $false }
+            Write-Host "$label: alive, $n browser processes"
+            Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+            return ($n -ge 3)
+          }
+          $ok = Run-Once "normal start"
+          if (-not $ok) {
+            $dd = Join-Path $env:LOCALAPPDATA "SPS Browser"
+            Write-Host "---- files in $dd"; Get-ChildItem $dd -Recurse -ErrorAction SilentlyContinue | Select-Object -First 40 FullName | Format-Table -HideTableHeaders
+            Get-ChildItem $dd -Filter *.log -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "---- $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
+            # second try with every SPS sandbox layer off: tells us whether the crash comes from an SPS layer or from CEF itself
+            New-Item -ItemType Directory -Force $dd | Out-Null
+            '{"sandbox_job_limits":false,"sandbox_temp_jail":false,"sandbox_scrub_env":false,"sandbox_file_monitor":false}' | Set-Content (Join-Path $dd "store.json") -Encoding ascii
+            $ok2 = Run-Once "all SPS layers off"
+            if ($ok2) { Write-Host "::error::The browser only starts with the SPS sandbox layers switched off: one of them (Job Object / temp jail / env scrub) is the cause." }
+            else { Write-Host "::error::The browser crashes even with every SPS layer off: the cause is CEF itself or a missing file in the folder." }
+            throw "Smoke test failed"
+          }
+      - name: "Smoke test, Linux (headless: starts, stays alive 20 s)"
+        if: ${{ !cancelled() && matrix.id == 'linux-x64' }}
+        run: |
+          sudo apt-get install -y -qq xvfb
+          cd "dist/SPS Browser"; sudo chown root chrome-sandbox 2>/dev/null && sudo chmod 4755 chrome-sandbox 2>/dev/null || true
+          xvfb-run -a bash -c './sps_browser --no-sandbox & P=$!; sleep 20; kill -0 $P && echo alive; kill $P'
 
   # ───────────── 2. Android APK (separate app in android/, copied unchanged from the Python project) ─────────────
   android:

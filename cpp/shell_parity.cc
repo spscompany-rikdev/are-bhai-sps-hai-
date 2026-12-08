@@ -23,10 +23,10 @@ namespace {
 bool IsWeb(const std::string& u) { return u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0; }
 std::vector<std::vector<std::string>> g_closed_windows;   // tabs (urls) of windows that were closed, newest last (UI thread)
 
-CefRefPtr<CefListValue> ListFrom(CefRefPtr<CefValue> v) {
+[[maybe_unused]] CefRefPtr<CefListValue> ListFrom(CefRefPtr<CefValue> v) {
   return v && v->GetType() == VTYPE_LIST ? v->GetList()->Copy() : CefListValue::Create();
 }
-CefRefPtr<CefValue> ValueOfList(CefRefPtr<CefListValue> l) {
+[[maybe_unused]] CefRefPtr<CefValue> ValueOfList(CefRefPtr<CefListValue> l) {
   CefRefPtr<CefValue> v = CefValue::Create();
   v->SetList(l);
   return v;

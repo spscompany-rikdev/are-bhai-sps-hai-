@@ -1,4 +1,5 @@
 // Banking shield, daily threat watch for the web engine, automatic installer update and installation repair.
+#include <cstdlib>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -64,7 +65,7 @@ std::string Unescape(std::string s) {
 std::vector<int> Ver4(const std::string& v) {
   std::vector<int> r;
   std::stringstream ss(v); std::string t;
-  while (std::getline(ss, t, '.')) { try { r.push_back(std::stoi(t)); } catch (...) { r.push_back(0); } }
+  while (std::getline(ss, t, '.')) r.push_back(static_cast<int>(std::strtol(t.c_str(), nullptr, 10)));
   while (r.size() < 4) r.push_back(0);
   return r;
 }

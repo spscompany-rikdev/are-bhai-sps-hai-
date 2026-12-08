@@ -53,7 +53,7 @@ const std::set<std::string>& SafeFastExt() {
   return s;
 }
 bool ArchiveExt(const std::string& e) { return e == "zip" || e == "rar" || e == "7z" || e == "tar" || e == "gz" || e == "bz2" || e == "xz"; }
-long long NowMsD() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+[[maybe_unused]] long long NowMsD() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 std::string Stamp() {
   const std::time_t t = std::time(nullptr);
   char b[32];

@@ -28,11 +28,9 @@ void HardenProcess(EnterResult* r) {
   PROCESS_MITIGATION_EXTENSION_POINT_DISABLE_POLICY ext = {};
   ext.DisableExtensionPoints = 1;
   const bool b = set_policy(ProcessExtensionPointDisablePolicy, &ext, sizeof(ext)) != 0;
-  PROCESS_MITIGATION_STRICT_HANDLE_CHECK_POLICY hc = {};
-  hc.RaiseExceptionOnInvalidHandleReference = 1;
-  hc.HandleExceptionsPermanentlyEnabled = 1;
-  const bool c = set_policy(ProcessStrictHandleCheckPolicy, &hc, sizeof(hc)) != 0;
-  if (a || b || c) r->layers.push_back("process-mitigations");
+  // (Strict handle checks are NOT switched on for the browser process: Chromium/CEF itself closes and duplicates handles in ways that raise
+  //  STATUS_INVALID_HANDLE under that policy, which made the whole browser crash at start-up. Chromium turns it on for its own child processes.)
+  if (a || b) r->layers.push_back("process-mitigations");
 }
 
 void MakeJob(const Options& o, EnterResult* r) {
@@ -47,7 +45,9 @@ void MakeJob(const Options& o, EnterResult* r) {
   }
   if (!SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &li, sizeof(li))) r->notes.push_back("Job limits were refused by Windows.");
   JOBOBJECT_BASIC_UI_RESTRICTIONS ui = {};
-  ui.UIRestrictionsClass = JOB_OBJECT_UILIMIT_DESKTOP | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS | JOB_OBJECT_UILIMIT_EXITWINDOWS | JOB_OBJECT_UILIMIT_GLOBALATOMS | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS;
+  // Only limits that cannot hurt a browser: Chromium's own sandbox creates alternate desktops for its renderers and uses global atoms and system
+  // parameters, so JOB_OBJECT_UILIMIT_DESKTOP / GLOBALATOMS / SYSTEMPARAMETERS (which this job passes on to every child) made it crash.
+  ui.UIRestrictionsClass = JOB_OBJECT_UILIMIT_DISPLAYSETTINGS | JOB_OBJECT_UILIMIT_EXITWINDOWS;
   SetInformationJobObject(g_job, JobObjectBasicUIRestrictions, &ui, sizeof(ui));
   if (AssignProcessToJobObject(g_job, GetCurrentProcess())) r->layers.push_back("job-object");
   else r->notes.push_back("This process is already inside a job that does not allow nesting; the Job Object layer is off.");

@@ -43,7 +43,7 @@ std::string HostFrom(const std::string& u) {
 std::string Str(CefRefPtr<CefDictionaryValue> d, const char* k) { return d->HasKey(k) && d->GetType(k) == VTYPE_STRING ? d->GetString(k).ToString() : ""; }
 long long NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 std::string Json(CefRefPtr<CefValue> v) { return CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString(); }
-std::string SafeName(std::string n) {
+[[maybe_unused]] std::string SafeName(std::string n) {
   for (char& c : n) if (std::string("\\/:*?\"<>|").find(c) != std::string::npos || static_cast<unsigned char>(c) < 32) c = '_';
   if (n.empty() || n == "." || n == "..") n = "download";
   return n.substr(0, 150);
