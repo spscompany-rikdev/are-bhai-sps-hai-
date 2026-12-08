@@ -18,7 +18,7 @@ assert cef_index.find(IDX, "139.0.17+g6c0f2c5+chromium-139.0.7258.31")["file"].e
 assert cef_index.find(IDX, "nope") is None
 with tempfile.TemporaryDirectory() as d:
     f = os.path.join(d, "i.json"); json.dump(IDX, open(f, "w"))
-    out = subprocess.run([sys.executable, os.path.join(root, "tools", "cef_latest.py"), "--index-file", f], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([sys.executable, os.path.join(root, "tools", "cef_latest.py"), "--index-file", f, "--current", "139.0.17+g6c0f2c5+chromium-139.0.7258.31"], capture_output=True, text=True, check=True).stdout
     j = json.loads(out); assert j["newer"] is True and j["latest"].startswith("140.1.10"), j
 # ---- threat_watch: CISA KEV filter (Chromium / V8 / CEF only, recent only, non-Chromium Google products ignored)
 import datetime, importlib
