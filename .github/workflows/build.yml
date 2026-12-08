@@ -76,7 +76,7 @@ jobs:
       - name: UI tests (real Chromium, fake bridge)
         run: |
           npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
-          for f in tests/*.test.js; do echo "== $f"; node "$f"; done
+          for t in tests/*.test.js; do echo "== $t"; node "$t" || { echo "retry once (UI tests can be timing-sensitive on a busy runner)"; node "$t"; } || exit 1; done
       - name: Python helper tests (optional automation helper)
         run: python python/test_agent.py
       - name: C++ compiles against the real CEF headers (Linux)

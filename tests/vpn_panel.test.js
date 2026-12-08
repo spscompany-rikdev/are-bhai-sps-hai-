@@ -142,6 +142,8 @@ const WG = `[Interface]\nPrivateKey = ${SECRET_KEY}\nAddress = 10.0.0.2/32\nDNS 
 
   // 13. animations: the connecting dot pulses, and stops with data-anim=off
   await S({ state: 'connecting', message: 'Connecting...' }); await p.waitForTimeout(1800);
+  // wait for the animation instead of reading the style once: on a slow runner (or an older Chromium) the first read can come before the style is recalculated
+  await p.waitForFunction(() => { const d = document.querySelector('#vb-status .vb-dot.connecting'); return !!d && getComputedStyle(d).animationName === 'vbPulse'; }, null, { timeout: 10000 }).catch(() => {});
   assert.strictEqual(await p.$eval('#vb-status .vb-dot', e => getComputedStyle(e).animationName), 'vbPulse', 'dot pulses');
   await p.evaluate(() => { document.documentElement.setAttribute('data-anim', 'off'); }); assert.strictEqual(await p.$eval('#vb-status .vb-dot', e => getComputedStyle(e).animationName), 'none', 'no animation when the animation setting is off');
   await p.evaluate(() => document.documentElement.removeAttribute('data-anim')); await S({ state: 'off' });
