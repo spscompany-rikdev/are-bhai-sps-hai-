@@ -2,7 +2,9 @@
 // (renamed to SPS Browser.exe); otherwise it is a normal GUI executable.
 #include <windows.h>
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 #include <fstream>
 #include <sstream>
@@ -31,13 +33,49 @@ LONG CALLBACK TraceException(EXCEPTION_POINTERS* ep) {
   const DWORD c = ep->ExceptionRecord->ExceptionCode;
   if (c != 0xC0000005 && c != 0xC0000409 && c != 0x80000003 && c != 0xC0000374 && c != 0xC00000FD && c != 0xE06D7363 + 1) return EXCEPTION_CONTINUE_SEARCH;
   if (InterlockedIncrement(&written) > 5) return EXCEPTION_CONTINUE_SEARCH;
-  HMODULE m = nullptr; char name[MAX_PATH] = "?";
-  GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(ep->ExceptionRecord->ExceptionAddress), &m);
-  if (m) GetModuleFileNameA(m, name, MAX_PATH);
   std::ofstream f(g_trace_path, std::ios::app);
-  f << "exception 0x" << std::hex << c << " at " << ep->ExceptionRecord->ExceptionAddress << " in " << name << " +0x"
-    << (reinterpret_cast<ULONG_PTR>(ep->ExceptionRecord->ExceptionAddress) - reinterpret_cast<ULONG_PTR>(m)) << " thread " << std::dec << GetCurrentThreadId() << "\n";
+  auto where = [&](void* addr) {
+    HMODULE m = nullptr; char name[MAX_PATH] = "?";
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(addr), &m);
+    if (m) GetModuleFileNameA(m, name, MAX_PATH);
+    const std::string n = name;
+    const size_t sl = n.find_last_of("\\/");
+    f << " " << (sl == std::string::npos ? n : n.substr(sl + 1)) << " rva 0x" << std::hex << (reinterpret_cast<ULONG_PTR>(addr) - reinterpret_cast<ULONG_PTR>(m)) << std::dec << "\n";
+  };
+  f << "exception 0x" << std::hex << c << std::dec << " thread " << GetCurrentThreadId() << "\n";
+  where(ep->ExceptionRecord->ExceptionAddress);
+  void* frames[24] = {};
+  const USHORT n = CaptureStackBackTrace(0, 24, frames, nullptr);
+  for (USHORT i = 0; i < n; ++i) where(frames[i]);
   return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// After a crash: name the functions in crash_trace.txt using sps_symbols.txt (made from the linker map at build time).
+void ResolveTrace(const std::string& data) {
+  const std::string tp = data + "/crash_trace.txt", sp = sps::platform::ExeDir() + "/sps_symbols.txt";
+  std::ifstream t(tp);
+  if (!t) return;
+  std::vector<std::string> lines; std::string l; bool done = false;
+  while (std::getline(t, l)) { if (l.find("== resolved") != std::string::npos) done = true; lines.push_back(l); }
+  t.close();
+  if (done || lines.empty()) return;
+  std::ifstream sf(sp);
+  if (!sf) return;
+  std::vector<std::pair<unsigned long long, std::string>> syms;
+  while (std::getline(sf, l)) {
+    const size_t sp1 = l.find(' ');
+    if (sp1 == std::string::npos) continue;
+    syms.emplace_back(std::strtoull(l.substr(0, sp1).c_str(), nullptr, 16), l.substr(sp1 + 1));
+  }
+  std::ofstream o(tp, std::ios::app);
+  o << "== resolved with sps_symbols.txt\n";
+  for (const std::string& x : lines) {
+    const size_t r = x.find("SPS Browser.dll rva 0x");
+    if (r == std::string::npos) continue;
+    const unsigned long long rva = std::strtoull(x.c_str() + r + 22, nullptr, 16);
+    auto it = std::upper_bound(syms.begin(), syms.end(), std::make_pair(rva, std::string("\x7f")));
+    if (it != syms.begin()) { --it; o << "0x" << std::hex << rva << std::dec << " = " << it->second << " +0x" << std::hex << (rva - it->first) << std::dec << "\n"; }
+  }
 }
 
 int RunMain(HINSTANCE inst, void* sandbox_info) {
@@ -49,6 +87,7 @@ int RunMain(HINSTANCE inst, void* sandbox_info) {
   int code = CefExecuteProcess(args, app, sandbox_info);
   if (code >= 0) return code;
   g_trace_path = data + "/crash_trace.txt";
+  ResolveTrace(data);
   AddVectoredExceptionHandler(1, TraceException);
   std::stringstream store;
   { std::ifstream f(data + "/store.json", std::ios::binary); store << f.rdbuf(); }

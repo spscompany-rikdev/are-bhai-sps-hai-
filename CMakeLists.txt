@@ -142,6 +142,7 @@ if(OS_WINDOWS AND USE_SANDBOX)
   # CEF's bootstrap.exe loads the DLL that has THE SAME NAME AS THE EXE (cefsimple.exe -> cefsimple.dll). The program the user starts is "SPS Browser.exe",
   # so the DLL must be "SPS Browser.dll": with the old name (sps_browser.dll) the installed program found no DLL and stopped at once.
   set_target_properties(${CEF_TARGET} PROPERTIES OUTPUT_NAME "SPS Browser")
+  target_link_options(${CEF_TARGET} PRIVATE /MAP)   # the CI turns the map into sps_symbols.txt, so a crash report names the function
   COPY_SINGLE_FILE(${CEF_TARGET} ${CEF_BINARY_DIR}/bootstrap.exe "${CEF_TARGET_OUT_DIR}/SPS Browser.exe")
 elseif(OS_WINDOWS)
   add_executable(${CEF_TARGET} WIN32 ${SPS_SRCS})

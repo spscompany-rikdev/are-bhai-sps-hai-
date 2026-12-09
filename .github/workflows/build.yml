@@ -158,6 +158,19 @@ jobs:
           else
             cp -R "$OUT"/. "dist/SPS Browser/"
             PKG="dist/SPS Browser"
+            if [[ "${{ runner.os }}" == "Windows" ]]; then
+              cp assets/sps.ico "dist/SPS Browser/sps.ico"   # shortcuts and file types point at this file, so the icon is right even if the exe icon below fails
+              # function names for crash reports: the linker map becomes a small "<offset> <name>" list that the browser reads after a crash
+              M="$(find build -name 'SPS Browser.map' | head -n1)"
+              if [[ -n "$M" ]]; then
+                python tools/map_symbols.py "$M" "dist/SPS Browser/sps_symbols.txt" || echo "::warning::could not convert the linker map"
+              else echo "::warning::no linker map found"; fi
+              rm -f "dist/SPS Browser/SPS Browser.map"
+              # put the SPS icon into the launcher exe itself (it is CEF's bootstrap.exe, which carries CEF's icon)
+              if curl -fsSL -o "$RUNNER_TEMP/rcedit.exe" https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe; then
+                "$RUNNER_TEMP/rcedit.exe" "dist/SPS Browser/SPS Browser.exe" --set-icon assets/sps.ico --set-version-string FileDescription "SPS Browser" --set-version-string ProductName "SPS Browser" --set-version-string CompanyName "SPS Company" && echo "exe icon set" || echo "::warning::could not set the exe icon (the shortcut icon file is still used)"
+              else echo "::warning::rcedit download failed (the shortcut icon file is still used)"; fi
+            fi
           fi
           cp LICENSE "$PKG/LICENSE.txt"; cp extras/SPS_BROWSER_NOTICE.txt extras/THIRD_PARTY_NOTICES.txt extras/TERMS_AND_CONDITIONS.md extras/PRIVACY_POLICY.md "$PKG/"
           if [[ "${{ runner.os }}" == "Linux" ]]; then cp installer/linux/install.sh installer/linux/sps-browser.desktop "dist/SPS Browser/"; chmod +x "dist/SPS Browser/install.sh"; fi

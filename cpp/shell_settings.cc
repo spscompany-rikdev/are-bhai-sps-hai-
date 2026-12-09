@@ -634,6 +634,7 @@ void Shell::OnPageCommand(CefRefPtr<CefBrowser> b, const std::string& name) {
 void Shell::StartSandboxMonitor() {
   sbx_monitor_.Stop();
   if (!SettingBool("sandbox_file_monitor")) return;
+  if (sandbox::CurrentStage() >= 1) return;   // reduced mode after a failed start (see sandbox.h): the folder scan is off until startup_stage.txt is deleted
   std::stringstream st;
   { std::ifstream f(data_dir_ + "/store.json", std::ios::binary); st << f.rdbuf(); }
   const char* home = std::getenv("HOME");
