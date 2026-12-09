@@ -29,7 +29,7 @@ RestartApplications=yes
 CloseApplicationsFilter=*.exe,*.dll
 UsePreviousAppDir=yes
 UsePreviousGroup=yes
-UsePreviousTasks=yes
+UsePreviousTasks=no
 DisableDirPage=auto
 DisableProgramGroupPage=auto
 DisableWelcomePage=yes
@@ -64,7 +64,7 @@ Name: "{group}\SPS Browser"; Filename: "{app}\SPS Browser.exe"
 Name: "{group}\License"; Filename: "{app}\LICENSE.txt"
 Name: "{autodesktop}\SPS Browser"; Filename: "{app}\SPS Browser.exe"; Tasks: desktopicon
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a desktop shortcut"
 [InstallDelete]
 ; files of an older version that no longer exist in the new one must not stay and mix with new ones (a common cause of a damaged install)
 Type: filesandordirs; Name: "{app}\ui"

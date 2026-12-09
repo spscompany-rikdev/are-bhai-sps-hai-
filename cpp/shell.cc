@@ -1052,6 +1052,7 @@ bool Shell::CanCloseAll() {
 std::vector<Shell*> Shell::ShellsOpen() { return g_shells; }
 
 void Shell::OnWindowGone() {
+  { std::ofstream tr(data_dir_ + "/crash_trace.txt", std::ios::app); tr << "window closed (" << g_shells.size() << " window(s) open before)\n"; }
   if (g_shells.size() > 1 && !app_mode_) RememberClosedWindow();
   if (g_shells.size() <= 1) InstallReadyUpdateOnQuit();   // a downloaded update installs silently when the last window closes
   g_shells.erase(std::remove(g_shells.begin(), g_shells.end(), this), g_shells.end());

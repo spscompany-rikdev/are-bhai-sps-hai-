@@ -57,11 +57,13 @@ int main() {
     CHECK(!StartupBegin(d));            // first start
     StartupDone(d);
     CHECK(!StartupBegin(d));            // the first one finished: normal
-    CHECK(StartupBegin(d));             // this one did not finish: safe mode now ...
-    CHECK(fs::exists(d + "/safe_mode.on"));
+    CHECK(!StartupBegin(d));            // this one did not finish: stage 1 (reduced layers) ...
+    CHECK(CurrentStage() == 1 && StartupStage(d) == 1);
+    CHECK(StartupBegin(d));             // ... which did not finish either: stage 2 = safe mode
+    CHECK(fs::exists(d + "/startup_stage.txt"));
     StartupDone(d);
-    CHECK(StartupBegin(d));             // ... and it stays on until safe_mode.on is deleted
-    fs::remove(d + "/safe_mode.on", ec); StartupDone(d);
+    CHECK(StartupBegin(d));             // it stays until startup_stage.txt is deleted
+    fs::remove(d + "/startup_stage.txt", ec); StartupDone(d);
     CHECK(!StartupBegin(d));
     CHECK(!SafeModeResult(d).notes.empty());
     fs::remove_all(d, ec);

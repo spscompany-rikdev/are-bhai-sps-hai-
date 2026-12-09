@@ -1,6 +1,7 @@
 // Windows sandbox layers for the browser process.  Chromium's own sandbox still confines the renderers; this adds an outer ring.
 #include <windows.h>
 
+#include <cstdlib>
 #include <filesystem>
 
 #include "safety.h"
@@ -72,6 +73,10 @@ EnterResult Enter(const Options& o, int, char**) {
       SetEnvironmentVariableA("TMP", w.c_str());
       r.layers.push_back("temp-jail");
     }
+  }
+  if (CurrentStage() >= 1) {   // an earlier start crashed: layers that act on Chromium's child processes stay off (see StartupBegin)
+    r.notes.push_back("Reduced mode after a failed start: process hardening, Job Object and temp jail are off. Delete startup_stage.txt in the data folder to try them again.");
+    return r;
   }
   HardenProcess(&r);
   if (o.job_limits) MakeJob(o, &r);

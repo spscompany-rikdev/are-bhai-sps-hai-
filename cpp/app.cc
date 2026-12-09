@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <filesystem>
 #include "app.h"
 #include "include/cef_task.h"
 #include "sandbox.h"
@@ -54,6 +56,12 @@ void App::OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr
   auto add = [](std::string& list, const char* feature) { list += (list.empty() ? "" : ","); list += feature; };
   if (StoreBool(st, "safe_graphics", false)) {   // software drawing: no GPU (driver problems, black windows)
     for (const char* sw : {"disable-gpu", "disable-gpu-compositing", "disable-gpu-rasterization", "disable-accelerated-video-decode", "disable-accelerated-2d-canvas", "disable-gpu-memory-buffer-video-frames"}) cl->AppendSwitch(sw);
+  }
+  {   // safe mode (the last start crashed): software drawing, so a graphics-driver problem can not stop the browser from opening
+    const char* sm = std::getenv("SPS_SAFE_MODE");
+    if (sandbox::StartupStage(data_dir_) >= 1 || (sm && std::string(sm) == "1")) {
+      for (const char* sw : {"disable-gpu", "disable-gpu-compositing", "disable-gpu-rasterization"}) cl->AppendSwitch(sw);
+    }
   }
   if (!StoreBool(st, "hardware_accel", true)) { cl->AppendSwitch("disable-gpu"); cl->AppendSwitch("disable-gpu-compositing"); }
   if (StoreBool(st, "flags_gpu_rasterization", true)) cl->AppendSwitch("enable-gpu-rasterization");

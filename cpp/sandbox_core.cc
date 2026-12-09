@@ -217,19 +217,29 @@ std::vector<FileEvent> FileMonitor::ScanOnce() {
 }  // namespace sps::sandbox
 
 namespace sps::sandbox {
+namespace {
+int ReadStage(const std::string& d) {
+  std::ifstream f(std::filesystem::path(d) / "startup_stage.txt");
+  int n = 0; f >> n; return n < 0 ? 0 : (n > 2 ? 2 : n);
+}
+int g_stage = 0;
+}  // namespace
+int StartupStage(const std::string& data_dir) { return ReadStage(data_dir); }
+int CurrentStage() { return g_stage; }
 bool StartupBegin(const std::string& data_dir) {
   std::error_code ec;
   std::filesystem::create_directories(data_dir, ec);
   const std::filesystem::path starting = std::filesystem::path(data_dir) / "starting.flag";
-  const std::filesystem::path sticky = std::filesystem::path(data_dir) / "safe_mode.on";
-  if (std::filesystem::exists(starting, ec)) {   // the last start did not reach "done": it crashed (or was killed) while starting
-    std::ofstream f(sticky, std::ios::trunc);
-    f << "The last start of SPS Browser did not finish, so the extra SPS sandbox layers are switched off (safe mode).\n"
-         "Delete this file to switch them on again.\n";
+  int stage = ReadStage(data_dir);
+  if (std::filesystem::exists(starting, ec) && stage < 2) {   // the last start did not reach "done": it crashed (or was killed) while starting
+    ++stage;   // 1: the layers that touch Chromium's child processes and the GPU go off; 2: every extra SPS layer goes off (Chromium's own sandbox stays on)
+    std::ofstream f(std::filesystem::path(data_dir) / "startup_stage.txt", std::ios::trunc);
+    f << stage << "\n";
   }
+  g_stage = stage;
   { std::ofstream f(starting, std::ios::trunc); f << "starting\n"; }
   const char* env = std::getenv("SPS_SAFE_MODE");
-  return std::filesystem::exists(sticky, ec) || (env && std::string(env) == "1");
+  return stage >= 2 || (env && std::string(env) == "1");
 }
 void StartupDone(const std::string& data_dir) {
   std::error_code ec;
@@ -237,7 +247,7 @@ void StartupDone(const std::string& data_dir) {
 }
 EnterResult SafeModeResult(const std::string& data_dir) {
   EnterResult r;
-  r.notes.push_back("Safe mode: the last start did not finish, so the extra SPS sandbox layers are off. Delete " + data_dir + "/safe_mode.on to try them again.");
+  r.notes.push_back("Safe mode: the last starts did not finish, so the extra SPS sandbox layers are off (Chromium's own process sandbox is still on). Delete " + data_dir + "/startup_stage.txt to try them again.");
   return r;
 }
 }  // namespace sps::sandbox
