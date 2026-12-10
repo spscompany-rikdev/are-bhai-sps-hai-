@@ -198,6 +198,7 @@ Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.wav\shell\SPSBrows
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.wav\shell\SPSBrowser"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\sps.ico""";
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.wav\shell\SPSBrowser\command"; ValueType: string; ValueData: """{app}\SPS Browser.exe"" ""%1""";
 [Run]
+Filename: "{sys}\icacls.exe"; Parameters: """{app}"" /grant *S-1-15-2-1:(OI)(CI)(RX) *S-1-15-2-2:(OI)(CI)(RX) /T /C /Q"; Flags: runhidden waituntilterminated; StatusMsg: "Setting read access for the browser's helper processes..."
 Filename: "{app}\SPS Browser.exe"; Description: "Start SPS Browser"; Flags: nowait postinstall skipifsilent
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ui"

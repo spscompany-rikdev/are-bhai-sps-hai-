@@ -845,7 +845,7 @@ true
 ],
 "tab_sleep_enabled": [
 "DEFAULT_SETTINGS",
-true
+false
 ],
 "tab_sleep_minutes": [
 "DEFAULT_SETTINGS",
@@ -853,7 +853,7 @@ true
 ],
 "memory_saver": [
 "DEFAULT_SETTINGS",
-true
+false
 ],
 "energy_saver": [
 "DEFAULT_SETTINGS",

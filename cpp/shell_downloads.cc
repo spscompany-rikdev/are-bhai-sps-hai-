@@ -15,6 +15,7 @@
 #include <sstream>
 
 #include "include/base/cef_callback.h"
+#include "include/cef_parser.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "pages.h"
@@ -213,6 +214,20 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
 void Shell::FinishDownload(uint32_t id) {
   for (const Dl& d : downloads_) {
     if (d.id != id || d.path.empty()) continue;
+    // A Chrome Web Store "Add extension" click downloads a .crx package: install it instead of leaving it in the downloads folder.
+    if (ExtOf(d.name) == "crx" || d.url.find("/service/update2/crx") != std::string::npos) {
+      std::string data;
+      { std::ifstream f(d.path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); data = ss.str(); }
+      const std::string path = d.path, name = d.name;
+      if (data.size() < 16 || data.size() > 40u * 1024 * 1024) { Notice("Extension not installed", name + " is not a valid extension package.", true); return; }
+      const std::string res = InstallExtensionData(data, "file");
+      CefRefPtr<CefValue> rv = CefParseJSON(res, JSON_PARSER_RFC);
+      const bool good = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->GetBool("ok");
+      const std::string msg = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->HasKey("message") ? rv->GetDictionary()->GetString("message").ToString() : std::string();
+      Notice(good ? "Extension installed" : "Extension not installed", msg.empty() ? name : msg, !good);
+      if (good) { std::error_code ec; fs::remove(path, ec); }   // the package is no longer needed once it is installed
+      return;
+    }
     if (SettingBool("auto_open_download_folder_after_save")) platform::ShowInFolder(d.path);
     const std::string ext = ExtOf(d.name);
     if (!ext.empty() && d.verdict != "program") {   // programs are never started automatically

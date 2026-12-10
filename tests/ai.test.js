@@ -52,3 +52,17 @@ const host = (asks, calls) => ({ events: [], event(e) { this.events.push(e); }, 
   s = new AI.Session(host([], []), { cfg }); script = ['x'.repeat(5000)]; const p = s.send('chat', 'long', {}); setTimeout(() => s.stop(), 1); r = await p; assert.ok(r.stopped || r.text.length); ok('stop');
   console.log(n + ' checks passed'); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });
+
+// context window handling
+(function () {
+  const A = require('../ui/assets/ai.js');
+  const big = 'x'.repeat(3500);
+  const msgs = [{ role: 'system', content: 'sys' }, { role: 'user', content: big }, { role: 'assistant', content: big }, { role: 'user', content: 'latest question' }];
+  const out = A.fitContext(msgs, 1500, 500);
+  if (out[0].role !== 'system' || out[out.length - 1].content !== 'latest question') throw new Error('fitContext must keep system prompt and newest message');
+  if (A.estTokens(out) > 1000) throw new Error('fitContext did not trim');
+  const o = A.setOptions({ ctx: 999999, turns: 0, temp: 9, max: -4 });
+  if (o.ctx !== 32768 || o.turns !== 1 || o.temp !== 2 || o.max !== 0) throw new Error('setOptions must clamp');
+  A.setOptions({});
+  console.log('ai context tests ok');
+})();

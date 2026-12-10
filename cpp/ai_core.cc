@@ -26,6 +26,18 @@ const std::vector<ModelInfo>& Catalog() {
   return c;
 }
 
+std::string ModelUrl(const std::string& file) {
+  static const std::pair<const char*, const char*> repos[] = {
+      {"tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf", "TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF"},
+      {"qwen2-1_5b-instruct-q4_k_m.gguf", "Qwen/Qwen2-1.5B-Instruct-GGUF"},
+      {"gemma-2-2b-it-Q4_K_M.gguf", "bartowski/gemma-2-2b-it-GGUF"},
+      {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "bartowski/Phi-3-mini-4k-instruct-GGUF"},
+      {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF"},
+      {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF"}};
+  for (auto& r : repos) if (file == r.first) return std::string("https://huggingface.co/") + r.second + "/resolve/main/" + file;
+  return "";
+}
+
 std::vector<std::string> ModelRoles(const std::string& file) {
   const std::string f = Lower(file);
   if (Has(f, "deepseek") || Has(f, "r1-distill")) return {"think"};

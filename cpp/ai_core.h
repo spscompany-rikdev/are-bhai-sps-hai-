@@ -6,6 +6,8 @@
 namespace sps::ai {
 struct ModelInfo { std::string file, label, desc; int ram_mb = 0; std::vector<std::string> roles; };
 const std::vector<ModelInfo>& Catalog();                         // the six models of the Python browser
+// Official https download address of a catalog model ("" when the file is not in the catalog).
+std::string ModelUrl(const std::string& file);
 std::vector<std::string> ModelRoles(const std::string& file);    // chat / agent / think
 // Resolves a relative path inside `root`; refuses ../, absolute paths, symlinks.  Returns false and sets *err.
 bool SandboxResolve(const std::string& root, const std::string& rel, std::string* out, std::string* err);

@@ -412,6 +412,9 @@ bool Shell::OnPermission(CefRefPtr<CefBrowser> b, const std::string& origin, uin
   const bool priv = t && t->priv;
   if (t && t->untrusted) { decide(false); return true; }   // untrusted-site sandbox: nothing may use the camera, location, notifications ...
   const std::string label = PermLabels(mask, media);
+  // SPS Browser's own pages (toolbar, menu, new tab) live under file:// and use the clipboard (copy link, paste): never ask about those.
+  // A normal tab that opens some local .html file is still asked.
+  if (!media && label == "clipboard" && origin.rfind("file://", 0) == 0 && (!t || !t->internal.empty())) { decide(true); return true; }
   CefRefPtr<CefDictionaryValue> site = store_.Dict("perms")->HasKey(origin) ? store_.Dict("perms")->GetDictionary(origin) : nullptr;
   if (site && site->HasKey(label)) { decide(site->GetBool(label)); return true; }
   if (!media && label == "notifications" && Setting("quiet_notification_ui", false)) {   // quiet mode: no prompt, the request is refused and a small notice is shown
@@ -891,7 +894,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     const std::string id = Str(m, "id"), act = Str(m, "action");
     if (id == "updready") { if (act == "Restart and update") LaunchReadyInstaller(); else if (act == "Restart now") RestartBrowser(); return ok(); }
     if (id == "threat") { if (act == "Details") OpenTab("sps://dashboard#threat", true, false); return ok(); }
-    if (id == "defbrowser") { DefaultBrowserSeen(); if (act == "Set as default") OpenTab("sps://default-browser", true, false); return ok(); }
+    if (id == "defbrowser") { DefaultBrowserSeen(); if (act == "Set as default") OpenInternal("sps://default-browser"); return ok(); }
     if (id == "sbxfile") return SandboxBarAction(act) ? ok() : fail(500, "failed");
     if (id == "dialog") { CefRefPtr<CefDictionaryValue> d2 = CefDictionaryValue::Create(); d2->SetString("action", act); return HandleMoreCommand("dialogAnswer", d2, cb, t); }
     if (id == "pw") {

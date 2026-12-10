@@ -46,10 +46,65 @@
     }
     $('aimodel').innerHTML = opts;
     var note = '';
-    if (i && !i.found.length) note = 'No .gguf model found. Put one in <code>' + esc(i.dirs[0]) + '</code> (e.g. ' + i.catalog.slice(0, 3).map(function (c) { return esc(c.label) + ' — ' + esc(c.desc); }).join('; ') + '), or run Ollama and set its address in Settings. ' + (i.binary ? '' : 'Also needs <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>.');
+    if (i && !i.found.length) note = 'No model yet. Open <b>Models (download)</b> below and press Download, or put a .gguf file in <code>' + esc(i.dirs[0]) + '</code> (e.g. ' + i.catalog.slice(0, 3).map(function (c) { return esc(c.label) + ' — ' + esc(c.desc); }).join('; ') + '), or run Ollama and set its address in Settings. ' + (i.binary ? '' : 'Also needs <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>.');
     else if (i && !i.binary && !i.server.running) note = 'Local models need <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>; otherwise use another server.';
     $('ainote').innerHTML = note;
     $('ainote').style.display = note ? '' : 'none';
+  }
+  var DEF = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true }, opts = Object.assign({}, DEF), shown = { models: false, set: false }, dlTimer = null;
+  function fmtMB(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB'; }
+  function saveOpts() { SPSAI.setOptions(opts); try { w.sps.send('storeSet', { key: 'ai_opts', value: opts }); } catch (e) { } }
+  function refreshInfo(cb) { w.sps.send('aiModels').then(function (i) { if (i) { state.info = i; } drawHead(); drawTools(); if (cb) cb(); }); }
+  function pollDl() {
+    clearTimeout(dlTimer);
+    dlTimer = setTimeout(function () { w.sps.send('aiModels').then(function (i) {
+      if (!i) return; state.info = i; var d = i.download || {};
+      if (d.active) { drawTools(); pollDl(); } else { if (d.done) S.toast('Model downloaded'); else if (d.error && d.error !== 'cancelled') S.toast(d.error); drawHead(); drawTools(); }
+    }); }, 1000);
+  }
+  function drawTools() {
+    var i = state.info, c = $('aitools'); if (!c) return;
+    var h = '<div class="airow" style="gap:6px;margin:6px 0"><button class="ghost" id="aitgm">' + (shown.models ? '▾' : '▸') + ' Models (download)</button><button class="ghost" id="aitgs">' + (shown.set ? '▾' : '▸') + ' AI settings</button></div>';
+    if (shown.models && i) {
+      var d = i.download || {};
+      h += '<div class="card">' + i.catalog.map(function (m) {
+        var busy = d.active && d.file === m.file, pct = busy && d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : 0, btn;
+        if (m.installed) btn = '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete the downloaded file">Remove</button>';
+        else if (busy) btn = '<button class="ghost" data-cancel="1">Cancel</button>';
+        else btn = '<button class="primary" data-dl="' + esc(m.file) + '"' + (d.active ? ' disabled' : '') + '>Download</button>';
+        return '<div style="margin:6px 0"><b>' + esc(m.label) + '</b> <span class="mut">· ' + esc(m.desc) + ' · needs about ' + fmtMB(m.ram * 1048576) + ' RAM</span><div style="margin-top:4px">' + btn +
+          (busy ? ' <span class="mut">' + (d.total > 0 ? pct + '% · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : fmtMB(d.got)) + '</span><div style="height:4px;background:rgba(128,128,128,.25);border-radius:2px;margin-top:4px"><div style="height:4px;width:' + pct + '%;background:var(--accent,#4a8cff);border-radius:2px"></div></div>' : '') + '</div></div>';
+      }).join('') + '<div class="mut" style="margin-top:6px">Models come from the official Hugging Face addresses over https and are saved in <code>' + esc(i.dirs[1]) + '</code>. ' + (i.binary ? '' : 'The local engine <code>llama-server</code> is not installed yet at <code>' + esc(i.binaryPath) + '</code>.') + (d.error && !d.active && d.error !== 'cancelled' ? ' <span style="color:#d33">' + esc(d.error) + '</span>' : '') + '</div></div>';
+    }
+    if (shown.set) {
+      function row(label, id, hint, inner) { return '<div style="margin:6px 0"><label for="' + id + '"><b>' + label + '</b></label> ' + inner + '<div class="mut">' + hint + '</div></div>'; }
+      h += '<div class="card">' +
+        row('Context window', 'aio_ctx', 'How much text the model can remember at once (tokens). Bigger = remembers more but uses more RAM and is slower. Applies the next time the model loads.',
+          '<select id="aio_ctx">' + [2048, 4096, 8192, 16384, 32768].map(function (v) { return '<option value="' + v + '"' + (opts.ctx === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>') +
+        row('Messages remembered', 'aio_turns', 'How many earlier messages are sent with each question.', '<input type="number" id="aio_turns" min="1" max="40" value="' + opts.turns + '" style="width:70px">') +
+        row('Automatic trimming', 'aio_trim', 'When a chat gets too long, drop the oldest messages instead of failing.', '<input type="checkbox" id="aio_trim"' + (opts.autoTrim ? ' checked' : '') + '>') +
+        row('Creativity (temperature)', 'aio_temp', 'Low = precise, high = creative. Leave on automatic for the best value per mode.', '<input type="range" id="aio_temp" min="0" max="1.5" step="0.1" value="' + (opts.temp < 0 ? 0.7 : opts.temp) + '"> <span id="aio_tv">' + (opts.temp < 0 ? 'automatic' : opts.temp) + '</span> <button class="ghost" id="aio_ta">Auto</button>') +
+        row('Longest answer (tokens)', 'aio_max', '0 = automatic per mode.', '<input type="number" id="aio_max" min="0" max="8192" step="128" value="' + opts.max + '" style="width:90px">') +
+        row('CPU threads', 'aio_thr', '0 = let the engine decide.', '<input type="number" id="aio_thr" min="0" max="128" value="' + opts.threads + '" style="width:70px">') +
+        '<button class="ghost" id="aio_reset">Reset to defaults</button> <button class="ghost" id="aio_reload" title="Restart the local model with the new context size">Apply &amp; reload model</button></div>';
+    }
+    c.innerHTML = h;
+    $('aitgm').onclick = function () { shown.models = !shown.models; drawTools(); if (shown.models) refreshInfo(); };
+    $('aitgs').onclick = function () { shown.set = !shown.set; drawTools(); };
+    c.querySelectorAll('[data-dl]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('Downloading…'); refreshInfo(pollDl); } }); }; });
+    c.querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownloadCancel').then(function () { refreshInfo(); }); }; });
+    c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { if (!w.confirm('Delete this model file from your computer?')) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { refreshInfo(); }); }; });
+    c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { $('aimodel').value = 'L:' + b.dataset.use; S.session = null; S.toast('Selected'); }; });
+    if (shown.set) {
+      var bind = function (id, fn) { var e = $(id); if (e) e.onchange = function () { fn(e); saveOpts(); }; };
+      bind('aio_ctx', function (e) { opts.ctx = +e.value; }); bind('aio_turns', function (e) { opts.turns = Math.max(1, Math.min(40, +e.value || 12)); });
+      bind('aio_trim', function (e) { opts.autoTrim = e.checked; }); bind('aio_max', function (e) { opts.max = Math.max(0, Math.min(8192, +e.value || 0)); });
+      bind('aio_thr', function (e) { opts.threads = Math.max(0, Math.min(128, +e.value || 0)); });
+      $('aio_temp').oninput = function () { opts.temp = +this.value; $('aio_tv').textContent = this.value; }; $('aio_temp').onchange = saveOpts;
+      $('aio_ta').onclick = function () { opts.temp = -1; saveOpts(); drawTools(); };
+      $('aio_reset').onclick = function () { opts = Object.assign({}, DEF); saveOpts(); drawTools(); };
+      $('aio_reload').onclick = function () { if (state.busy) return; w.sps.send('aiStop').then(function () { if (state.info) state.info.server = { running: false }; S.session = null; drawHead(); S.toast('Model will reload with the new settings on your next message'); }); };
+    }
   }
   function ensureServer() {
     var sel = $('aimodel').value;
@@ -57,7 +112,7 @@
       var file = sel.slice(2);
       if (state.info.server.running && state.info.server.file === file) return Promise.resolve();
       S.toast('Loading model…');
-      return w.sps.send('aiStart', { file: file }).then(function (r) {
+      return w.sps.send('aiStart', { file: file, ctx: opts.ctx, threads: opts.threads }).then(function (r) {
         if (r.error) throw new Error(r.error);
         state.info.server = { running: true, port: r.port, key: r.key, file: file };
         var cfg = cfgFrom(state.info), t0 = Date.now();
@@ -110,9 +165,10 @@
     $('aimem').onclick = function () { w.sps.send('aiMemory', { op: 'clear' }).then(function () { S.toast('Memory cleared'); }); };
     $('aipg').onchange = function () { state.usePage = this.checked; };
     $('aimodel').onchange = function () { S.session = null; };
+    w.sps.send('storeGet', { key: 'ai_opts' }).then(function (v) { if (v && v.value) { opts = Object.assign({}, DEF, v.value); } SPSAI.setOptions(opts); drawTools(); }).catch(function () { });
     w.sps.send('storeGet', { key: 'ai_chat' }).then(function (v) { if (v && v.value) { state.mode = SPSAI.MODES.indexOf(v.value.mode) >= 0 ? v.value.mode : 'chat'; if (!state.msgs.length) state.msgs = (v.value.msgs || []).map(function (x) { x.live = false; x.ask = null; return x; }); } return w.sps.send('aiModels'); })
-      .then(function (i) { state.info = i || { found: [], catalog: [], dirs: ['?'], server: {}, url: '', binary: false }; drawHead(); draw(); });
-    drawHead(); draw();
+      .then(function (i) { state.info = i || { found: [], catalog: [], dirs: ['?', '?'], server: {}, url: '', binary: false }; drawHead(); draw(); drawTools(); if (i && i.download && i.download.active) pollDl(); });
+    drawHead(); draw(); drawTools();
   }
   w.SPSAIPanel = { mount: mount, _state: state };
 })(window);

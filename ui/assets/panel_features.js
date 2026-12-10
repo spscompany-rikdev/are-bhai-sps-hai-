@@ -9,18 +9,30 @@ function uiPrompt(msg,def,secret){return modal('<div style="margin-bottom:8px;wh
 function ask(msg,fn){uiConfirm(msg).then(function(y){if(y)fn()})}
 
 /* ---------- downloads ---------- */
+var dlSig="";
 function drawDownloads(L){
+  /* progress ticks arrive many times a second: when only the numbers changed, update the bar and the text in place instead of rebuilding the whole list (that rebuild made the card flicker) */
+  var sig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+  if(sig===dlSig&&$("main").querySelector("[data-bar],[data-pct]")){
+    L.forEach(function(d){
+      var bar=$("main").querySelector('[data-bar="'+d.id+'"]');if(bar)bar.style.width=Math.max(2,d.percent)+"%";
+      var t=$("main").querySelector('[data-pct="'+d.id+'"]');
+      if(t&&d.state==="progress")t.textContent=d.percent+"%"+(d.total>0?" \u00b7 "+fmtBytes(d.bytes)+" of "+fmtBytes(d.total):"");
+    });
+    return;
+  }
+  dlSig=sig;
   var h=L.length?'<button class="ghost" id="dlclr" style="margin-bottom:8px">Clear finished</button>':'<div class="mut">No downloads yet. Files you download appear here. Programs (.exe, .msi…) get a warning first.</div>';
   L.slice().reverse().forEach(function(d){
     var st=d.state==="progress"?d.percent+"%"+(d.total>0?" · "+fmtBytes(d.bytes)+" of "+fmtBytes(d.total):""):d.state==="paused"?"Paused":d.state==="done"?"Done":d.state==="failed"?"Failed":"Cancelled";
     var btn=function(a,i,t){return'<button class="btn-i" data-dl="'+a+'" data-id="'+d.id+'" title="'+t+'">'+icon(i,16)+'</button>'};
     var acts=d.state==="progress"?btn("dlPause","pause","Pause")+btn("dlCancel","close","Cancel"):d.state==="paused"?btn("dlResume","play","Resume")+btn("dlCancel","close","Cancel"):d.state==="done"?btn("dlOpen","external","Open")+btn("dlShow","folder","Show in folder")+btn("dlDelete","trash","Delete file")+btn("dlRemove","close","Remove from list"):btn("dlRemove","close","Remove from list");
     h+='<div class="card" style="padding:10px 12px"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">'+esc(d.name)+'</span>'+acts+'</div>'+
-      (d.state==="progress"||d.state==="paused"?'<div style="height:5px;border-radius:3px;background:var(--line);margin:8px 0 4px;overflow:hidden"><div style="height:100%;width:'+Math.max(2,d.percent)+'%;background:var(--acc)"></div></div>':'')+'<div class="mut" style="font-size:12px">'+esc(st)+' · '+esc((d.url.split("/")[2]||""))+({clean:' · <span style="color:var(--ok)">virus scan: clean</span>',scanning:' · scanning…',threat:' · <b style="color:var(--bad)">virus found</b>',failed:'',unavailable:' · no virus scanner on this system',warning:' · <b style="color:var(--warn,#b26a00)">scan: check this file</b>',checked:' · content scan: clean',trusted:' · trusted site, not scanned'}[d.scan]||'')+'</div></div>'});
+      (d.state==="progress"||d.state==="paused"?'<div style="height:5px;border-radius:3px;background:var(--line);margin:8px 0 4px;overflow:hidden"><div data-bar="'+d.id+'" style="height:100%;width:'+Math.max(2,d.percent)+'%;background:var(--acc)"></div></div>':'')+'<div class="mut" style="font-size:12px"><span data-pct="'+d.id+'">'+esc(st)+'</span> · '+esc((d.url.split("/")[2]||""))+({clean:' · <span style="color:var(--ok)">virus scan: clean</span>',scanning:' · scanning…',threat:' · <b style="color:var(--bad)">virus found</b>',failed:'',unavailable:' · no virus scanner on this system',warning:' · <b style="color:var(--warn,#b26a00)">scan: check this file</b>',checked:' · content scan: clean',trusted:' · trusted site, not scanned'}[d.scan]||'')+'</div></div>'});
   $("main").innerHTML=h;
   $("main").querySelectorAll("[data-dl]").forEach(function(b){b.onclick=function(){var a=b.dataset.dl;var run=function(){send(a,{id:+b.dataset.id}).then(function(){if(a==="dlRemove"||a==="dlDelete")send("dlList").then(drawDownloads)}).catch(function(e){toast(e.message)})};if(a==="dlDelete")ask("Delete this file from your computer?",run);else run()}});
   var c=$("dlclr");if(c)c.onclick=function(){var chain=Promise.resolve();L.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){chain=chain.then(function(){return send("dlRemove",{id:d.id})})});chain.then(function(){send("dlList").then(drawDownloads)})}}
-function vDownloads(){send("dlList").then(function(L){drawDownloads(L||[])})}
+function vDownloads(){dlSig="";send("dlList").then(function(L){drawDownloads(L||[])})}
 sps.on("downloads",function(L){if(cur==="downloads")drawDownloads(L)});
 
 /* ---------- passwords ---------- */

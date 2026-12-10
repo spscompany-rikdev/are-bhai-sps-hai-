@@ -55,10 +55,15 @@ void ResolveTrace(const std::string& data) {
   const std::string tp = data + "/crash_trace.txt", sp = sps::platform::ExeDir() + "/sps_symbols.txt";
   std::ifstream t(tp);
   if (!t) return;
-  std::vector<std::string> lines; std::string l; bool done = false;
-  while (std::getline(t, l)) { if (l.find("== resolved") != std::string::npos) done = true; lines.push_back(l); }
+  // Only the part after the LAST "== resolved" marker is new: earlier versions stopped at the first marker, so every crash after the first one was never named.
+  std::vector<std::string> lines; std::string l; bool fresh = false;
+  while (std::getline(t, l)) {
+    if (l.find("== resolved") != std::string::npos) { lines.clear(); fresh = false; continue; }
+    lines.push_back(l);
+    if (l.find("SPS Browser.dll rva 0x") != std::string::npos) fresh = true;
+  }
   t.close();
-  if (done || lines.empty()) return;
+  if (!fresh || lines.empty()) return;
   std::ifstream sf(sp);
   if (!sf) return;
   std::vector<std::pair<unsigned long long, std::string>> syms;
@@ -76,6 +81,26 @@ void ResolveTrace(const std::string& data) {
     auto it = std::upper_bound(syms.begin(), syms.end(), std::make_pair(rva, std::string("\x7f")));
     if (it != syms.begin()) { --it; o << "0x" << std::hex << rva << std::dec << " = " << it->second << " +0x" << std::hex << (rva - it->first) << std::dec << "\n"; }
   }
+}
+
+// Chromium starts its GPU (and other) helper processes in a Windows AppContainer, which can only read folders that grant access to
+// "ALL APPLICATION PACKAGES". A folder inside the user's profile (our per-user install, or an unzipped copy) does not, so the helper could not be started
+// ("GPU process launch failed: error_code=18") on PCs with a real graphics card. Chrome's own installer sets the same read-only rights. Done once per folder.
+void GrantAppContainerRead(const std::string& dir, const std::string& data) {
+  const std::string marker = data + "/appcontainer_acl.txt";
+  { std::ifstream m(marker); std::string d; if (m && std::getline(m, d) && d == dir) return; }
+  char sys[MAX_PATH] = {};
+  if (!GetSystemDirectoryA(sys, MAX_PATH)) return;
+  std::string d = dir;
+  for (char& c : d) if (c == '/') c = '\\';
+  std::string cmd = std::string("\"") + sys + "\\icacls.exe\" \"" + d + "\" /grant *S-1-15-2-1:(OI)(CI)(RX) *S-1-15-2-2:(OI)(CI)(RX) /T /C /Q";
+  STARTUPINFOA si = {}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
+  PROCESS_INFORMATION pi = {};
+  if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return;
+  const DWORD w = WaitForSingleObject(pi.hProcess, 60000);
+  DWORD code = 1; GetExitCodeProcess(pi.hProcess, &code);
+  CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+  if (w == WAIT_OBJECT_0 && code == 0) { std::ofstream m(marker, std::ios::trunc); m << dir << "\n"; }
 }
 
 int RunMain(HINSTANCE inst, void* sandbox_info) {
@@ -96,6 +121,7 @@ int RunMain(HINSTANCE inst, void* sandbox_info) {
   std::string home = pn ? prof : data;
   for (char& c : home) if (c == '\\') c = '/';
   const auto opts = sps::sandbox::LoadOptions(store.str(), sps::platform::ExeDir(), data, sps::platform::DownloadsDir(), home);
+  GrantAppContainerRead(sps::platform::ExeDir(), data);
   const bool safe = sps::sandbox::StartupBegin(data);
   const auto sbx = safe ? sps::sandbox::SafeModeResult(data) : sps::sandbox::Enter(opts, 0, nullptr);
   sps::SetSandboxStatus(sps::sandbox::StatusJson(opts, sbx));

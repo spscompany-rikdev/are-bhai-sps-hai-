@@ -264,6 +264,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string agent_error_;
   std::vector<Tab> tabs_;
   std::map<int, DevCb> dev_pending_;
+  bool gone_ = false;   // OnWindowGone() ran
   int active_ = -1, next_id_ = 1, dev_id_ = 1000;
   bool ui_ready_ = false, panel_ready_ = false, panel_open_ = false;
   std::string panel_name_, notice_, notice_tip_;

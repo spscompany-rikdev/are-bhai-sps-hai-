@@ -114,6 +114,7 @@ int main(int argc, char* argv[]) {
 
     const char* home = std::getenv("HOME");
     const std::string data = std::string(home ? home : ".") + "/.sps-browser";
+    sps::platform::InstallCrashTrace(data);
     const int cdp = sps::CdpPortFromStore(data);
     CefRefPtr<sps::App> app = new sps::App(SPS_VERSION, data, cdp);
 

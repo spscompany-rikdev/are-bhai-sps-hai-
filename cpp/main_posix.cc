@@ -19,6 +19,7 @@ int main(int argc, char* argv[]) {
   CefRefPtr<sps::App> app = new sps::App(SPS_VERSION, data, cdp);
   int code = CefExecuteProcess(args, app, nullptr);
   if (code >= 0) return code;
+  sps::platform::InstallCrashTrace(data);
   std::stringstream store;
   { std::ifstream f(data + "/store.json", std::ios::binary); store << f.rdbuf(); }
   const auto opts = sps::sandbox::LoadOptions(store.str(), sps::platform::ExeDir(), data, sps::platform::DownloadsDir(), home ? home : ".");

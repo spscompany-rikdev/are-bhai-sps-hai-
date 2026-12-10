@@ -10,6 +10,7 @@
 #include "agent.h"
 #include "ai_core.h"
 #include "include/cef_parser.h"
+#include "include/cef_urlrequest.h"
 #include "platform.h"
 #include "safety.h"
 #include "shell.h"
@@ -75,6 +76,40 @@ bool Spawn(const std::vector<std::string>& argv, std::string* err) {
 #endif
   return true;
 }
+
+// ---- model download: streams a catalog model (official Hugging Face address only) into <data>/local_ai/models ----
+struct ModelDl {
+  std::string file, part, dest, error; long long got = 0, total = 0; bool active = false, done = false;
+  CefRefPtr<CefURLRequest> req;
+} g_dl;
+class DlClient : public CefURLRequestClient {
+ public:
+  explicit DlClient(std::string part) : out_(part, std::ios::binary | std::ios::trunc) {}
+  void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
+    out_.close();
+    std::error_code ec;
+    const bool good = r->GetRequestStatus() == UR_SUCCESS && r->GetResponse() && r->GetResponse()->GetStatus() == 200 && !failed_ && g_dl.active;
+    if (good && fs::file_size(g_dl.part, ec) > 50ull * 1024 * 1024) {
+      fs::rename(g_dl.part, g_dl.dest, ec);
+      if (ec) g_dl.error = "could not save the model file"; else g_dl.done = true;
+    } else {
+      if (g_dl.error.empty() && g_dl.active) g_dl.error = "download failed (check your internet connection and free disk space)";
+      fs::remove(g_dl.part, ec);
+    }
+    g_dl.active = false; g_dl.req = nullptr;
+  }
+  void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t cur, int64_t total) override { g_dl.got = cur; g_dl.total = total; }
+  void OnDownloadData(CefRefPtr<CefURLRequest>, const void* d, size_t n) override {
+    if (failed_ || !out_) return;
+    out_.write(static_cast<const char*>(d), static_cast<std::streamsize>(n));
+    if (!out_) { failed_ = true; g_dl.error = "disk is full or the folder is not writable"; }
+  }
+  bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override { return false; }
+ private:
+  std::ofstream out_; bool failed_ = false;
+  IMPLEMENT_REFCOUNTING(DlClient);
+};
 std::string Jb(bool b) { return b ? "true" : "false"; }
 }  // namespace
 
@@ -118,6 +153,8 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     }
     CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
     const bool up = g_server.Alive();
+    o << "],\"download\":{\"active\":" << Jb(g_dl.active) << ",\"file\":" << JsonEscape(g_dl.file) << ",\"got\":" << g_dl.got << ",\"total\":" << g_dl.total
+      << ",\"done\":" << Jb(g_dl.done) << ",\"error\":" << JsonEscape(g_dl.error) << "},\"x\":[";
     o << "],\"server\":{\"running\":" << Jb(up) << ",\"port\":" << (up ? g_server.port : 0) << ",\"key\":" << JsonEscape(up ? g_server.key : "") << ",\"file\":" << JsonEscape(up ? g_server.file : "")
       << "},\"url\":" << JsonEscape(s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1")
       << ",\"model\":" << JsonEscape(s->HasKey("ai_model") ? s->GetString("ai_model").ToString() : "") << "}";
@@ -134,10 +171,35 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     g_server.Stop();
     g_server.port = RandomPort(); g_server.key = RandomHex(24); g_server.file = file;
     std::vector<std::string> argv = {bin};
-    for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, m->HasKey("ctx") ? m->GetInt("ctx") : 4096, 0)) argv.push_back(a);
+    for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, m->HasKey("ctx") ? m->GetInt("ctx") : 4096, m->HasKey("threads") ? m->GetInt("threads") : 0)) argv.push_back(a);
     std::string e;
     if (!Spawn(argv, &e)) { g_server.Reset(); return err(e); }
     return ok("{\"port\":" + std::to_string(g_server.port) + ",\"key\":" + JsonEscape(g_server.key) + "}");
+  }
+  if (cmd == "aiDownload") {
+    const std::string file = Str(m, "file"), url = ai::ModelUrl(file);
+    if (url.empty()) return err("that model is not in the download list");
+    if (g_dl.active) return err("another model is already downloading");
+    std::error_code ec;
+    const std::string dir = mdirs[1];
+    fs::create_directories(dir, ec);
+    if (ec) return err("could not create the models folder");
+    g_dl = ModelDl(); g_dl.file = file; g_dl.dest = dir + "/" + file; g_dl.part = g_dl.dest + ".part"; g_dl.active = true;
+    CefRefPtr<CefRequest> req = CefRequest::Create();
+    req->SetURL(url); req->SetMethod("GET"); req->SetFlags(UR_FLAG_SKIP_CACHE);
+    g_dl.req = CefURLRequest::Create(req, new DlClient(g_dl.part), nullptr);
+    return ok("{\"started\":true}");
+  }
+  if (cmd == "aiDownloadCancel") {
+    if (g_dl.active && g_dl.req) { g_dl.error = "cancelled"; CefRefPtr<CefURLRequest> r = g_dl.req; g_dl.active = false; r->Cancel(); }
+    return ok("{}");
+  }
+  if (cmd == "aiDeleteModel") {
+    const std::string file = Str(m, "file");
+    if (ai::ModelUrl(file).empty()) return err("only downloaded catalog models can be removed here");
+    if (g_server.Alive() && g_server.file == file) g_server.Stop();
+    std::error_code ec; fs::remove(mdirs[1] + "/" + file, ec);
+    return ok("{}");
   }
   if (cmd == "aiStop") { g_server.Stop(); return ok("{}"); }
 

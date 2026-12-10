@@ -237,9 +237,9 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
       if (a->GetSize() == 1 && f && f->IsMain()) shell_->OnPageCommand(b, a->GetString(0));
       return true;
     }
-    return shell_->router()->OnProcessMessageReceived(b, f, src, m);
+    return shell_->router() && shell_->router()->OnProcessMessageReceived(b, f, src, m);
   }
-  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { shell_->router()->OnBeforeClose(b); }
+  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
 
   void OnAddressChange(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, const CefString& url) override {
     if (!f->IsMain()) return;
@@ -276,7 +276,7 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
     shell_->OnTabCrashed(b, static_cast<int>(status), error_string.ToString());
   }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRefPtr<CefRequest> req, bool user_gesture, bool is_redirect) override {
-    shell_->router()->OnBeforeBrowse(b, f);
+    if (auto r = shell_->router()) r->OnBeforeBrowse(b, f);
     if (!f->IsMain()) { const std::string su = req->GetURL(); return IsWeb(su) && shell_->NavigationPolicy(b, f, su, user_gesture, is_redirect, std::find(allowed_.begin(), allowed_.end(), HostOf(su)) != allowed_.end()); }
     Shell::Tab* t = shell_->ByBrowser(b);
     if (!t) return false;
@@ -508,7 +508,7 @@ void Shell::Start() {
   {   // first start ever: the welcome tour (once; replay from Help > Take the tour)
     CefRefPtr<CefValue> done = store_.Get("tour_done");
     if (!(done && done->GetType() == VTYPE_BOOL && done->GetBool()))
-      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->OpenTab("sps://tour", true, false); }, CefRefPtr<Shell>(this)), 1200);
+      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->OpenInternal("sps://tour"); }, CefRefPtr<Shell>(this)), 1200);
   }
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->ThreatWatchRun(false); }, CefRefPtr<Shell>(this)), 90000);
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { CefRefPtr<CefValue> r = s->store_.Get("update_ready"); if (r && r->GetType() == VTYPE_DICTIONARY) s->EmitBar("updready", "perm", "SPS Browser " + r->GetDictionary()->GetString("version").ToString() + " is ready. It installs by itself when you close the browser, or now.", {"Restart and update", "Later"}); }, CefRefPtr<Shell>(this)), 15000);
@@ -584,6 +584,8 @@ bool Shell::IsTrusted(CefRefPtr<CefBrowser> b) {
 }
 
 int Shell::OpenTab(const std::string& url, bool activate, bool priv) {
+  // "sps://name" is not a scheme Chromium can load (ERR_UNKNOWN_URL_SCHEME): open our own page instead
+  if (!url.empty() && internal::IsSpsUrl(url)) { OpenInternal(url); return active_; }
   const bool blank = url.empty();
   CefBrowserSettings bs;
   if (!Setting("load_images", true)) bs.image_loading = STATE_DISABLED;
@@ -762,7 +764,7 @@ void Shell::EmitTo(CefRefPtr<CefBrowserView> v, const std::string& event, const 
   b->GetMainFrame()->ExecuteJavaScript("window.sps&&sps.emit(" + JsonEscape(event) + "," + json + ")", "", 0);
 }
 void Shell::PushState() {
-  if (!ui_ready_) return;
+  if (!ui_ready_ || gone_) return;
   const std::string s = StateJson();
   EmitTo(chrome_view_, "state", s);
   EmitTo(side_view_, "state", s);
@@ -1052,6 +1054,7 @@ bool Shell::CanCloseAll() {
 std::vector<Shell*> Shell::ShellsOpen() { return g_shells; }
 
 void Shell::OnWindowGone() {
+  gone_ = true;   // callbacks that still arrive while the tabs close must not touch the UI or the store
   { std::ofstream tr(data_dir_ + "/crash_trace.txt", std::ios::app); tr << "window closed (" << g_shells.size() << " window(s) open before)\n"; }
   if (g_shells.size() > 1 && !app_mode_) RememberClosedWindow();
   if (g_shells.size() <= 1) InstallReadyUpdateOnQuit();   // a downloaded update installs silently when the last window closes

@@ -422,10 +422,10 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 
 | Setting | Key | Default | Status |
 |---|---|---|---|
-| Tab sleep enabled | `tab_sleep_enabled` | `true` | live |
+| Tab sleep enabled | `tab_sleep_enabled` | `false` | live |
 | Tab sleep minutes | `tab_sleep_minutes` | `15` | live |
 | Tab memory limit | `tab_memory_limit` | `50` | live |
-| Memory saver | `memory_saver` | `true` | live |
+| Memory saver | `memory_saver` | `false` | live |
 | Energy saver | `energy_saver` | `false` | live |
 | Hardware accel | `hardware_accel` | `true` | restart |
 | Safe graphics mode (no GPU) | `safe_graphics` | `false` | restart |

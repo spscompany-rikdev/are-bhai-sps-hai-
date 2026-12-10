@@ -19,6 +19,28 @@
     sp_think: { t: 0.6, rp: 1.0, max: 2500, label: 'Special · thinking' },
     sp_work: { t: 0.2, rp: 1.05, max: 3072, label: 'Special · working' }
   };
+  /* user controls (AI panel -> Settings): context window, how much history is sent, creativity, answer length */
+  var OPTS = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true };
+  function setOptions(o) {
+    o = o || {};
+    function num(v, lo, hi, d) { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
+    OPTS.ctx = Math.round(num(o.ctx, 512, 32768, 4096)); OPTS.threads = Math.round(num(o.threads, 0, 128, 0));
+    OPTS.turns = Math.round(num(o.turns, 1, 40, 12)); OPTS.temp = num(o.temp, -1, 2, -1); OPTS.max = Math.round(num(o.max, 0, 8192, 0));
+    OPTS.autoTrim = o.autoTrim !== false;
+    return OPTS;
+  }
+  /* rough size of a message list in tokens (about 3.5 characters per token) */
+  function estTokens(msgs) { var n = 0; msgs.forEach(function (m) { n += Math.ceil(String(m.content || '').length / 3.5) + 4; }); return n; }
+  /* keeps the system prompt and the newest messages so that prompt + answer fit inside the context window */
+  function fitContext(msgs, ctx, reserve) {
+    var budget = Math.max(256, ctx - reserve), out = msgs.slice();
+    while (out.length > 2 && estTokens(out) > budget) out.splice(1, 1);
+    if (estTokens(out) > budget && out.length) {   /* last resort: shorten the biggest message, never the user's newest line */
+      var cut = out[0], keep = Math.max(200, budget * 3 - String(out[out.length - 1].content || '').length);
+      if (String(cut.content).length > keep) out[0] = Object.assign({}, cut, { content: String(cut.content).slice(0, keep) });
+    }
+    return out;
+  }
   var MODE_KINDS = {
     chat: ['safe', 'browser', 'net'],
     agent: ['safe', 'browser', 'net', 'os_read', 'os_write'],
@@ -152,7 +174,9 @@
   /* streams one completion; onDelta(fullTextSoFar); returns final text. Honest errors, abortable. */
   async function complete(cfg, messages, phase, onDelta, signal) {
     var e = endpointOf(cfg), P = PHASE[phase] || PHASE.chat;
-    var body = { model: e.model || 'local', messages: messages, stream: true, temperature: P.t, max_tokens: P.max, repeat_penalty: P.rp };
+    var maxTok = OPTS.max > 0 ? OPTS.max : P.max;
+    if (OPTS.autoTrim) { maxTok = Math.min(maxTok, Math.max(128, OPTS.ctx - 1024)); messages = fitContext(messages, OPTS.ctx, maxTok); }
+    var body = { model: e.model || 'local', messages: messages, stream: true, temperature: OPTS.temp >= 0 ? OPTS.temp : P.t, max_tokens: maxTok, repeat_penalty: P.rp };
     var r;
     try {
       r = await fetch(e.base + '/chat/completions', { method: 'POST', signal: signal, headers: Object.assign({ 'Content-Type': 'application/json' }, e.key ? { Authorization: 'Bearer ' + e.key } : {}), body: JSON.stringify(body) });
@@ -282,7 +306,7 @@
     if (MODES.indexOf(mode) < 0) mode = 'chat';
     ctx = ctx || {}; this.abort = new AbortController(); var small = this.small;
     this.history.push({ role: 'user', content: text });
-    var past = this.history.slice(-12, -1);
+    var past = this.history.slice(-(OPTS.turns + 1), -1);
     var out;
     try {
       if (mode === 'special') {
@@ -314,5 +338,5 @@
 
   return { MODES: MODES, MODE_INFO: MODE_INFO, PHASE: PHASE, TOOLS: TOOLS, MODE_KINDS: MODE_KINDS, toolsFor: toolsFor, toolPrompt: toolPrompt, systemPrompt: systemPrompt,
     splitThink: splitThink, parseToolCall: parseToolCall, calc: calc, htmlToText: htmlToText, parseSearch: parseSearch, isPrivateHost: isPrivateHost,
-    listModels: listModels, complete: complete, Session: Session, NEVER: NEVER };
+    listModels: listModels, complete: complete, setOptions: setOptions, options: OPTS, estTokens: estTokens, fitContext: fitContext, Session: Session, NEVER: NEVER };
 });
