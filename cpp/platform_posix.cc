@@ -52,6 +52,7 @@ std::string FileUrl(const std::string& path) {
   return o;
 }
 void StyleWindow(void*) {}
+void SetWindowIconFile(void*, const std::string&) {}
 std::string DownloadsDir() { const char* h = getenv("HOME"); return std::string(h ? h : ".") + "/Downloads"; }
 static void Spawn(const std::string& a) { if (fork() == 0) { execlp("xdg-open", "xdg-open", a.c_str(), static_cast<char*>(nullptr)); _exit(127); } }
 void OpenPath(const std::string& p) { Spawn(p); }

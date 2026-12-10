@@ -7,6 +7,7 @@ namespace sps::platform {
 void InstallCrashTrace(const std::string& data_dir);   // Linux/macOS: signal handler that writes <data>/crash_trace.txt (Windows does this in main_win.cc)
 std::string ExeDir();                 // directory of the running executable, '/' separators
 std::string FileUrl(const std::string& path);  // "C:/Program Files/x" -> "file:///C:/Program%20Files/x"
+void SetWindowIconFile(void* native_window, const std::string& ico_path); // gives a window (DevTools, extension pop-ups) the SPS icon instead of the engine's default
 void StyleWindow(void* native_window); // Windows 11: rounded corners, caption colour = toolbar colour, dark title bar when the OS is dark
 std::string DownloadsDir();            // the user's Downloads folder ('/' separators)
 void OpenPath(const std::string& path);      // open a file with its default program

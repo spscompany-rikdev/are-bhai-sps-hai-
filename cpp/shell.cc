@@ -13,6 +13,7 @@
 #include "include/cef_task.h"
 #include "include/cef_version.h"
 #include "include/views/cef_box_layout.h"
+#include "include/views/cef_browser_view.h"
 #include "include/views/cef_fill_layout.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
@@ -238,6 +239,19 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
       return true;
     }
     return shell_->router() && shell_->router()->OnProcessMessageReceived(b, f, src, m);
+  }
+  void OnAfterCreated(CefRefPtr<CefBrowser> b) override {
+    // DevTools, extension pop-ups and other extra windows would show the engine's default icon: give them the SPS logo
+    if (!b || !b->GetHost()) return;
+    const std::string dir = platform::ExeDir();
+    if (CefRefPtr<CefBrowserView> bv = CefBrowserView::GetForBrowser(b)) {
+      if (CefRefPtr<CefWindow> win = bv->GetWindow()) {
+        CefRefPtr<CefImage> icon = CefImage::CreateImage();
+        std::ifstream f(dir + "/assets/logo_256.png", std::ios::binary); std::stringstream ss; ss << f.rdbuf(); const std::string png = ss.str();
+        if (!png.empty() && icon->AddPNG(1.0f, png.data(), png.size())) { win->SetWindowIcon(icon); win->SetWindowAppIcon(icon); }
+      }
+    }
+    platform::SetWindowIconFile(reinterpret_cast<void*>(b->GetHost()->GetWindowHandle()), dir + "/assets/sps.ico");
   }
   void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
 

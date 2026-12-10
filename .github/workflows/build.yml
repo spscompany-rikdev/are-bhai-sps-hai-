@@ -188,6 +188,13 @@ jobs:
         run: |
           PKG="dist/SPS Browser"; [[ "${{ runner.os }}" == "macOS" ]] && PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
           python3 tools/make_manifest.py "$PKG"
+      - name: Linux - folder name without a space
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # Chromium starts its setuid sandbox helper through a command line that is split at spaces: a folder called "SPS Browser" makes it try to run ".../SPS"
+          # (zygote exit code 127). So the Linux folder has no space; Chromium's sandbox stays fully on.
+          mv "dist/SPS Browser" "dist/SPS-Browser"
       - name: macOS - sign the app (ad-hoc) so that it starts on Apple silicon
         if: runner.os == 'macOS'
         shell: bash
@@ -202,6 +209,7 @@ jobs:
         run: |
           mkdir -p out; V="${{ needs.meta.outputs.version }}"
           if [[ "${{ runner.os }}" == "Windows" ]]; then pwsh -c "Compress-Archive -Path 'dist\\SPS Browser' -DestinationPath 'out\\SPS_Browser_${{ matrix.id }}_v$V.zip'"
+          elif [[ "${{ runner.os }}" == "Linux" ]]; then tar -C dist -czf "out/SPS_Browser_${{ matrix.id }}_v$V.tar.gz" "SPS-Browser"
           else tar -C dist -czf "out/SPS_Browser_${{ matrix.id }}_v$V.tar.gz" "SPS Browser"; fi
       - name: Windows installer (Inno Setup)
         if: runner.os == 'Windows'
@@ -256,7 +264,7 @@ jobs:
         if: ${{ !cancelled() && startsWith(matrix.id, 'linux-') }}
         run: |
           sudo apt-get install -y -qq xvfb
-          D="$PWD/dist/SPS Browser"; sudo chown root "$D/chrome-sandbox" 2>/dev/null && sudo chmod 4755 "$D/chrome-sandbox" 2>/dev/null || true
+          D="$PWD/dist/SPS-Browser"; sudo chown root "$D/chrome-sandbox" 2>/dev/null && sudo chmod 4755 "$D/chrome-sandbox" 2>/dev/null || true
           xvfb-run -a bash tools/smoke_posix.sh "$D/sps_browser" "$D"
       - name: "Smoke test, macOS (starts, stays alive 20 s, has helper processes)"
         if: ${{ !cancelled() && runner.os == 'macOS' }}

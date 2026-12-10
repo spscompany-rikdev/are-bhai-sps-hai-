@@ -61,7 +61,8 @@ bool BwrapWorks(const std::string& bwrap) {
 #if defined(__linux__)
 bool ChromiumSandboxUsable(const std::string& exe_dir) {
   struct stat st;
-  if (stat((exe_dir + "/chrome-sandbox").c_str(), &st) == 0 && st.st_uid == 0 && (st.st_mode & S_ISUID)) return true;
+  // Chromium starts the setuid helper through a command line that is split at spaces, so a folder name with a space cannot use it.
+  if (exe_dir.find(' ') == std::string::npos && stat((exe_dir + "/chrome-sandbox").c_str(), &st) == 0 && st.st_uid == 0 && (st.st_mode & S_ISUID)) return true;
   const pid_t pid = fork();
   if (pid < 0) return true;                       // cannot test: do not weaken anything
   if (pid == 0) _exit(unshare(CLONE_NEWUSER) == 0 ? 0 : 1);

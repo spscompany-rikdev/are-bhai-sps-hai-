@@ -61,6 +61,27 @@ void StyleWindow(void* native) {
   const COLORREF txt = dark ? RGB(0xec, 0xee, 0xf2) : RGB(0x1b, 0x1d, 0x22);
   DwmSetWindowAttribute(h, 36 /*DWMWA_TEXT_COLOR*/, &txt, sizeof(txt));
 }
+static std::wstring WideEarly(const std::string& s) {
+  if (s.empty()) return L"";
+  const int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0);
+  std::wstring w(static_cast<size_t>(len), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), w.data(), len);
+  return w;
+}
+void SetWindowIconFile(void* native, const std::string& ico) {
+  HWND h = static_cast<HWND>(native);
+  if (!h || ico.empty()) return;
+  HWND root = GetAncestor(h, GA_ROOT); if (root) h = root;
+  static HICON big = nullptr, small = nullptr; static std::string loaded;
+  if (loaded != ico) {
+    const std::wstring wp = WideEarly(ico);
+    big = static_cast<HICON>(LoadImageW(nullptr, wp.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE));
+    small = static_cast<HICON>(LoadImageW(nullptr, wp.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
+    loaded = ico;
+  }
+  if (big) SendMessageW(h, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
+  if (small) SendMessageW(h, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small));
+}
 static std::string Utf8(const std::wstring& ws) {
   const int len = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), static_cast<int>(ws.size()), nullptr, 0, nullptr, nullptr);
   std::string s(static_cast<size_t>(len), '\0');

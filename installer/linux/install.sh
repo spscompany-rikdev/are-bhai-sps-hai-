@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs SPS Browser for the current user from the unpacked tar.gz (run from the "SPS Browser" folder or give its path).
+# Installs SPS Browser for the current user from the unpacked tar.gz (run from the "SPS-Browser" folder or give its path).
 #   installer/linux/install.sh [folder]      install, register the menu entry and web link / file types
 #   installer/linux/install.sh --set-default also make it the default browser
 #   installer/linux/install.sh --uninstall   remove everything this script created
@@ -21,11 +21,11 @@ if [[ "${1:-}" == "--uninstall" ]]; then
 fi
 
 SRC="${1:-}"
-if [[ "$SRC" == "--set-default" || -z "$SRC" ]]; then   # run from inside the unpacked "SPS Browser" folder, or from installer/linux of the source tree
+if [[ "$SRC" == "--set-default" || -z "$SRC" ]]; then   # run from inside the unpacked "SPS-Browser" folder, or from installer/linux of the source tree
   HERE="$(cd "$(dirname "$0")" && pwd)"
   if [[ -x "$HERE/sps_browser" ]]; then SRC="$HERE"; else SRC="$(cd "$HERE/../.." && pwd)"; fi
 fi
-[[ -x "$SRC/sps_browser" ]] || { echo "Cannot find the program 'sps_browser' in $SRC. Run this script from the unpacked 'SPS Browser' folder."; exit 1; }
+[[ -x "$SRC/sps_browser" ]] || { echo "Cannot find the program 'sps_browser' in $SRC. Run this script from the unpacked 'SPS-Browser' folder."; exit 1; }
 SET_DEFAULT=0; for a in "$@"; do [[ "$a" == "--set-default" ]] && SET_DEFAULT=1; done
 
 mkdir -p "$APP_DIR" "$(dirname "$BIN")" "$(dirname "$DESK")" "$ICON_DIR"
