@@ -156,9 +156,10 @@ function drawTabs(){
 }
 /* ---- height: the chrome view grows for find bar / notification bar / menus (C++ clamps 90..440) ---- */
 var lastH=0,bmShown=false;
-function reportHeight(){var U=window.SPS_UI||{};var base=(U.vertical?0:42)+48+(bmShown?32:0);var h=base+($("find").classList.contains("on")?40:0)+($("nbar").classList.contains("on")?40:0)+($("drop").classList.contains("on")?Math.min(340,$("drop").scrollHeight)+13:0);if(h!==lastH){lastH=h;send("chromeHeight",{h:h})}}
+function reportHeight(){var U=window.SPS_UI||{};var base=(U.vertical?0:42)+48+(bmShown?32:0);var h=base+($("find").classList.contains("on")?40:0)+($("nbar").classList.contains("on")?40:0)+($("drop").classList.contains("on")?Math.ceil($("drop").getBoundingClientRect().height):0);if(h!==lastH){lastH=h;send("chromeHeight",{h:h})}}
 /* ---- drop-down (tab menu, command palette) ---- */
 var dropKind="";
+try{if(window.ResizeObserver)new ResizeObserver(function(){reportHeight()}).observe($("drop"))}catch(e){}
 function closeDrop(){clearInterval(easyT);dropKind="";$("drop").className="";$("drop").innerHTML="";reportHeight()}
 function openDrop(kind,html){dropKind=kind;$("drop").innerHTML='<button class="dx" id="dropx" aria-label="Close" title="Close (Esc)">\u00d7</button><div class="dc">'+html+"</div>";$("dropx").addEventListener("click",function(e){e.stopPropagation();closeDrop()});$("drop").scrollTop=0;$("drop").scrollLeft=0;$("drop").className="on";reportHeight()}
 window.addEventListener("blur",function(){if(dropKind&&dropKind!=="palette")closeDrop()});

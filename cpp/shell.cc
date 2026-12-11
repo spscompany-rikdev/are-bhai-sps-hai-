@@ -155,7 +155,7 @@ class DevObserver : public CefDevToolsMessageObserver {
 class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler, public CefRequestHandler, public CefDownloadHandler,
                public CefLifeSpanHandler, public CefFindHandler, public CefPermissionHandler, public CefResourceRequestHandler, public CefJSDialogHandler, public CefAudioHandler {
  public:
-  explicit Client(CefRefPtr<Shell> s) : shell_(s.get()) {}
+  explicit Client(CefRefPtr<Shell> s) : shell_(s) {}
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
@@ -372,12 +372,16 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
                      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>& extra,
                      bool*) override {
     extra = shell_->ExtraInfoFor("", false);
-    if (Shell::Tab* pt = shell_->ByBrowser(pb)) if (pt->untrusted) return true;   // untrusted-site sandbox: no pop-ups at all
+    if (Shell::Tab* pt = shell_->ByBrowser(pb)) {
+      if (pt->untrusted) return true;   // untrusted-site sandbox: no pop-ups at all
+      // The Chrome Web Store's own "Add to Chrome" button opens a bare engine window that cannot install anything: install into this browser instead
+      if (gesture && shell_->InstallFromStorePage(pt->url)) return true;
+    }
     return !gesture && shell_->Setting("block_popups", true);  // pop-up blocker: only user-initiated windows open
   }
 
  private:
-  Shell* shell_;
+  CefRefPtr<Shell> shell_;   // keeps the window object alive while its browsers are still closing (a raw pointer here crashed when the last tab was closed)
   std::vector<std::string> allowed_;
   IMPLEMENT_REFCOUNTING(Client);
 };
@@ -497,7 +501,16 @@ void Shell::Start() {
   if (Setting("restore_tabs", false) || startup == "last" || (crashed_last_run_ && SettingBool("tab_restore_on_crash"))) {
     CefRefPtr<CefValue> v = store_.Get("session");
     if (v && v->GetType() == VTYPE_LIST) {
-      for (size_t i = 0; i < v->GetList()->GetSize(); ++i) { const std::string u = v->GetList()->GetString(i); if (IsWeb(u)) { OpenTab(u, i == 0); opened = true; } }
+      // Many pages loading at the same moment make the browser lag and the window flicker, and after a crash they can bring the crash back:
+      // the first page opens now, the others follow one by one in the background, and after a crash only the first few come back.
+      const size_t cap = crashed_last_run_ ? (sandbox::CurrentStage() >= 1 ? 3 : 8) : 30;
+      std::vector<std::string> urls;
+      for (size_t i = 0; i < v->GetList()->GetSize() && urls.size() < cap; ++i) { const std::string u = v->GetList()->GetString(i); if (IsWeb(u)) urls.push_back(u); }
+      for (size_t i = 0; i < urls.size(); ++i) {
+        opened = true;
+        if (i == 0) { OpenTab(urls[i], true); continue; }
+        CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> sh, std::string u) { if (!sh->gone_) sh->OpenTab(u, false); }, CefRefPtr<Shell>(this), urls[i]), static_cast<int64_t>(i) * 700);
+      }
       if (opened) ActivateTab(tabs_.front().id);
     }
   }

@@ -6,3 +6,9 @@
   AI settings: context window, messages remembered, automatic trimming, temperature, max answer length, CPU threads, reset, apply & reload.
 - Linux: Chromium's setuid sandbox helper path was split at the space in 'SPS Browser' (zygote exit 127). Linux folder is now 'SPS-Browser'; sandbox stays on.
 - DevTools / extension / pop-up windows now get the SPS icon (Views icon + WM_SETICON on Windows).
+- Windows build fix: `small` is a macro in the Windows headers (platform_win.cc). tools/check_cpp_win.sh now really compiles (it was silently skipping when mingw was missing) and defines `small` like MSVC.
+- crash_trace.txt now also lists return addresses found on the crashing thread's stack ("-- stack scan"): shows who made a bad call when the normal stack walk ends.
+- Restoring old tabs: first tab opens at once, the others one by one (700 ms apart); at most 30 tabs normally, 8 after a crash, 3 after a repeated crash. Less lag and flicker at start.
+- Closing tabs / last tab: the per-window event handler kept only a raw pointer to the window object; it now keeps a reference, so closing tabs can no longer touch a freed window (likely cause of the browser closing itself).
+- Chrome Web Store: the store's own "Add to Chrome" button opened a bare engine window. That pop-up is now cancelled and the extension is downloaded and installed into SPS Browser directly (also available in the Extensions menu: "Add ... to SPS Browser").
+- Three-dot / extensions menu: the view height counted the padding twice (black strip at the bottom); now uses the real height and follows size changes.

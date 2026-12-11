@@ -196,6 +196,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string InstallExtensionFolder(const std::string& src, const std::string& id, const std::string& source, const std::string& store_id);
   std::string SaveCustomExtension(CefRefPtr<CefDictionaryValue> m);
   std::string InstallExtensionData(const std::string& data, const std::string& source);
+  // Installs a Chrome Web Store extension from a store page address (used when the store's own "Add to Chrome" button is clicked).
+  bool InstallFromStorePage(const std::string& page_url);
   void OnFrameLoadEnd(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f);
   void InjectExtensions(Tab* t, CefRefPtr<CefFrame> f, bool start);
   // ---- browser-only SPS VPN (shell_vpn.cc) ----

@@ -307,6 +307,29 @@ std::string Shell::SaveCustomExtension(CefRefPtr<CefDictionaryValue> m) {
 }
 
 // A package in the old SPS format ({"name","code","match","type","icon","show_in_toolbar"}) becomes an extension written here.
+bool Shell::InstallFromStorePage(const std::string& page_url) {
+  std::string id;
+  if (!WebStoreId(page_url, &id)) return false;
+  Notice("Adding the extension …", "Downloading from the Chrome Web Store", false);
+  CefRefPtr<Shell> self(this);
+  FetchText(StoreDownloadUrl(id), 40u * 1024 * 1024, [self, id](bool good, const std::string& body) {
+    if (self->gone_) return;
+    if (!good || body.size() < 64) { self->Notice("Extension not installed", "Could not download it from the Chrome Web Store.", true); return; }
+    std::string zip, err;
+    if (!CrxToZip(body, &zip, &err)) { self->Notice("Extension not installed", err, true); return; }
+    std::error_code ec;
+    const std::string tmp = self->data_dir_ + "/tmp/ext-" + RandomHex(10);
+    if (!ExtractZip(zip, tmp, &err)) { fs::remove_all(tmp, ec); self->Notice("Extension not installed", err, true); return; }
+    const std::string res = self->InstallExtensionFolder(tmp, id, "store", id);
+    fs::remove_all(tmp, ec);
+    CefRefPtr<CefValue> rv = CefParseJSON(res, JSON_PARSER_RFC);
+    const bool ok2 = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->GetBool("ok");
+    const std::string msg = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->HasKey("message") ? rv->GetDictionary()->GetString("message").ToString() : std::string();
+    self->Notice(ok2 ? "Extension installed" : "Extension not installed", msg, !ok2);
+  });
+  return true;
+}
+
 std::string Shell::InstallExtensionData(const std::string& data, const std::string& source) {
   if (!SettingBool("extensions_enabled")) return Msg("Extensions are switched off in Settings.", false);
   if (data.empty()) return Msg("The file is empty.", false);

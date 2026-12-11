@@ -72,15 +72,15 @@ void SetWindowIconFile(void* native, const std::string& ico) {
   HWND h = static_cast<HWND>(native);
   if (!h || ico.empty()) return;
   HWND root = GetAncestor(h, GA_ROOT); if (root) h = root;
-  static HICON big = nullptr, small = nullptr; static std::string loaded;
+  static HICON bigIco = nullptr, smallIco = nullptr; static std::string loaded;
   if (loaded != ico) {
     const std::wstring wp = WideEarly(ico);
-    big = static_cast<HICON>(LoadImageW(nullptr, wp.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE));
-    small = static_cast<HICON>(LoadImageW(nullptr, wp.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
+    bigIco = static_cast<HICON>(LoadImageW(nullptr, wp.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE));
+    smallIco = static_cast<HICON>(LoadImageW(nullptr, wp.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
     loaded = ico;
   }
-  if (big) SendMessageW(h, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
-  if (small) SendMessageW(h, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small));
+  if (bigIco) SendMessageW(h, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(bigIco));
+  if (smallIco) SendMessageW(h, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(smallIco));
 }
 static std::string Utf8(const std::wstring& ws) {
   const int len = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), static_cast<int>(ws.size()), nullptr, 0, nullptr, nullptr);

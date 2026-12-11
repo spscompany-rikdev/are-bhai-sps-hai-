@@ -47,6 +47,29 @@ LONG CALLBACK TraceException(EXCEPTION_POINTERS* ep) {
   void* frames[24] = {};
   const USHORT n = CaptureStackBackTrace(0, 24, frames, nullptr);
   for (USHORT i = 0; i < n; ++i) where(frames[i]);
+  // When the crash jumped to a bad address the normal stack walk ends there. Scan the top of the crashing thread's own stack for return addresses
+  // that point into our modules: the first one after the crash address is the function that made the bad call.
+  {
+    ULONG_PTR sp = 0;
+#if defined(_M_X64)
+    sp = static_cast<ULONG_PTR>(ep->ContextRecord->Rsp);
+#elif defined(_M_ARM64)
+    sp = static_cast<ULONG_PTR>(ep->ContextRecord->Sp);
+#elif defined(_M_IX86)
+    sp = static_cast<ULONG_PTR>(ep->ContextRecord->Esp);
+#endif
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (sp && VirtualQuery(reinterpret_cast<void*>(sp), &mbi, sizeof(mbi)) && mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) {
+      const ULONG_PTR end = reinterpret_cast<ULONG_PTR>(mbi.BaseAddress) + mbi.RegionSize;
+      f << " -- stack scan\n";
+      int shown = 0;
+      for (ULONG_PTR a = sp; a + sizeof(void*) <= end && a < sp + 96 * sizeof(void*) && shown < 12; a += sizeof(void*)) {
+        void* v = *reinterpret_cast<void**>(a);
+        HMODULE m = nullptr;
+        if (v && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(v), &m) && m) { where(v); ++shown; }
+      }
+    }
+  }
   return EXCEPTION_CONTINUE_SEARCH;
 }
 
