@@ -8,7 +8,7 @@
   var LONG = { lockdown_whitelist: 1, emergency_block_domains: 1, custom_css: 1, vpn_conf: 1, trusted_download_domains: 1, popup_exceptions: 1, custom_error_pages_html: 1 };
   CAT.forEach(function (c) { c.items.forEach(function (it) { DEF[it.k] = it.d; ITEM[it.k] = it; }); });
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  function toast(t) { var e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(function () { e.remove(); }, 2600); }
+  function toast(t) { var e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); e.style.pointerEvents = "none"; setTimeout(function () { e.remove(); }, 2600); }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function save(k, v, quiet) {
     V[k] = v;

@@ -307,12 +307,48 @@ std::string Shell::SaveCustomExtension(CefRefPtr<CefDictionaryValue> m) {
 }
 
 // A package in the old SPS format ({"name","code","match","type","icon","show_in_toolbar"}) becomes an extension written here.
+void Shell::RemoveExtension(const std::string& id) {
+  std::error_code ec;
+  CefRefPtr<CefListValue> list = ListOf(store_.Get("extensions")), nl = CefListValue::Create();
+  for (size_t i = 0; i < list->GetSize(); ++i) {
+    CefRefPtr<CefDictionaryValue> e = list->GetDictionary(i)->Copy(false);
+    if (e->GetString("id") == id) {
+      fs::remove_all(data_dir_ + "/extensions/" + id, ec);
+      fs::remove(data_dir_ + "/lists/filters-ext-" + id + ".txt", ec);
+      fs::remove(data_dir_ + "/lists/ext-disabled-" + id + ".txt", ec);
+      CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
+      if (st->HasKey("pinned_extensions") && st->GetType("pinned_extensions") == VTYPE_LIST) {
+        CefRefPtr<CefListValue> pins = st->GetList("pinned_extensions"), np = CefListValue::Create();
+        for (size_t k = 0; k < pins->GetSize(); ++k) if (pins->GetType(k) == VTYPE_STRING && pins->GetString(k).ToString() != id) np->SetString(np->GetSize(), pins->GetString(k));
+        CefRefPtr<CefValue> pv = CefValue::Create(); pv->SetList(np);
+        st->SetValue("pinned_extensions", pv);
+      }
+      continue;
+    }
+    nl->SetDictionary(nl->GetSize(), e);
+  }
+  CefRefPtr<CefValue> nv = CefValue::Create(); nv->SetList(nl); store_.Set("extensions", nv);
+  LoadExtensions(); ReloadFilters();
+  ++ext_rev_;
+}
+
+bool Shell::ExtensionInstalled(const std::string& id) {
+  CefRefPtr<CefListValue> list = ListOf(store_.Get("extensions"));
+  for (size_t i = 0; i < list->GetSize(); ++i) if (list->GetDictionary(i)->GetString("id") == id) return true;
+  return false;
+}
+
 bool Shell::InstallFromStorePage(const std::string& page_url) {
   std::string id;
   if (!WebStoreId(page_url, &id)) return false;
   const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
   if (now - last_store_install_ms_ < 5000) return true;   // one click can open several pop-ups: install once
   last_store_install_ms_ = now;
+  if (ExtensionInstalled(id)) {   // the page's button said "Remove from Chrome"
+    RemoveExtension(id);
+    Notice("Extension removed", "It was removed from SPS Browser.", false);
+    return true;
+  }
   Notice("Adding the extension …", "Downloading from the Chrome Web Store", false);
   CefRefPtr<Shell> self(this);
   FetchText(StoreDownloadUrl(id), 40u * 1024 * 1024, [self, id](bool good, const std::string& body) {
@@ -566,6 +602,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
   }
   if (cmd == "extToggle" || cmd == "extRemove") {
     const std::string id = Str(m, "id");
+    if (cmd == "extRemove") { RemoveExtension(id); return ok("{\"ok\":true}"); }
     CefRefPtr<CefListValue> list = ListOf(store_.Get("extensions")), nl = CefListValue::Create();
     for (size_t i = 0; i < list->GetSize(); ++i) {
       CefRefPtr<CefDictionaryValue> e = list->GetDictionary(i)->Copy(false);
@@ -591,7 +628,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
       nl->SetDictionary(nl->GetSize(), e);
     }
     CefRefPtr<CefValue> nv = CefValue::Create(); nv->SetList(nl); store_.Set("extensions", nv);
-    LoadExtensions(); ReloadFilters();
+    LoadExtensions(); ReloadFilters(); ++ext_rev_;
     return ok("{\"ok\":true}");
   }
   return false;

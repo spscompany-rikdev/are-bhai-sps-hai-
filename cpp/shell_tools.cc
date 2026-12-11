@@ -300,7 +300,7 @@ bool Shell::HandleToolsCommand(const std::string& cmd, CefRefPtr<CefDictionaryVa
     else if (act == "reload") { for (int id : valid) { Tab* x = ById(id); if (!x || x->sleeping) continue; if (SettingBool("bulk_reload_skips_about_pages") && (!x->internal.empty() || x->url.rfind("about:", 0) == 0)) continue; if (auto b = BrowserOf(x)) b->Reload(); } }
     else if (act == "duplicate") { for (int id : valid) { Tab* x = ById(id); if (x && !x->url.empty() && x->internal.empty()) { const std::string u = x->url; const bool p = x->priv; OpenTab(u, false, p); } } }
     else if (act == "sleep") {
-      for (int id : valid) { Tab* x = ById(id); if (x && x->id != active_ && x->view && IsWebUrl(x->url)) { if (auto xb = x->view->GetBrowser()) xb->GetHost()->CloseBrowser(true); content_->RemoveChildView(x->view); x->view = nullptr; x->sleeping = true; } }
+      for (int id : valid) { Tab* x = ById(id); if (x && x->id != active_ && x->view && IsWebUrl(x->url)) { DetachAndClose(x->view); x->view = nullptr; x->sleeping = true; } }
       PushState();
     }
     else if (act == "bookmark") {

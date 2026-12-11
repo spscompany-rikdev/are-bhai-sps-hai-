@@ -260,8 +260,7 @@ bool Shell::HandlePerfCommand(const std::string& cmd, CefRefPtr<CefDictionaryVal
     if (cmd == "taskClose") { RequestCloseTab(id); return ok("{\"ok\":true}"); }
     if (cmd == "taskWake") { ActivateTab(id); return ok("{\"ok\":true}"); }
     if (id == active_ || t->sleeping || !t->view || !t->internal.empty() || !IsWebUrl(t->url)) return ok("{\"ok\":false,\"message\":\"Only background web tabs can sleep.\"}");
-    if (auto b = t->view->GetBrowser()) b->GetHost()->CloseBrowser(true);
-    content_->RemoveChildView(t->view);
+    DetachAndClose(t->view);
     t->view = nullptr;
     t->sleeping = true;
     frozen_.erase(id);

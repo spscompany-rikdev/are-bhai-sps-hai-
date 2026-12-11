@@ -455,8 +455,7 @@ int Shell::Sleepers() {
     for (auto& t : tabs_) {
       if (t.id == active_ || t.pinned || t.sleeping || t.loading || !t.internal.empty() || !IsWebUrl(t.url) || !t.view) continue;
       if (NowMs() - t.last_active < static_cast<long long>(mins) * 60000) continue;
-      if (auto b = t.view->GetBrowser()) b->GetHost()->CloseBrowser(true);
-      content_->RemoveChildView(t.view);
+      DetachAndClose(t.view);
       t.view = nullptr;
       t.sleeping = true;
       ++n;
@@ -1126,7 +1125,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     else if (cmd == "tabMute") { x->muted = !x->muted; if (auto xb = BrowserOf(x)) xb->GetHost()->SetAudioMuted(x->muted); PushState(); }
     else if (cmd == "tabDuplicate") { if (!x->url.empty() && x->internal.empty()) OpenTab(x->url, true, x->priv); }
     else if (cmd == "tabDark") { x->dark = !x->dark; if (auto xb = BrowserOf(x)) xb->GetMainFrame()->ExecuteJavaScript(x->dark ? "document.documentElement.style.filter='invert(1) hue-rotate(180deg)'" : "document.documentElement.style.filter=''", "", 0); }
-    else if (cmd == "tabSleep") { if (x->id != active_ && x->view && IsWebUrl(x->url)) { if (auto xb = x->view->GetBrowser()) xb->GetHost()->CloseBrowser(true); content_->RemoveChildView(x->view); x->view = nullptr; x->sleeping = true; PushState(); } }
+    else if (cmd == "tabSleep") { if (x->id != active_ && x->view && IsWebUrl(x->url)) { DetachAndClose(x->view); x->view = nullptr; x->sleeping = true; PushState(); } }
     else {
       std::vector<int> kill;
       bool after = false;

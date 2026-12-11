@@ -1,6 +1,6 @@
-/* AI sidebar view: 4 modes, model picker, streaming, tool cards, permission prompts, file cards.  Logic lives in ai.js. */
+/* AI sidebar view: chat + chat history (pin / rename / delete), model download, AI settings, activity log, memory, permissions.  Logic lives in ai.js. */
 (function (w) {
-  var S = null, state = { mode: 'chat', info: null, busy: false, msgs: [], usePage: true };
+  var S = null, state = { mode: 'chat', info: null, busy: false, msgs: [], usePage: true, chatId: null, chats: [], view: 'chat', q: '' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function $(i) { return document.getElementById(i); }
   function md(t) {   /* tiny safe markdown: code blocks, inline code, bold, links (https only) */
@@ -13,7 +13,128 @@
     if (info.server && info.server.running) return { base: 'http://127.0.0.1:' + info.server.port + '/v1', key: info.server.key, model: 'local' };
     return { base: info.url, key: '', model: info.model };
   }
-  function saveChat() { try { w.sps.send('storeSet', { key: 'ai_chat', value: { mode: state.mode, msgs: state.msgs.slice(-30) } }); } catch (e) { } }
+
+  var DEF = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true, custom: '', netAuto: false, saveChats: true }, opts = Object.assign({}, DEF), dlTimer = null, activity = [];
+  function fmtMB(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB'; }
+  function store(k, v) { try { return w.sps.send('storeSet', { key: k, value: v }); } catch (e) { return Promise.resolve(); } }
+  function saveOpts() { SPSAI.setOptions(opts); store('ai_opts', opts); }
+  function newId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function titleOf(msgs) { for (var i = 0; i < msgs.length; i++) if (msgs[i].role === 'user') return String(msgs[i].text).replace(/\s+/g, ' ').slice(0, 48); return 'New chat'; }
+  function cur() { for (var i = 0; i < state.chats.length; i++) if (state.chats[i].id === state.chatId) return state.chats[i]; return null; }
+  function saveChat() {   /* the open chat is stored in the list of chats; an empty chat is not stored */
+    if (!state.msgs.length) return;
+    var c = cur();
+    if (!c) { c = { id: state.chatId || (state.chatId = newId()), title: '', pinned: false, ts: 0, mode: state.mode, msgs: [] }; state.chats.unshift(c); }
+    c.mode = state.mode; c.ts = Date.now(); c.msgs = state.msgs.slice(-60).map(function (m) { return { role: m.role, text: m.text, think: m.think, error: m.error, steps: m.steps, files: m.files, images: m.images }; });
+    if (!c.userTitle) c.title = titleOf(c.msgs);
+    state.chats = state.chats.slice(0, 200);
+    if (opts.saveChats !== false) store('ai_chats', state.chats);
+    drawBar();
+  }
+  function logAct(t) { activity.push({ ts: Date.now(), t: String(t).slice(0, 300) }); if (activity.length > 300) activity.shift(); store('ai_activity', activity); }
+  function newChat() {
+    if (state.busy) return;
+    state.msgs = []; state.chatId = null; S.session = null; state.view = 'chat'; applyView(); draw(); drawBar();
+  }
+  function openChat(id) {
+    if (state.busy) return;
+    var c = state.chats.filter(function (x) { return x.id === id; })[0]; if (!c) return;
+    state.chatId = c.id; state.mode = SPSAI.MODES.indexOf(c.mode) >= 0 ? c.mode : 'chat'; state.msgs = c.msgs.map(function (x) { return Object.assign({}, x, { live: false, ask: null }); });
+    S.session = null; state.view = 'chat'; applyView(); drawHead(); draw(); drawBar();
+  }
+  function lockText() { return state.mode === 'chat' ? ['💬 Chat only', 'The AI cannot touch your computer.'] : state.mode === 'think' ? ['💭 Thinking only', 'No tools are used.'] : ['🔐 Asks first', 'The AI works in a sandbox and asks before touching your real files.']; }
+  function drawBar() {
+    var t = $('aitt'); if (!t) return;
+    var c = cur(); t.textContent = c ? c.title : 'New chat';
+    var l = lockText(); $('ailock').textContent = l[0]; $('ailock').title = l[1];
+  }
+  function applyView() {
+    var chat = state.view === 'chat'; $('aichatview').style.display = chat ? '' : 'none'; $('aipane').style.display = chat ? 'none' : '';
+    $('aimenu').style.display = 'none';
+    if (!chat) drawPane();
+  }
+  function ago(ts) { var d = (Date.now() - ts) / 1000; return d < 90 ? 'just now' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 129600 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago'; }
+  function paneHead(title) { return '<div class="airow" style="align-items:center;margin-bottom:8px"><button class="ghost" id="aiback">← Back</button><b style="margin-left:6px">' + esc(title) + '</b></div>'; }
+  function drawPane() {
+    var p = $('aipane'), v = state.view, h;
+    if (v === 'history') {
+      var q = state.q.toLowerCase(), L = state.chats.filter(function (c) { return !q || c.title.toLowerCase().indexOf(q) >= 0 || c.msgs.some(function (m) { return String(m.text || '').toLowerCase().indexOf(q) >= 0; }); });
+      L.sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.ts - a.ts; });
+      h = paneHead('Chat history') + '<input id="aihq" placeholder="Search your chats" value="' + esc(state.q) + '" style="width:100%;margin-bottom:8px">' +
+        (L.length ? L.map(function (c) { return '<div class="card aichat' + (c.id === state.chatId ? ' on' : '') + '" data-open="' + c.id + '" style="cursor:pointer;margin:6px 0"><div style="display:flex;gap:6px;align-items:center"><b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (c.pinned ? '📌 ' : '') + esc(c.title) + '</b></div><div class="mut" style="font-size:11px">' + ago(c.ts) + ' · ' + c.msgs.length + ' messages</div><div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap"><button class="ghost" data-pin="' + c.id + '">' + (c.pinned ? 'Unpin' : 'Pin') + '</button><button class="ghost" data-ren="' + c.id + '">Rename</button><button class="ghost" data-exp="' + c.id + '">Export</button><button class="ghost" data-del="' + c.id + '">Delete</button></div></div>'; }).join('') : '<div class="mut">' + (state.chats.length ? 'No chat matches.' : 'No saved chats yet. Your chats appear here when you write one.') + '</div>') +
+        (state.chats.length ? '<button class="ghost" id="aidelall" style="margin-top:8px">Delete all chats</button>' : '');
+      p.innerHTML = h;
+      var hq = $('aihq'); hq.oninput = function () { state.q = hq.value; var pos = hq.selectionStart; drawPane(); var n = $('aihq'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } };
+      p.querySelectorAll('[data-open]').forEach(function (e) { e.onclick = function () { openChat(e.dataset.open); }; });
+      p.querySelectorAll('[data-pin]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); var c = state.chats.filter(function (x) { return x.id === b.dataset.pin; })[0]; if (c) { c.pinned = !c.pinned; store('ai_chats', state.chats); drawPane(); } }; });
+      p.querySelectorAll('[data-ren]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); var c = state.chats.filter(function (x) { return x.id === b.dataset.ren; })[0]; if (!c) return; var n = w.prompt('Name for this chat:', c.title); if (n && n.trim()) { c.title = n.trim().slice(0, 80); c.userTitle = true; store('ai_chats', state.chats); drawPane(); drawBar(); } }; });
+      p.querySelectorAll('[data-exp]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); exportChat(b.dataset.exp); }; });
+      p.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); if (!w.confirm('Delete this chat?')) return; state.chats = state.chats.filter(function (x) { return x.id !== b.dataset.del; }); if (state.chatId === b.dataset.del) { state.chatId = null; state.msgs = []; S.session = null; draw(); } store('ai_chats', state.chats); drawPane(); drawBar(); }; });
+      var da = $('aidelall'); if (da) da.onclick = function () { if (!w.confirm('Delete ALL saved chats? This cannot be undone.')) return; state.chats = []; state.chatId = null; state.msgs = []; S.session = null; store('ai_chats', []); draw(); drawPane(); drawBar(); };
+    } else if (v === 'models') {
+      h = paneHead('Models (download)') + '<div id="aitools"></div><div class="airow" style="margin-top:8px"><button class="ghost" id="aiopenf">Open the models folder</button></div>';
+      p.innerHTML = h; drawModels(); refreshInfo();
+      $('aiopenf').onclick = function () { w.sps.send('aiOpenModelsFolder').then(function (r) { S.toast(r && r.path ? 'Opened ' + r.path : 'Could not open the folder'); }); };
+    } else if (v === 'settings') {
+      h = paneHead('AI settings') + settingsHtml(); p.innerHTML = h; bindSettings();
+    } else if (v === 'activity') {
+      var A = activity.slice().reverse();
+      h = paneHead('Activity log') + '<div class="mut" style="margin-bottom:6px">Everything the AI did for you in this browser (newest first).</div>' + (A.length ? A.map(function (a) { return '<div class="card" style="margin:4px 0;font-size:12px"><span class="mut">' + new Date(a.ts).toLocaleString() + '</span><div>' + esc(a.t) + '</div></div>'; }).join('') : '<div class="mut">Nothing yet.</div>') + (A.length ? '<button class="ghost" id="aiactclr" style="margin-top:8px">Clear the log</button>' : '');
+      p.innerHTML = h; var cl = $('aiactclr'); if (cl) cl.onclick = function () { activity = []; store('ai_activity', []); drawPane(); };
+    } else if (v === 'memory') {
+      p.innerHTML = paneHead('Memory') + '<div class="mut">Facts the AI remembers about you. Say “remember that …” in a chat to add one.</div><div id="aimemlist"></div>';
+      var draww = function (r) {
+        var F = (r && r.facts) || [];
+        $('aimemlist').innerHTML = (F.length ? F.map(function (f, i) { return '<div class="card" style="margin:4px 0;display:flex;gap:6px;align-items:center"><span style="flex:1">' + esc(f) + '</span><button class="ghost" data-md="' + i + '">Forget</button></div>'; }).join('') : '<div class="mut" style="margin-top:8px">Nothing is remembered.</div>') + (F.length ? '<button class="ghost" id="aimemclr" style="margin-top:8px">Forget everything</button>' : '') + '<div style="margin-top:10px"><input id="aimemnew" placeholder="Add a fact to remember" style="width:70%"> <button class="primary" id="aimemadd">Add</button></div>';
+        $('aimemlist').querySelectorAll('[data-md]').forEach(function (b) { b.onclick = function () { w.sps.send('aiMemory', { op: 'del', index: +b.dataset.md }).then(draww); }; });
+        var c2 = $('aimemclr'); if (c2) c2.onclick = function () { w.sps.send('aiMemory', { op: 'clear' }).then(draww); };
+        $('aimemadd').onclick = function () { var t = $('aimemnew').value.trim(); if (t) w.sps.send('aiMemory', { op: 'add', fact: t }).then(draww); };
+      };
+      w.sps.send('aiMemory', { op: 'get' }).then(draww);
+    }
+    var bk = $('aiback'); if (bk) bk.onclick = function () { state.view = 'chat'; applyView(); };
+  }
+  function exportChat(id) {
+    var c = state.chats.filter(function (x) { return x.id === (id || state.chatId); })[0] || (state.msgs.length ? { title: titleOf(state.msgs), msgs: state.msgs } : null);
+    if (!c) { S.toast('Nothing to export yet'); return; }
+    var t = '# ' + c.title + '\n\n' + c.msgs.map(function (m) { return (m.role === 'user' ? '**You:** ' : '**SPS AI:** ') + (m.text || m.error || ''); }).join('\n\n') + '\n';
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/markdown' })); a.download = (c.title.replace(/[^\w\- ]+/g, '').trim().slice(0, 40) || 'chat') + '.md'; document.body.appendChild(a); a.click(); a.remove(); S.toast('Saved to Downloads');
+  }
+  function settingsHtml() {
+    function row(label, id, hint, inner) { return '<div style="margin:8px 0"><label for="' + id + '"><b>' + label + '</b></label> ' + inner + '<div class="mut">' + hint + '</div></div>'; }
+    return '<div class="card">' +
+      row('Search the web automatically', 'aio_net', 'Let the AI use the internet for a chat without asking each time it needs fresh information.', '<input type="checkbox" id="aio_net"' + (opts.netAuto ? ' checked' : '') + '>') +
+      row('Save my chats on this PC', 'aio_save', 'So you can open old chats from the history. Turn off to keep nothing.', '<input type="checkbox" id="aio_save"' + (opts.saveChats !== false ? ' checked' : '') + '>') +
+      row('Context window', 'aio_ctx', 'How much text the model can remember at once (tokens). Bigger = remembers more but uses more RAM and is slower. Applies the next time the model loads.',
+        '<select id="aio_ctx">' + [2048, 4096, 8192, 16384, 32768].map(function (v) { return '<option value="' + v + '"' + (opts.ctx === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>') +
+      row('Messages remembered', 'aio_turns', 'How many earlier messages are sent with each question.', '<input type="number" id="aio_turns" min="1" max="40" value="' + opts.turns + '" style="width:70px">') +
+      row('Automatic trimming', 'aio_trim', 'When a chat gets too long, drop the oldest messages instead of failing.', '<input type="checkbox" id="aio_trim"' + (opts.autoTrim ? ' checked' : '') + '>') +
+      row('Creativity (temperature)', 'aio_temp', 'Low = precise, high = creative. Leave on automatic for the best value per mode.', '<input type="range" id="aio_temp" min="0" max="1.5" step="0.1" value="' + (opts.temp < 0 ? 0.7 : opts.temp) + '"> <span id="aio_tv">' + (opts.temp < 0 ? 'automatic' : opts.temp) + '</span> <button class="ghost" id="aio_ta">Auto</button>') +
+      row('Longest answer (tokens)', 'aio_max', '0 = automatic per mode.', '<input type="number" id="aio_max" min="0" max="8192" step="128" value="' + opts.max + '" style="width:90px">') +
+      row('CPU threads', 'aio_thr', '0 = let the engine decide.', '<input type="number" id="aio_thr" min="0" max="128" value="' + opts.threads + '" style="width:70px">') +
+      row('Your own instructions for the AI', 'aio_cust', 'Optional. For example “Answer in Bengali.” or “Keep answers short.”', '<textarea id="aio_cust" maxlength="1000" style="width:100%;min-height:60px" placeholder="e.g. Answer in Bengali.">' + esc(opts.custom || '') + '</textarea>') +
+      '<button class="ghost" id="aio_reset">Reset to defaults</button> <button class="ghost" id="aio_reload" title="Restart the local model with the new context size">Apply &amp; reload model</button></div>';
+  }
+  function bindSettings() {
+    var bind = function (id, fn) { var e = $(id); if (e) e.onchange = function () { fn(e); saveOpts(); }; };
+    bind('aio_ctx', function (e) { opts.ctx = +e.value; }); bind('aio_turns', function (e) { opts.turns = Math.max(1, Math.min(40, +e.value || 12)); });
+    bind('aio_trim', function (e) { opts.autoTrim = e.checked; }); bind('aio_max', function (e) { opts.max = Math.max(0, Math.min(8192, +e.value || 0)); });
+    bind('aio_thr', function (e) { opts.threads = Math.max(0, Math.min(128, +e.value || 0)); }); bind('aio_net', function (e) { opts.netAuto = e.checked; if (S.session) S.session.netOk = e.checked; });
+    bind('aio_save', function (e) { opts.saveChats = e.checked; if (!e.checked) { state.chats = []; store('ai_chats', []); } }); bind('aio_cust', function (e) { opts.custom = e.value.slice(0, 1000); });
+    $('aio_temp').oninput = function () { opts.temp = +this.value; $('aio_tv').textContent = this.value; }; $('aio_temp').onchange = saveOpts;
+    $('aio_ta').onclick = function () { opts.temp = -1; saveOpts(); drawPane(); };
+    $('aio_reset').onclick = function () { opts = Object.assign({}, DEF); saveOpts(); drawPane(); };
+    $('aio_reload').onclick = function () { if (state.busy) return; w.sps.send('aiStop').then(function () { if (state.info) state.info.server = { running: false }; S.session = null; drawHead(); S.toast('Model will reload with the new settings on your next message'); }); };
+  }
+  function revoke() { if (S.session) S.session.netOk = !!opts.netAuto; S.session = null; logAct('Permissions for this chat were revoked'); S.toast('Permissions for this chat were revoked'); }
+  function showMenu() {
+    var M = [['✚ New chat', newChat], ['☰ Chat history', function () { state.view = 'history'; applyView(); }], ['⤓ Export this chat', function () { exportChat(); }], null,
+      ['⬇ Download a model', function () { state.view = 'models'; applyView(); }], ['⚙ AI settings', function () { state.view = 'settings'; applyView(); }], ['📜 Activity log', function () { state.view = 'activity'; applyView(); }], ['🧠 Memory', function () { state.view = 'memory'; applyView(); }], ['🔒 Revoke permissions', revoke], null,
+      ['📂 Models folder', function () { w.sps.send('aiOpenModelsFolder').then(function (r) { S.toast(r && r.path ? 'Opened ' + r.path : 'Could not open the folder'); }); }]];
+    var m = $('aimenu'); if (m.style.display !== 'none') { m.style.display = 'none'; return; }
+    m.innerHTML = M.map(function (x, i) { return x ? '<button class="aimi" data-i="' + i + '">' + esc(x[0]) + '</button>' : '<hr>'; }).join(''); m.style.display = '';
+    m.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { m.style.display = 'none'; M[+b.dataset.i][1](); }; });
+  }
   function draw() {
     var c = $('aichat'); if (!c) return;
     c.innerHTML = state.msgs.map(function (m, i) {
@@ -46,65 +167,36 @@
     }
     $('aimodel').innerHTML = opts;
     var note = '';
-    if (i && !i.found.length) note = 'No model yet. Open <b>Models (download)</b> below and press Download, or put a .gguf file in <code>' + esc(i.dirs[0]) + '</code> (e.g. ' + i.catalog.slice(0, 3).map(function (c) { return esc(c.label) + ' — ' + esc(c.desc); }).join('; ') + '), or run Ollama and set its address in Settings. ' + (i.binary ? '' : 'Also needs <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>.');
+    if (i && !i.found.length) note = 'No model yet. Press <b>Download</b> next to the model list, or put a .gguf file in <code>' + esc(i.dirs[0]) + '</code> (e.g. ' + i.catalog.slice(0, 3).map(function (c) { return esc(c.label) + ' — ' + esc(c.desc); }).join('; ') + '), or run Ollama and set its address in Settings. ' + (i.binary ? '' : 'Also needs <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>.');
     else if (i && !i.binary && !i.server.running) note = 'Local models need <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>; otherwise use another server.';
     $('ainote').innerHTML = note;
     $('ainote').style.display = note ? '' : 'none';
   }
-  var DEF = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true }, opts = Object.assign({}, DEF), shown = { models: false, set: false }, dlTimer = null;
-  function fmtMB(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB'; }
-  function saveOpts() { SPSAI.setOptions(opts); try { w.sps.send('storeSet', { key: 'ai_opts', value: opts }); } catch (e) { } }
-  function refreshInfo(cb) { w.sps.send('aiModels').then(function (i) { if (i) { state.info = i; } drawHead(); drawTools(); if (cb) cb(); }); }
+
+  function refreshInfo(cb) { w.sps.send('aiModels').then(function (i) { if (i) { state.info = i; } drawHead(); if (state.view === 'models') drawModels(); if (cb) cb(); }); }
   function pollDl() {
     clearTimeout(dlTimer);
     dlTimer = setTimeout(function () { w.sps.send('aiModels').then(function (i) {
       if (!i) return; state.info = i; var d = i.download || {};
-      if (d.active) { drawTools(); pollDl(); } else { if (d.done) S.toast('Model downloaded'); else if (d.error && d.error !== 'cancelled') S.toast(d.error); drawHead(); drawTools(); }
+      if (d.active) { if (state.view === 'models') drawModels(); pollDl(); } else { if (d.done) { S.toast('Model downloaded'); logAct('Model downloaded: ' + (d.file || '')); } else if (d.error && d.error !== 'cancelled') S.toast(d.error); drawHead(); if (state.view === 'models') drawModels(); }
     }); }, 1000);
   }
-  function drawTools() {
+  function drawModels() {
     var i = state.info, c = $('aitools'); if (!c) return;
-    var h = '<div class="airow" style="gap:6px;margin:6px 0"><button class="ghost" id="aitgm">' + (shown.models ? '▾' : '▸') + ' Models (download)</button><button class="ghost" id="aitgs">' + (shown.set ? '▾' : '▸') + ' AI settings</button></div>';
-    if (shown.models && i) {
-      var d = i.download || {};
-      h += '<div class="card">' + i.catalog.map(function (m) {
-        var busy = d.active && d.file === m.file, pct = busy && d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : 0, btn;
-        if (m.installed) btn = '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete the downloaded file">Remove</button>';
-        else if (busy) btn = '<button class="ghost" data-cancel="1">Cancel</button>';
-        else btn = '<button class="primary" data-dl="' + esc(m.file) + '"' + (d.active ? ' disabled' : '') + '>Download</button>';
-        return '<div style="margin:6px 0"><b>' + esc(m.label) + '</b> <span class="mut">· ' + esc(m.desc) + ' · needs about ' + fmtMB(m.ram * 1048576) + ' RAM</span><div style="margin-top:4px">' + btn +
-          (busy ? ' <span class="mut">' + (d.total > 0 ? pct + '% · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : fmtMB(d.got)) + '</span><div style="height:4px;background:rgba(128,128,128,.25);border-radius:2px;margin-top:4px"><div style="height:4px;width:' + pct + '%;background:var(--accent,#4a8cff);border-radius:2px"></div></div>' : '') + '</div></div>';
-      }).join('') + '<div class="mut" style="margin-top:6px">Models come from the official Hugging Face addresses over https and are saved in <code>' + esc(i.dirs[1]) + '</code>. ' + (i.binary ? '' : 'The local engine <code>llama-server</code> is not installed yet at <code>' + esc(i.binaryPath) + '</code>.') + (d.error && !d.active && d.error !== 'cancelled' ? ' <span style="color:#d33">' + esc(d.error) + '</span>' : '') + '</div></div>';
-    }
-    if (shown.set) {
-      function row(label, id, hint, inner) { return '<div style="margin:6px 0"><label for="' + id + '"><b>' + label + '</b></label> ' + inner + '<div class="mut">' + hint + '</div></div>'; }
-      h += '<div class="card">' +
-        row('Context window', 'aio_ctx', 'How much text the model can remember at once (tokens). Bigger = remembers more but uses more RAM and is slower. Applies the next time the model loads.',
-          '<select id="aio_ctx">' + [2048, 4096, 8192, 16384, 32768].map(function (v) { return '<option value="' + v + '"' + (opts.ctx === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>') +
-        row('Messages remembered', 'aio_turns', 'How many earlier messages are sent with each question.', '<input type="number" id="aio_turns" min="1" max="40" value="' + opts.turns + '" style="width:70px">') +
-        row('Automatic trimming', 'aio_trim', 'When a chat gets too long, drop the oldest messages instead of failing.', '<input type="checkbox" id="aio_trim"' + (opts.autoTrim ? ' checked' : '') + '>') +
-        row('Creativity (temperature)', 'aio_temp', 'Low = precise, high = creative. Leave on automatic for the best value per mode.', '<input type="range" id="aio_temp" min="0" max="1.5" step="0.1" value="' + (opts.temp < 0 ? 0.7 : opts.temp) + '"> <span id="aio_tv">' + (opts.temp < 0 ? 'automatic' : opts.temp) + '</span> <button class="ghost" id="aio_ta">Auto</button>') +
-        row('Longest answer (tokens)', 'aio_max', '0 = automatic per mode.', '<input type="number" id="aio_max" min="0" max="8192" step="128" value="' + opts.max + '" style="width:90px">') +
-        row('CPU threads', 'aio_thr', '0 = let the engine decide.', '<input type="number" id="aio_thr" min="0" max="128" value="' + opts.threads + '" style="width:70px">') +
-        '<button class="ghost" id="aio_reset">Reset to defaults</button> <button class="ghost" id="aio_reload" title="Restart the local model with the new context size">Apply &amp; reload model</button></div>';
-    }
-    c.innerHTML = h;
-    $('aitgm').onclick = function () { shown.models = !shown.models; drawTools(); if (shown.models) refreshInfo(); };
-    $('aitgs').onclick = function () { shown.set = !shown.set; drawTools(); };
-    c.querySelectorAll('[data-dl]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('Downloading…'); refreshInfo(pollDl); } }); }; });
+    if (!i) { c.innerHTML = '<div class="mut">Loading…</div>'; return; }
+    var d = i.download || {};
+    c.innerHTML = '<div class="card">' + i.catalog.map(function (m) {
+      var busy = d.active && d.file === m.file, pct = busy && d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : 0, btn;
+      if (m.installed) btn = '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete the downloaded file">Remove</button>';
+      else if (busy) btn = '<button class="ghost" data-cancel="1">Cancel</button>';
+      else btn = '<button class="primary" data-dl="' + esc(m.file) + '"' + (d.active ? ' disabled' : '') + '>Download</button>';
+      return '<div style="margin:8px 0"><b>' + esc(m.label) + '</b> <span class="mut">· ' + esc(m.desc) + ' · needs about ' + fmtMB(m.ram * 1048576) + ' RAM</span><div style="margin-top:4px">' + btn +
+        (busy ? ' <span class="mut">' + (d.total > 0 ? pct + '% · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : fmtMB(d.got)) + '</span><div style="height:4px;background:rgba(128,128,128,.25);border-radius:2px;margin-top:4px"><div style="height:4px;width:' + pct + '%;background:var(--accent,#4a8cff);border-radius:2px"></div></div>' : '') + '</div></div>';
+    }).join('') + '<div class="mut" style="margin-top:6px">Models come from the official Hugging Face addresses over https and are saved in <code>' + esc(i.dirs[1]) + '</code>. ' + (i.binary ? '' : 'The local engine <code>llama-server</code> is not installed yet at <code>' + esc(i.binaryPath) + '</code>.') + (d.error && !d.active && d.error !== 'cancelled' ? ' <span style="color:#d33">' + esc(d.error) + '</span>' : '') + '</div></div>';
+    c.querySelectorAll('[data-dl]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('Downloading…'); logAct('Started downloading ' + b.dataset.dl); refreshInfo(pollDl); } }); }; });
     c.querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownloadCancel').then(function () { refreshInfo(); }); }; });
-    c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { if (!w.confirm('Delete this model file from your computer?')) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { refreshInfo(); }); }; });
-    c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { $('aimodel').value = 'L:' + b.dataset.use; S.session = null; S.toast('Selected'); }; });
-    if (shown.set) {
-      var bind = function (id, fn) { var e = $(id); if (e) e.onchange = function () { fn(e); saveOpts(); }; };
-      bind('aio_ctx', function (e) { opts.ctx = +e.value; }); bind('aio_turns', function (e) { opts.turns = Math.max(1, Math.min(40, +e.value || 12)); });
-      bind('aio_trim', function (e) { opts.autoTrim = e.checked; }); bind('aio_max', function (e) { opts.max = Math.max(0, Math.min(8192, +e.value || 0)); });
-      bind('aio_thr', function (e) { opts.threads = Math.max(0, Math.min(128, +e.value || 0)); });
-      $('aio_temp').oninput = function () { opts.temp = +this.value; $('aio_tv').textContent = this.value; }; $('aio_temp').onchange = saveOpts;
-      $('aio_ta').onclick = function () { opts.temp = -1; saveOpts(); drawTools(); };
-      $('aio_reset').onclick = function () { opts = Object.assign({}, DEF); saveOpts(); drawTools(); };
-      $('aio_reload').onclick = function () { if (state.busy) return; w.sps.send('aiStop').then(function () { if (state.info) state.info.server = { running: false }; S.session = null; drawHead(); S.toast('Model will reload with the new settings on your next message'); }); };
-    }
+    c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { if (!w.confirm('Delete this model file from your computer?')) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { logAct('Deleted model ' + b.dataset.rm); refreshInfo(); }); }; });
+    c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { $('aimodel').value = 'L:' + b.dataset.use; S.session = null; state.view = 'chat'; applyView(); S.toast('Model selected'); }; });
   }
   function ensureServer() {
     var sel = $('aimodel').value;
@@ -122,6 +214,7 @@
     if (state.info.server.running) return w.sps.send('aiStop').then(function () { state.info.server.running = false; });
     return Promise.resolve();
   }
+
   function ask(text) {
     if (!text || state.busy) return;
     state.busy = true; $('aisend').textContent = 'Stop';
@@ -129,13 +222,13 @@
     var m = { role: 'assistant', live: true, steps: [], files: [] }; state.msgs.push(m); draw();
     var host = {
       send: function (c, x) { return w.sps.send(c, x); },
-      ask: function (info) { m.ask = info; draw(); return new Promise(function (ok) { state.askRes = ok; }); },
+      ask: function (info) { m.ask = info; draw(); return new Promise(function (ok) { state.askRes = function (v) { logAct((v ? 'Allowed ' : 'Denied ') + info.tool + ': ' + info.why); ok(v); }; }); },
       event: function (e) {
         if (e.type === 'phase') m.phase = e.label;
         else if (e.type === 'delta') { m.think = e.split.think; m.text = e.split.answer; }
-        else if (e.type === 'tool') { m.text = ''; m.steps.push({ name: e.name, args: JSON.stringify(e.args).slice(0, 120) }); }
+        else if (e.type === 'tool') { m.text = ''; m.steps.push({ name: e.name, args: JSON.stringify(e.args).slice(0, 120) }); logAct('Tool ' + e.name + ' ' + JSON.stringify(e.args).slice(0, 120)); }
         else if (e.type === 'toolResult') { var s = m.steps[m.steps.length - 1]; if (s) { s.status = e.status; s.text = e.text; } }
-        else if (e.type === 'file') m.files.push({ path: e.path, bytes: e.bytes });
+        else if (e.type === 'file') { m.files.push({ path: e.path, bytes: e.bytes }); logAct('Created file ' + e.path); }
         else if (e.type === 'image') (m.images = m.images || []).push({ url: e.url, prompt: e.prompt });
         else if (e.type === 'answer') { m.think = e.think || m.think; m.text = e.text; }
         else if (e.type === 'error') m.error = e.text;
@@ -151,24 +244,32 @@
           return S.session.send(state.mode, text, { page: p && p.text || '', url: p && p.url || '', memory: mem && mem.facts || [] });
         });
       });
-    }).catch(function (e) { m.error = e.message; }).then(function () { m.live = false; state.busy = false; S.session = S.session; $('aisend').textContent = 'Send'; draw(); saveChat(); });
+    }).catch(function (e) { m.error = e.message; }).then(function () { m.live = false; state.busy = false; $('aisend').textContent = 'Send'; draw(); saveChat(); });
+    saveChat();
   }
   function mount(main, deps) {
-    S = deps; S.session = null;
-    main.innerHTML = '<div id="aimodes" class="aimodes"></div><div id="aidesc" class="mut aidesc"></div>' +
-      '<div class="airow"><select id="aimodel"></select><button class="ghost" id="ainew" title="New chat">New</button></div><div id="ainote" class="card mut" style="display:none"></div>' +
+    S = deps; S.session = null; state.view = 'chat';
+    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);white-space:nowrap}.aimenu{position:absolute;right:0;top:34px;z-index:40;min-width:220px;background:var(--bar);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{display:block;width:100%;text-align:left;border:0;background:none;color:var(--fg);padding:8px 10px;border-radius:8px;cursor:pointer;font:inherit}.aimi:hover{background:var(--hover)}.aichat.on{outline:2px solid var(--acc,#4a8cff)}.aisug{display:block;width:100%;text-align:left;margin:6px 0}'; document.head.appendChild(st); }
+    main.innerHTML = '<div class="aibar"><button class="ghost" id="aih" title="Chat history">☰</button><b id="aitt">New chat</b><span class="badge" id="ailock"></span><button class="ghost" id="ainew2" title="New chat">+</button><button class="ghost" id="aimore" title="More">⋯</button><div class="aimenu" id="aimenu" style="display:none"></div></div>' +
+      '<div id="aichatview"><div id="aimodes" class="aimodes"></div><div id="aidesc" class="mut aidesc"></div>' +
+      '<div class="airow"><select id="aimodel" style="flex:1"></select><button class="ghost" id="aidl" title="Download a model">⬇ Download</button></div><div id="ainote" class="card mut" style="display:none"></div>' +
       '<div id="aichat"></div><label class="mut aipage"><input type="checkbox" id="aipg" checked> Let the AI read the current page (stays on this computer)</label>' +
-      '<textarea id="aiq" placeholder="Message SPS AI…  (Enter to send)" style="min-height:64px"></textarea><div style="margin-top:6px;display:flex;gap:6px"><button class="primary" id="aisend">Send</button><button class="ghost" id="aimem" title="Forget everything the AI remembered">Clear memory</button></div>';
+      '<textarea id="aiq" placeholder="Message SPS AI…  (Enter to send)" style="min-height:64px"></textarea><div style="margin-top:6px;display:flex;gap:6px"><button class="primary" id="aisend">Send</button></div></div><div id="aipane" style="display:none"></div>';
     $('aisend').onclick = function () { if (state.busy) { if (S.session) S.session.stop(); return; } var q = $('aiq').value.trim(); $('aiq').value = ''; ask(q); };
     $('aiq').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('aisend').click(); } });
-    $('ainew').onclick = function () { if (state.busy) return; state.msgs = []; S.session = null; draw(); saveChat(); };
-    $('aimem').onclick = function () { w.sps.send('aiMemory', { op: 'clear' }).then(function () { S.toast('Memory cleared'); }); };
+    $('ainew2').onclick = newChat; $('aih').onclick = function () { state.view = state.view === 'history' ? 'chat' : 'history'; applyView(); }; $('aimore').onclick = function (e) { e.stopPropagation(); showMenu(); };
+    $('aidl').onclick = function () { state.view = 'models'; applyView(); };
+    document.addEventListener('click', function (e) { var m = $('aimenu'); if (m && !e.target.closest('#aimenu')) m.style.display = 'none'; });
     $('aipg').onchange = function () { state.usePage = this.checked; };
     $('aimodel').onchange = function () { S.session = null; };
-    w.sps.send('storeGet', { key: 'ai_opts' }).then(function (v) { if (v && v.value) { opts = Object.assign({}, DEF, v.value); } SPSAI.setOptions(opts); drawTools(); }).catch(function () { });
-    w.sps.send('storeGet', { key: 'ai_chat' }).then(function (v) { if (v && v.value) { state.mode = SPSAI.MODES.indexOf(v.value.mode) >= 0 ? v.value.mode : 'chat'; if (!state.msgs.length) state.msgs = (v.value.msgs || []).map(function (x) { x.live = false; x.ask = null; return x; }); } return w.sps.send('aiModels'); })
-      .then(function (i) { state.info = i || { found: [], catalog: [], dirs: ['?', '?'], server: {}, url: '', binary: false }; drawHead(); draw(); drawTools(); if (i && i.download && i.download.active) pollDl(); });
-    drawHead(); draw(); drawTools();
+    w.sps.send('storeGet', { key: 'ai_opts' }).then(function (v) { if (v && v.value) { opts = Object.assign({}, DEF, v.value); } SPSAI.setOptions(opts); }).catch(function () { });
+    w.sps.send('storeGet', { key: 'ai_activity' }).then(function (v) { if (v && v.value && v.value.length) activity = v.value; }).catch(function () { });
+    w.sps.send('storeGet', { key: 'ai_chats' }).then(function (v) {
+      if (v && v.value && v.value.length) { state.chats = v.value; return null; }
+      return w.sps.send('storeGet', { key: 'ai_chat' }).then(function (o) { if (o && o.value && o.value.msgs && o.value.msgs.length) { state.chats = [{ id: newId(), title: titleOf(o.value.msgs), pinned: false, ts: Date.now(), mode: o.value.mode, msgs: o.value.msgs }]; } });   /* the single old chat becomes the first saved chat */
+    }).then(function () { return w.sps.send('aiModels'); })
+      .then(function (i) { state.info = i || { found: [], catalog: [], dirs: ['?', '?'], server: {}, url: '', binary: false }; drawHead(); draw(); drawBar(); if (i && i.download && i.download.active) pollDl(); });
+    drawHead(); draw(); drawBar();
   }
   w.SPSAIPanel = { mount: mount, _state: state };
 })(window);

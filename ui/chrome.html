@@ -399,6 +399,11 @@ function xDrop(list){
   h+='<hr><div class="it" data-a="xget">'+icon("external",16)+'<span>Get extensions from the Chrome Web Store</span></div><div class="it" data-a="xnew">'+icon("code",16)+'<span>Write your own extension</span></div><div class="it" data-a="xman">'+icon("gear",16)+'<span>Manage extensions</span></div>';
   openDrop("ext",h);
 }
+$("exts").addEventListener("contextmenu",function(e){   // right-click an extension button: its own menu (pin, turn off, remove), like in Chrome
+  var one=e.target.closest(".xb");e.preventDefault();e.stopPropagation();
+  if(one){var x=EXT.filter(function(y){return y.id===one.dataset.x})[0];if(x){xDrop([x]);return}}
+  xDrop(EXT);
+});
 $("exts").addEventListener("click",function(e){
   e.stopPropagation();
   var one=e.target.closest(".xb");

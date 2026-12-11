@@ -17,3 +17,13 @@
 - One-time reset of startup_stage (stage_epoch.txt = 34): installs stuck in reduced "safe" stages return to full protection.
 - Private tabs: a link / window.open / "open in new tab" from a private tab now opens a private tab (same private data, no history, not restored, private look). Tab opened by a page inherits private / profile / untrusted from its opener.
 - Extensions: after an install from the Web Store page or a .crx download the toolbar updates at once (no restart); store pop-up handling no longer needs a "user gesture" and installs only once per click.
+
+## v37
+- Tab close: view is removed from the window BEFORE CloseBrowser (DetachAndClose); window-close requests within 2 s of a tab close are ignored.
+- Update check shows a result (available / latest / error) on sps://about.
+- Sidebar settings: "Open the full settings page" button; toast hardened.
+
+## v38
+- Sidebar "Deleted"/toast: CSS-animation auto-hide, click or tab switch dismisses it.
+- Web Store: a store page's "Remove from Chrome" now removes the extension (was re-installing); bare engine windows opened by store pages are suppressed; toolbar refreshes after add/remove/toggle; right-click an extension icon for its own menu.
+- AI sidebar rebuilt like the old browser: chat history (search, pin, rename, export, delete), "..." menu (export, AI settings, Activity log, Memory, Revoke permissions, Models folder), Download button + model list, custom instructions, auto web search, save-chats switch. New commands aiOpenModelsFolder, aiMemory op "del".

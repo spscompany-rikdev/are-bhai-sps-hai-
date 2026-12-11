@@ -496,7 +496,12 @@ bool Shell::HandleExtrasCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
     store_.Save();
     return ok("{}");
   }
-  if (cmd == "updateCheckNow") { CheckUpdates(); return ok("{\"ok\":true}"); }
+  if (cmd == "updateCheckNow") {
+    CefRefPtr<CefDictionaryValue> c = CefDictionaryValue::Create(); c->SetString("state", "checking");
+    CefRefPtr<CefValue> cv = CefValue::Create(); cv->SetDictionary(c); store_.Set("update_check", cv);
+    CheckUpdates(true);
+    return ok("{\"ok\":true}");
+  }
   // ---------------------------------------------------------------- default browser and system registration
   if (cmd == "defaultBrowserOpen") {   // menu / palette / help: the page sps://default-browser
     if (!from_chrome) return false;

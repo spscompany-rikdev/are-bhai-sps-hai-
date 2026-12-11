@@ -212,6 +212,11 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     }
     return ok(o.str() + "]}");
   }
+  if (cmd == "aiOpenModelsFolder") {   // the folder where downloaded models live (created when missing)
+    std::error_code ec2; fs::create_directories(mdirs[1], ec2);
+    platform::OpenPath(mdirs[1]);
+    return ok("{\"path\":" + JsonEscape(mdirs[1]) + "}");
+  }
   if (cmd == "aiMemory") {
     CefRefPtr<CefDictionaryValue> d = store_.Dict("ai");
     CefRefPtr<CefListValue> l = d->HasKey("memory") && d->GetType("memory") == VTYPE_LIST ? d->GetList("memory")->Copy() : CefListValue::Create();
@@ -220,6 +225,9 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       std::string f = Str(m, "fact"); if (f.empty() || f.size() > 300) return err("bad fact");
       if (l->GetSize() >= 50) l->Remove(0);
       l->SetString(l->GetSize(), f); d->SetList("memory", l); store_.Save();
+    } else if (op == "del") {
+      const int at = m->HasKey("index") && m->GetType("index") == VTYPE_INT ? m->GetInt("index") : -1;
+      if (at >= 0 && at < static_cast<int>(l->GetSize())) { l->Remove(static_cast<size_t>(at)); d->SetList("memory", l); store_.Save(); }
     } else if (op == "clear") { l = CefListValue::Create(); d->SetList("memory", l); store_.Save(); }
     std::ostringstream o; o << "{\"facts\":[";
     for (size_t i = 0; i < l->GetSize(); ++i) o << (i ? "," : "") << JsonEscape(l->GetString(i).ToString());

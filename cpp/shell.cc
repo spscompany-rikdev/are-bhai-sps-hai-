@@ -369,7 +369,7 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
     return handled;
   }
   void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb) override { shell_->OnDownloadChanged(item, cb); }
-  bool OnBeforePopup(CefRefPtr<CefBrowser> pb, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, cef_window_open_disposition_t, bool gesture,
+  bool OnBeforePopup(CefRefPtr<CefBrowser> pb, CefRefPtr<CefFrame> pframe, int, const CefString& target_url, const CefString&, cef_window_open_disposition_t, bool gesture,
                      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>& extra,
                      bool*) override {
     { Shell::Tab* opener = shell_->ByBrowser(pb); extra = shell_->ExtraInfoFor("", opener && opener->priv); }
@@ -378,6 +378,14 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
       // The Chrome Web Store's own "Add to Chrome" button opens a bare engine window that cannot install anything: install into this browser instead
       // (the store opens it after its own network call, so the click's "user gesture" may already be gone: do not require it)
       if (shell_->InstallFromStorePage(pt->url)) return true;
+      if (pframe && shell_->InstallFromStorePage(pframe->GetURL().ToString())) return true;
+      {   // any other bare window opened by a Web Store page (its own add/remove dialog) is useless here: do not show an engine window
+        std::string pu = pt->url;
+        for (auto& ch : pu) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const std::string tu = target_url.ToString();
+        if ((pu.find("chromewebstore.google.com") != std::string::npos || pu.find("chrome.google.com/webstore") != std::string::npos) &&
+            (tu.empty() || tu == "about:blank")) return true;
+      }
     }
     return !gesture && shell_->Setting("block_popups", true);  // pop-up blocker: only user-initiated windows open
   }
@@ -463,23 +471,39 @@ void Shell::Create() {
   CefWindow::CreateTopLevelWindow(new WindowDel(this, root_));
 }
 
-void Shell::CheckUpdates() {
-  if (!Setting("check_for_updates", true)) return;
+void Shell::CheckUpdates(bool manual) {
+  auto again = [this, manual]() {
+    if (!manual) CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->CheckUpdates(); }, CefRefPtr<Shell>(this)), 6 * 60 * 60 * 1000);
+  };
+  if (!manual && !Setting("check_for_updates", true)) { again(); return; }
   const std::string update_url = UpdateNoticeUrl(SettingStr("update_channel") == "beta");   // the beta list is signed like the stable one
-  CheckForUpdates(update_url, app_version_, [this](const std::string& json) {
+  CefRefPtr<Shell> self(this);
+  CheckForUpdates(update_url, app_version_, [self, manual](const std::string& json) {
+    if (self->gone_) return;
     CefRefPtr<CefValue> v = CefParseJSON(json, JSON_PARSER_RFC);
-    if (v && v->GetType() == VTYPE_DICTIONARY && v->GetDictionary()->GetBool("ok")) {
-      store_.Set("update", v);
+    const bool good = v && v->GetType() == VTYPE_DICTIONARY && v->GetDictionary()->GetBool("ok");
+    const std::string why = v && v->GetType() == VTYPE_DICTIONARY && v->GetDictionary()->HasKey("error") ? v->GetDictionary()->GetString("error").ToString() : std::string();
+    {   // what the About page shows: it never stays on "Checking"
+      CefRefPtr<CefDictionaryValue> c = CefDictionaryValue::Create();
+      c->SetString("state", good ? "available" : (why == "no newer signed update" ? "latest" : "error"));
+      c->SetString("error", good ? "" : why);
+      c->SetDouble("at", static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()));
+      CefRefPtr<CefValue> cv = CefValue::Create(); cv->SetDictionary(c);
+      self->store_.Set("update_check", cv);
+    }
+    if (good) {
+      self->store_.Set("update", v);
       CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-      if (SettingBool("auto_update_install")) {   // downloaded and checked in the background; installs when the browser is closed
-        Notice("Update " + d->GetString("version").ToString() + " is coming", "It downloads now and installs by itself when you close the browser.", false);
-        FetchInstaller(d->GetString("url"), d->GetString("sha256"), static_cast<long long>(d->GetDouble("size")), d->GetString("version"), false, false);
+      if (self->SettingBool("auto_update_install")) {   // downloaded and checked in the background; installs when the browser is closed
+        self->Notice("Update " + d->GetString("version").ToString() + " is coming", "It downloads now and installs by itself when you close the browser.", false);
+        self->FetchInstaller(d->GetString("url"), d->GetString("sha256"), static_cast<long long>(d->GetDouble("size")), d->GetString("version"), false, false);
       } else {
-        Notice("Update " + d->GetString("version").ToString() + " available", "Open the menu to download it. The notice is signed by the SPS maintainer.", false);
+        self->Notice("Update " + d->GetString("version").ToString() + " available", "Open the menu to download it. The notice is signed by the SPS maintainer.", false);
       }
     }
+    (void)manual;
   });
-  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->CheckUpdates(); }, CefRefPtr<Shell>(this)), 6 * 60 * 60 * 1000);
+  again();
 }
 
 void Shell::Start() {
@@ -673,15 +697,23 @@ void Shell::ActivateTab(int id) {
   t->view->RequestFocus();
 }
 
+void Shell::DetachAndClose(CefRefPtr<CefBrowserView> view) {
+  if (!view) return;
+  CefRefPtr<CefBrowser> b = view->GetBrowser();
+  no_window_close_until_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 2000;
+  if (content_) content_->RemoveChildView(view);
+  if (b) b->GetHost()->CloseBrowser(true);
+}
+
 void Shell::CloseTab(int id) {
   auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
   if (it == tabs_.end()) return;
   const size_t idx = static_cast<size_t>(it - tabs_.begin());
   if (!it->priv && IsWeb(it->url)) { closed_urls_.push_back(it->url); closed_info_.emplace_back(it->title, it->url); if (closed_urls_.size() > 20) closed_urls_.erase(closed_urls_.begin()); if (closed_info_.size() > 20) closed_info_.erase(closed_info_.begin()); }
-  if (it->view) { if (auto b = it->view->GetBrowser()) b->GetHost()->CloseBrowser(true); content_->RemoveChildView(it->view); }
+  if (it->view) DetachAndClose(it->view);
   if (id == split_id_) split_id_ = 0;
   tabs_.erase(it);
-  if (tabs_.empty()) { if (window_) window_->Close(); return; }
+  if (tabs_.empty()) { no_window_close_until_ms_ = 0; if (window_) window_->Close(); return; }
   if (id == active_) ActivateTab(tabs_[std::min(idx, tabs_.size() - 1)].id); else PushState();
 }
 
@@ -921,8 +953,14 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   else if (cmd == "bookmark") { Command(kBookmark); ok(); }
   else if (cmd == "devtools") { Command(kDevTools); ok(); }
   else if (cmd == "print") { Command(kPrint); ok(); }
-  else if (cmd == "updateInfo") { CefRefPtr<CefValue> u = store_.Get("update"); ok(u ? CefWriteJSON(u, JSON_WRITER_DEFAULT).ToString() : "{}"); }
-  else if (cmd == "checkUpdate") { CheckUpdates(); ok(); }
+  else if (cmd == "updateInfo") {
+    CefRefPtr<CefValue> u = store_.Get("update"), c = store_.Get("update_check");
+    std::string uj = u && u->GetType() == VTYPE_DICTIONARY ? CefWriteJSON(u, JSON_WRITER_DEFAULT).ToString() : "{}";
+    const std::string cj = c && c->GetType() == VTYPE_DICTIONARY ? CefWriteJSON(c, JSON_WRITER_DEFAULT).ToString() : "{}";
+    if (uj.size() >= 2 && uj.back() == '}') { uj.pop_back(); uj += std::string(uj.size() > 1 && uj.find(':') != std::string::npos ? "," : "") + "\"check\":" + cj + "}"; }
+    ok(uj);
+  }
+  else if (cmd == "checkUpdate") { CheckUpdates(true); ok(); }
   else if (cmd == "about") { OpenInternal("sps://version"); ok(); }
   else if (cmd == "openInternal") { OpenInternal(Str(m, "url")); ok(); }   // trusted pages only (the side panel menu)
   else if (cmd == "supportInfo") { ok(SupportInfoJson()); }
@@ -1083,6 +1121,8 @@ void Shell::Command(int cmd) {
 }
 
 bool Shell::CanCloseAll() {
+  // a window-close request that arrives right after a tab was closed comes from the tab, not from the person: ignore it
+  if (!tabs_.empty() && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() < no_window_close_until_ms_) return false;
   if (!close_confirmed_ && tabs_.size() > 1 && SettingBool("confirm_before_close")) {
     EmitBar("quit", "quit", "Close the browser? " + std::to_string(tabs_.size()) + " tabs are open.", {"Close", "Stay"});
     return false;

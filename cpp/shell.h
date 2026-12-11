@@ -43,7 +43,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void Create();
   void SetWindow(CefRefPtr<CefWindow> w);
   void Start();
-  void CheckUpdates();
+  void CheckUpdates(bool manual = false);   // manual: the person pressed the button (result is stored for the page; no second timer)
 
   struct Tab {
     int id = 0;
@@ -66,6 +66,9 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   };
 
   int OpenTab(const std::string& url, bool activate = true, bool priv = false);
+  // Closes a tab's page. The view must leave the window FIRST: while it is still inside the window, closing a Views-hosted browser closes the whole
+  // browser window (that is why closing one tab closed everything).
+  void DetachAndClose(CefRefPtr<CefBrowserView> view);
   int OpenTabWithView(CefRefPtr<CefBrowserView> view, bool activate = true);
   void InheritFromOpener(int new_id, CefRefPtr<CefBrowserView> opener);   // private / profile / untrusted flags of a tab opened by a page
   void CloseTab(int id);
@@ -199,6 +202,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string InstallExtensionData(const std::string& data, const std::string& source);
   // Installs a Chrome Web Store extension from a store page address (used when the store's own "Add to Chrome" button is clicked).
   bool InstallFromStorePage(const std::string& page_url);
+  void RemoveExtension(const std::string& id);   // delete an extension and refresh the toolbar
+  bool ExtensionInstalled(const std::string& id);
   void OnFrameLoadEnd(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f);
   void InjectExtensions(Tab* t, CefRefPtr<CefFrame> f, bool start);
   // ---- browser-only SPS VPN (shell_vpn.cc) ----
@@ -267,6 +272,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string agent_error_;
   std::vector<Tab> tabs_;
   std::map<int, DevCb> dev_pending_;
+  long long no_window_close_until_ms_ = 0;   // closing a tab must never close the window (see DetachAndClose)
   long long last_store_install_ms_ = -100000;
   int ext_rev_ = 0;     // grows whenever an extension is added from the native side (the toolbar re-reads its list)
   bool gone_ = false;   // OnWindowGone() ran

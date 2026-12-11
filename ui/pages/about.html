@@ -33,10 +33,16 @@ function draw(){$("ver").textContent="Version "+(info.app||"");
 sps.send("internalsInfo",{}).then(function(r){info=r||{};draw()}).catch(draw);
 $("cp").onclick=function(){var t="SPS Browser v"+(info.app||"")+"\nChromium "+(info.chromium||"")+"\nCEF "+(info.cef||"");function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}a.remove()}
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(fb);else fb();$("msg").textContent="Copied."};
-$("upd").onclick=function(){$("msg").textContent="Checking for updates...";$("upd").disabled=true;sps.send("updateCheckNow",{});
-  var n=0,t=setInterval(function(){n++;sps.send("updateInfo",{}).then(function(u){u=u||{};
-    if(u.version&&u.version!==info.app){clearInterval(t);$("upd").disabled=false;$("msg").textContent="A newer version is available: "+u.version+"."}
-    else if(n>=4){clearInterval(t);$("upd").disabled=false;$("msg").textContent="You have the latest version."}})},1500)};
+$("upd").onclick=function(){$("msg").textContent="Checking for updates...";$("upd").disabled=true;
+  var n=0,t=null,finish=function(text){clearInterval(t);$("upd").disabled=false;$("msg").textContent=text};
+  sps.send("updateCheckNow",{}).then(function(){
+    t=setInterval(function(){n++;sps.send("updateInfo",{}).then(function(u){u=u||{};var c=u.check||{};
+      if(c.state==="available"&&u.version)finish("A newer version is available: "+u.version+". It is offered in the menu; it is checked with the maintainer's signature before it is installed.");
+      else if(c.state==="latest")finish("You have the latest version ("+(info.app||"")+").");
+      else if(c.state==="error")finish("Could not check: "+(c.error||"no answer from the update server")+". Check your internet connection and try again.");
+      else if(n>=20)finish("The update server did not answer. Try again in a moment.")
+    }).catch(function(){if(n>=20)finish("Could not check for updates.")})},1000)
+  }).catch(function(){finish("Could not start the update check.")})};
 $("rc").onclick=function(){$("rm").textContent="Checking files...";sps.send("repairCheck",{}).then(function(r){r=r||{};if(!r.ok){$("rm").textContent=r.message||"Could not check.";return}var x=r.result||{};
   $("rm").textContent=(x.missing_count||x.changed_count)?(x.missing_count+" missing and "+x.changed_count+" changed of "+x.total+" files"+((x.missing||[]).concat(x.changed||[]).length?": "+(x.missing||[]).concat(x.changed||[]).slice(0,6).join(", ")+" ...":"")+". Press Repair."):"All "+x.total+" files are exactly as they should be. Nothing to repair."})};
 $("rr").onclick=function(){if(!confirm("SPS Browser will close and the installer puts back every missing or changed file. Your bookmarks, passwords and settings are kept. Continue?"))return;$("rm").textContent="Working...";sps.send("repairRun",{}).then(function(r){$("rm").textContent=(r&&r.message)||"Started."})};
