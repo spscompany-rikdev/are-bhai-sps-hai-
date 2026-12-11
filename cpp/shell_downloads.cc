@@ -225,7 +225,7 @@ void Shell::FinishDownload(uint32_t id) {
       const bool good = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->GetBool("ok");
       const std::string msg = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->HasKey("message") ? rv->GetDictionary()->GetString("message").ToString() : std::string();
       Notice(good ? "Extension installed" : "Extension not installed", msg.empty() ? name : msg, !good);
-      if (good) { std::error_code ec; fs::remove(path, ec); }   // the package is no longer needed once it is installed
+      if (good) { std::error_code ec; fs::remove(path, ec); ++ext_rev_; PushState(); }   // the package is no longer needed once it is installed; the toolbar shows the new extension at once
       return;
     }
     if (SettingBool("auto_open_download_folder_after_save")) platform::ShowInFolder(d.path);

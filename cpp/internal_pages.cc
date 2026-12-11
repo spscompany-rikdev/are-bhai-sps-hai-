@@ -149,9 +149,16 @@ std::string PageNameFromUrl(const std::string& ui_prefix, const std::string& url
   if (url.compare(0, pre.size(), pre) != 0) return "";
   size_t e = pre.size();
   while (e < url.size() && url[e] != '.' && url[e] != '#' && url[e] != '?') e++;
-  const std::string name = url.substr(pre.size(), e - pre.size());
-  const Entry* en = Find(name);
-  if (!en || en->kind != Kind::kPage) return "";
+  const std::string file = url.substr(pre.size(), e - pre.size());
+  // The page file name is the route's target (default_browser.html belongs to sps://default-browser): without this lookup those pages were not
+  // recognised as our own and every bridge call from them was refused ("Could not reach the browser").
+  const Entry* en = Find(file);
+  if (!en || en->kind != Kind::kPage) {
+    en = nullptr;
+    for (const Entry& c : Table()) if (c.kind == Kind::kPage && file == c.target) { en = &c; break; }
+  }
+  if (!en) return "";
+  const std::string name = en->name;
   if (url.compare(e, 5, ".html") != 0) return "";
   const size_t after = e + 5;
   if (after != url.size() && url[after] != '#' && url[after] != '?') return "";

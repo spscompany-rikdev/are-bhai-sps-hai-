@@ -249,7 +249,9 @@ function markSel(){[].forEach.call($("tabs").querySelectorAll(".tab"),function(e
 function clearSel(){if(Object.keys(SEL).length){SEL={};markSel()}}
 $("tabs").addEventListener("dblclick",function(e){if(e.target===$("tabs"))send("newTab");else if(window.SPS_UI&&SPS_UI.dblClose){var t=e.target.closest(".tab");if(t)send("close",{id:+t.dataset.id})}});
 $("tabs").addEventListener("wheel",function(e){if(window.SPS_UI&&SPS_UI.tabWheel&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){$("tabs").scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+var lastExtRev=0;
 sps.on("state",function(s){
+  if(s&&s.extRev!==undefined&&s.extRev!==lastExtRev){lastExtRev=s.extRev;loadExt()}
   S=Object.assign(S,s);drawTabs();
   $("back").disabled=!S.nav.back;$("fwd").disabled=!S.nav.fwd;
   $("reload").innerHTML=icon(S.nav.loading?'stop':'reload');$("reload").title=S.nav.loading?"Stop":"Reload (F5)";

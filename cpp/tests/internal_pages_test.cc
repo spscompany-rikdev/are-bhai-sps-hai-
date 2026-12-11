@@ -42,6 +42,10 @@ int main() {
   CHECK(DisplayUrl(P, P + "settings.html") == "sps://settings");
   CHECK(DisplayUrl(P, P + "newtab.html").empty() && DisplayUrl(P, P + "pages/unknown.html").empty() && DisplayUrl(P, "https://x.org/").empty());
   CHECK(DisplayUrl(P, P + "settings.htmlx").empty() && DisplayUrl(P, P + "pages/support.htmlx").empty());
+  // pages whose file name differs from the route name must still be recognised, so their bridge commands are allowed
+  CHECK(PageNameFromUrl(P, P + "pages/default_browser.html") == "default-browser" && BridgeAllows("default-browser", "defaultBrowserSet"));
+  CHECK(PageNameFromUrl(P, P + "pages/bookmarks.html") == "bookmark-manager" && PageNameFromUrl(P, P + "pages/recent.html") == "recently-closed");
+  CHECK(PageNameFromUrl(P, P + "pages/security_log.html") == "security-log" && PageNameFromUrl(P, P + "pages/privacy_guide.html") == "privacy-guide" && PageNameFromUrl(P, P + "pages/sync.html") == "sync-manager");
   CHECK(PageNameFromUrl(P, P + "pages/dino.html") == "dino" && PageNameFromUrl(P, P + "pages/dino.js").empty() && PageNameFromUrl(P, P + "pages/settings.html").empty());
   // bridge permissions are per page and exact
   CHECK(BridgeAllows("support", "supportInfo") && BridgeAllows("support", "openUrl") && BridgeAllows("support", "uiSettings"));

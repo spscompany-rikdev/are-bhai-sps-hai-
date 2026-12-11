@@ -310,6 +310,9 @@ std::string Shell::SaveCustomExtension(CefRefPtr<CefDictionaryValue> m) {
 bool Shell::InstallFromStorePage(const std::string& page_url) {
   std::string id;
   if (!WebStoreId(page_url, &id)) return false;
+  const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  if (now - last_store_install_ms_ < 5000) return true;   // one click can open several pop-ups: install once
+  last_store_install_ms_ = now;
   Notice("Adding the extension …", "Downloading from the Chrome Web Store", false);
   CefRefPtr<Shell> self(this);
   FetchText(StoreDownloadUrl(id), 40u * 1024 * 1024, [self, id](bool good, const std::string& body) {
@@ -325,6 +328,7 @@ bool Shell::InstallFromStorePage(const std::string& page_url) {
     CefRefPtr<CefValue> rv = CefParseJSON(res, JSON_PARSER_RFC);
     const bool ok2 = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->GetBool("ok");
     const std::string msg = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->HasKey("message") ? rv->GetDictionary()->GetString("message").ToString() : std::string();
+    if (ok2) ++self->ext_rev_;   // tells the toolbar to list the new extension without a restart
     self->Notice(ok2 ? "Extension installed" : "Extension not installed", msg, !ok2);
   });
   return true;

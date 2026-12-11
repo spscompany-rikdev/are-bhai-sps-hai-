@@ -92,9 +92,10 @@ class UiViewDel : public CefBrowserViewDelegate {
  public:
   UiViewDel(CefRefPtr<Shell> s, int w, int h, bool chrome = false) : shell_(s), w_(w), h_(h), chrome_(chrome) {}
   CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(w_ < 0 ? shell_->SideWidth() : w_, chrome_ ? shell_->chrome_height() : h_); }
-  bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView>, CefRefPtr<CefBrowserView> popup, bool is_devtools) override {
+  bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup, bool is_devtools) override {
     if (is_devtools) return false;
-    shell_->OpenTabWithView(popup, !shell_->SettingBool("open_links_in_background"));  // target=_blank / window.open becomes a tab
+    const int id = shell_->OpenTabWithView(popup, !shell_->SettingBool("open_links_in_background"));  // target=_blank / window.open becomes a tab
+    shell_->InheritFromOpener(id, opener);   // a link opened from a private tab is a private tab too
     return true;
   }
   cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
@@ -371,11 +372,12 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   bool OnBeforePopup(CefRefPtr<CefBrowser> pb, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, cef_window_open_disposition_t, bool gesture,
                      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>& extra,
                      bool*) override {
-    extra = shell_->ExtraInfoFor("", false);
+    { Shell::Tab* opener = shell_->ByBrowser(pb); extra = shell_->ExtraInfoFor("", opener && opener->priv); }
     if (Shell::Tab* pt = shell_->ByBrowser(pb)) {
       if (pt->untrusted) return true;   // untrusted-site sandbox: no pop-ups at all
       // The Chrome Web Store's own "Add to Chrome" button opens a bare engine window that cannot install anything: install into this browser instead
-      if (gesture && shell_->InstallFromStorePage(pt->url)) return true;
+      // (the store opens it after its own network call, so the click's "user gesture" may already be gone: do not require it)
+      if (shell_->InstallFromStorePage(pt->url)) return true;
     }
     return !gesture && shell_->Setting("block_popups", true);  // pop-up blocker: only user-initiated windows open
   }
@@ -629,6 +631,17 @@ int Shell::OpenTab(const std::string& url, bool activate, bool priv) {
   return id;
 }
 
+void Shell::InheritFromOpener(int new_id, CefRefPtr<CefBrowserView> opener) {
+  Tab* n = ById(new_id);
+  if (!n || !opener) return;
+  CefRefPtr<CefBrowser> ob = opener->GetBrowser();
+  Tab* o = ob ? ByBrowser(ob) : nullptr;
+  if (!o || o->id == new_id) return;
+  // The pop-up already shares the opener's (in-memory) browsing data; it also has to be handled as private: no history, no restore, private look.
+  n->priv = o->priv; n->profile = o->profile; n->untrusted = o->untrusted;
+  PushState();
+}
+
 int Shell::OpenTabWithView(CefRefPtr<CefBrowserView> view, bool activate) {
   Tab t;
   t.id = next_id_++;
@@ -746,7 +759,7 @@ void Shell::RecordVisit(Tab* t) {
 std::string Shell::StateJson() {
   Tab* a = Active();
   std::ostringstream o;
-  o << "{\"tabs\":[";
+  o << "{\"extRev\":" << ext_rev_ << ",\"tabs\":[";
   for (size_t i = 0; i < tabs_.size(); ++i) {
     const Tab& t = tabs_[i];
     o << (i ? "," : "") << "{\"id\":" << t.id << ",\"title\":" << JsonEscape(t.title) << ",\"favicon\":" << JsonEscape(t.favicon) << ",\"loading\":" << (t.loading ? "true" : "false")

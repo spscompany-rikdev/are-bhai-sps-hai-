@@ -67,6 +67,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
 
   int OpenTab(const std::string& url, bool activate = true, bool priv = false);
   int OpenTabWithView(CefRefPtr<CefBrowserView> view, bool activate = true);
+  void InheritFromOpener(int new_id, CefRefPtr<CefBrowserView> opener);   // private / profile / untrusted flags of a tab opened by a page
   void CloseTab(int id);
   void ActivateTab(int id);
   void Navigate(const std::string& text);
@@ -266,6 +267,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string agent_error_;
   std::vector<Tab> tabs_;
   std::map<int, DevCb> dev_pending_;
+  long long last_store_install_ms_ = -100000;
+  int ext_rev_ = 0;     // grows whenever an extension is added from the native side (the toolbar re-reads its list)
   bool gone_ = false;   // OnWindowGone() ran
   int active_ = -1, next_id_ = 1, dev_id_ = 1000;
   bool ui_ready_ = false, panel_ready_ = false, panel_open_ = false;

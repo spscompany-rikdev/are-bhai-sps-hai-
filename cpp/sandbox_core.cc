@@ -168,7 +168,7 @@ void FileMonitor::Start(const Options& o, Callback cb, int interval_ms) {
     while (run_) {
       std::this_thread::sleep_for(std::chrono::milliseconds(interval_ms));
       if (!run_) break;
-      for (const FileEvent& e : ScanOnce()) if (cb_ && o_.ask_new_programs) cb_(e);
+      try { for (const FileEvent& e : ScanOnce()) if (cb_ && o_.ask_new_programs) cb_(e); } catch (...) {}   // never let the monitor thread end the browser
     }
   });
 }
@@ -178,19 +178,28 @@ void FileMonitor::Stop() {
 }
 void FileMonitor::Forget(const std::string& path) { std::lock_guard<std::mutex> l(mu_); seen_.erase(Norm(path)); }
 
+namespace {
+// std::filesystem::path::string() converts through the Windows ANSI code page and THROWS for a file name that has characters outside it
+// (any non-Latin file name in Downloads): the exception was uncaught in the monitor thread and closed the whole browser. UTF-8 never throws.
+fs::path FromUtf8(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+std::string ToUtf8(const fs::path& p) { const auto u = p.u8string(); return std::string(u.begin(), u.end()); }
+}  // namespace
+
 std::vector<FileEvent> FileMonitor::ScanOnce() {
   std::vector<FileEvent> events;
   std::vector<std::string> dirs;
   { std::lock_guard<std::mutex> l(mu_); dirs = dirs_; }
   for (const std::string& d : dirs) {
     std::error_code ec;
-    if (!fs::is_directory(d, ec)) continue;
+    const fs::path dp = FromUtf8(d);
+    if (!fs::is_directory(dp, ec)) continue;
     // depth: the user's home itself is scanned flat, other folders two levels deep
     const bool flat = Norm(d) == o_.home;
     auto consider = [&](const fs::directory_entry& e) {
+     try {
       std::error_code ec2;
       if (!e.is_regular_file(ec2)) return;
-      const std::string p = Norm(e.path().string());
+      const std::string p = Norm(ToUtf8(e.path()));
       // (std::chrono::clock_cast is missing in Apple's libc++: compare in the file clock itself instead of converting to the system clock)
       const auto ft = e.last_write_time(ec2);
       if (ec2) return;
@@ -201,10 +210,11 @@ std::vector<FileEvent> FileMonitor::ScanOnce() {
       if (seen_.count(p)) return;
       seen_.insert(p);
       if (SandboxAskAbout(OsName(), o_.exe_dir, o_.data_dir, o_.home, p, 1, true)) events.push_back({p, "new_program_file"});
+     } catch (...) {}   // one odd file must never stop the scan
     };
-    if (flat) { for (auto& e : fs::directory_iterator(d, fs::directory_options::skip_permission_denied, ec)) consider(e); }
+    if (flat) { fs::directory_iterator it(dp, fs::directory_options::skip_permission_denied, ec), end; for (; !ec && it != end; it.increment(ec)) consider(*it); }
     else {
-      fs::recursive_directory_iterator it(d, fs::directory_options::skip_permission_denied, ec), end;
+      fs::recursive_directory_iterator it(dp, fs::directory_options::skip_permission_denied, ec), end;
       for (; !ec && it != end; it.increment(ec)) {
         if (it.depth() > 2) { it.disable_recursion_pending(); continue; }
         consider(*it);
@@ -230,6 +240,18 @@ bool StartupBegin(const std::string& data_dir) {
   std::error_code ec;
   std::filesystem::create_directories(data_dir, ec);
   const std::filesystem::path starting = std::filesystem::path(data_dir) / "starting.flag";
+  {
+    // The crashes that pushed older installs into reduced "safe" stages came from one bug that is fixed (an exception thrown for a file name with
+    // non-Latin letters). Bump kStageEpoch when such a cause is fixed: every install then starts again with all protection layers on, once.
+    static const char* kStageEpoch = "34";
+    const std::filesystem::path mark = std::filesystem::path(data_dir) / "stage_epoch.txt";
+    std::string have; { std::ifstream f(mark); f >> have; }
+    if (have != kStageEpoch) {
+      std::filesystem::remove(std::filesystem::path(data_dir) / "startup_stage.txt", ec);
+      std::filesystem::remove(starting, ec);
+      std::ofstream f(mark, std::ios::trunc); f << kStageEpoch << "\n";
+    }
+  }
   int stage = ReadStage(data_dir);
   if (std::filesystem::exists(starting, ec) && stage < 2) {   // the last start did not reach "done": it crashed (or was killed) while starting
     ++stage;   // 1: the layers that touch Chromium's child processes and the GPU go off; 2: every extra SPS layer goes off (Chromium's own sandbox stays on)
