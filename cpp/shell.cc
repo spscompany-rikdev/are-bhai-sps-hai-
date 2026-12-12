@@ -523,8 +523,15 @@ void Shell::Start() {
   StartSandboxMonitor();
   PerfInit();
   bool opened = false;
+  // Like Chrome: with more than one profile, the profile cards come first and the browser opens in the one you pick.
+  bool picker = false;
+  {
+    CefRefPtr<CefValue> pv = store_.Get("profiles");
+    picker = pv && pv->GetType() == VTYPE_LIST && pv->GetList()->GetSize() > 0 && Setting("profile_picker_on_start", true) && start_url_.empty();
+  }
+  if (picker) { picker_tab_id_ = OpenTab("sps://profiles"); opened = true; }
   const std::string startup = SettingStr("startup_page");   // home | last | blank
-  if (Setting("restore_tabs", false) || startup == "last" || (crashed_last_run_ && SettingBool("tab_restore_on_crash"))) {
+  if (!picker && (Setting("restore_tabs", false) || startup == "last" || (crashed_last_run_ && SettingBool("tab_restore_on_crash")))) {
     CefRefPtr<CefValue> v = store_.Get("session");
     if (v && v->GetType() == VTYPE_LIST) {
       // Many pages loading at the same moment make the browser lag and the window flicker, and after a crash they can bring the crash back:
@@ -540,7 +547,7 @@ void Shell::Start() {
       if (opened) ActivateTab(tabs_.front().id);
     }
   }
-  if (!opened && SettingBool("restore_last_workspace")) {   // the workspace saved when the browser last closed
+  if (!picker && !opened && SettingBool("restore_last_workspace")) {   // the workspace saved when the browser last closed
     CefRefPtr<CefDictionaryValue> w = store_.Dict("workspaces");
     if (w->HasKey("Last session") && w->GetType("Last session") == VTYPE_LIST) {
       CefRefPtr<CefListValue> l = w->GetList("Last session");
@@ -557,10 +564,10 @@ void Shell::Start() {
   }
   if (window_ && SettingBool("always_on_top")) window_->SetAlwaysOnTop(true);
   VpnAutoConnect();
-  if (SettingBool("profile_picker_on_start")) OpenTab("sps://profiles", false, false);
+  if (!picker && SettingBool("profile_picker_on_start")) OpenTab("sps://profiles", false, false);
   {   // first start ever: the welcome tour (once; replay from Help > Take the tour)
     CefRefPtr<CefValue> done = store_.Get("tour_done");
-    if (!(done && done->GetType() == VTYPE_BOOL && done->GetBool()))
+    if (!picker && !(done && done->GetType() == VTYPE_BOOL && done->GetBool()))
       CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->OpenInternal("sps://tour"); }, CefRefPtr<Shell>(this)), 1200);
   }
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->ThreatWatchRun(false); }, CefRefPtr<Shell>(this)), 90000);

@@ -272,6 +272,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string agent_error_;
   std::vector<Tab> tabs_;
   std::map<int, DevCb> dev_pending_;
+  int picker_tab_id_ = -1;   // the profile cards shown at start (closed once a profile is picked)
   long long no_window_close_until_ms_ = 0;   // closing a tab must never close the window (see DetachAndClose)
   long long last_store_install_ms_ = -100000;
   int ext_rev_ = 0;     // grows whenever an extension is added from the native side (the toolbar re-reads its list)

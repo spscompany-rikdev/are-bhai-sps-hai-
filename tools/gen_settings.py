@@ -118,7 +118,7 @@ CEF_ONLY = {"ask_download_location": True, "https_only": True, "block_double_ext
             "per_site_defaults_js": True, "per_site_defaults_images": True,
             "animation_style": "smooth", "animation_speed": 1.0, "tab_open_animation": True, "tab_close_animation": True, "panel_slide_animation": True, "page_transition_animation": True,
             "ripple_effect": True, "icon_style": "outline", "ui_density": "normal", "window_corner_radius": 10,
-            "default_browser_check": True, "banking_shield": True, "block_scareware": True, "game_mode": True, "banking_block_extensions": True, "banking_block_ai_read": True, "banking_extra_hosts": "", "threat_watch": True, "threat_auto_protect": True, "auto_update_install": True, "widevine_auto": True, "safe_graphics": False, "profile_picker_on_start": False}
+            "default_browser_check": True, "banking_shield": True, "block_scareware": True, "game_mode": True, "banking_block_extensions": True, "banking_block_ai_read": True, "banking_extra_hosts": "", "threat_watch": True, "threat_auto_protect": True, "auto_update_install": True, "widevine_auto": True, "safe_graphics": False, "profile_picker_on_start": True}
 for k, v in CEF_DEFAULT_OVERRIDE.items():
     if k in settings: settings[k]["def"] = v; settings[k]["kind"] = kind_of(v)
 for k, dv in CEF_ONLY.items():

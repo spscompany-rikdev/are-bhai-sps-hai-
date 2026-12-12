@@ -15,6 +15,18 @@
   }
 
   var DEF = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true, custom: '', netAuto: false, saveChats: true }, opts = Object.assign({}, DEF), dlTimer = null, activity = [];
+  /* the engine's own confirm()/prompt() boxes are not available here, so the panel draws its own */
+  function dlg(msg, withInput, val) {
+    return new Promise(function (ok) {
+      var o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px';
+      o.innerHTML = '<div style="background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:16px;max-width:340px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.4)"><div style="margin-bottom:10px">' + esc(msg) + '</div>' + (withInput ? '<input id="aidin" style="width:100%;margin-bottom:10px" maxlength="80" value="' + esc(val || '') + '">' : '') + '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="aidno">Cancel</button><button class="primary" id="aidyes">OK</button></div></div>';
+      document.body.appendChild(o);
+      var done = function (v) { o.remove(); ok(v); };
+      o.querySelector('#aidno').onclick = function () { done(withInput ? null : false); };
+      o.querySelector('#aidyes').onclick = function () { done(withInput ? o.querySelector('#aidin').value : true); };
+      var inp = o.querySelector('#aidin'); if (inp) { inp.focus(); inp.select(); inp.onkeydown = function (e) { if (e.key === 'Enter') o.querySelector('#aidyes').click(); else if (e.key === 'Escape') o.querySelector('#aidno').click(); }; }
+    });
+  }
   function fmtMB(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB'; }
   function store(k, v) { try { return w.sps.send('storeSet', { key: k, value: v }); } catch (e) { return Promise.resolve(); } }
   function saveOpts() { SPSAI.setOptions(opts); store('ai_opts', opts); }
@@ -67,10 +79,10 @@
       var hq = $('aihq'); hq.oninput = function () { state.q = hq.value; var pos = hq.selectionStart; drawPane(); var n = $('aihq'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } };
       p.querySelectorAll('[data-open]').forEach(function (e) { e.onclick = function () { openChat(e.dataset.open); }; });
       p.querySelectorAll('[data-pin]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); var c = state.chats.filter(function (x) { return x.id === b.dataset.pin; })[0]; if (c) { c.pinned = !c.pinned; store('ai_chats', state.chats); drawPane(); } }; });
-      p.querySelectorAll('[data-ren]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); var c = state.chats.filter(function (x) { return x.id === b.dataset.ren; })[0]; if (!c) return; var n = w.prompt('Name for this chat:', c.title); if (n && n.trim()) { c.title = n.trim().slice(0, 80); c.userTitle = true; store('ai_chats', state.chats); drawPane(); drawBar(); } }; });
+      p.querySelectorAll('[data-ren]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); var c = state.chats.filter(function (x) { return x.id === b.dataset.ren; })[0]; if (!c) return; dlg('Name for this chat:', true, c.title).then(function (n) { if (n && n.trim()) { c.title = n.trim().slice(0, 80); c.userTitle = true; store('ai_chats', state.chats); drawPane(); drawBar(); } }); }; });
       p.querySelectorAll('[data-exp]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); exportChat(b.dataset.exp); }; });
-      p.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); if (!w.confirm('Delete this chat?')) return; state.chats = state.chats.filter(function (x) { return x.id !== b.dataset.del; }); if (state.chatId === b.dataset.del) { state.chatId = null; state.msgs = []; S.session = null; draw(); } store('ai_chats', state.chats); drawPane(); drawBar(); }; });
-      var da = $('aidelall'); if (da) da.onclick = function () { if (!w.confirm('Delete ALL saved chats? This cannot be undone.')) return; state.chats = []; state.chatId = null; state.msgs = []; S.session = null; store('ai_chats', []); draw(); drawPane(); drawBar(); };
+      p.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); dlg('Delete this chat?').then(function (yes) { if (!yes) return; state.chats = state.chats.filter(function (x) { return x.id !== b.dataset.del; }); if (state.chatId === b.dataset.del) { state.chatId = null; state.msgs = []; S.session = null; draw(); } store('ai_chats', state.chats); drawPane(); drawBar(); }); }; });
+      var da = $('aidelall'); if (da) da.onclick = function () { dlg('Delete ALL saved chats? This cannot be undone.').then(function (yes) { if (!yes) return; state.chats = []; state.chatId = null; state.msgs = []; S.session = null; store('ai_chats', []); draw(); drawPane(); drawBar(); }); };
     } else if (v === 'models') {
       h = paneHead('Models (download)') + '<div id="aitools"></div><div class="airow" style="margin-top:8px"><button class="ghost" id="aiopenf">Open the models folder</button></div>';
       p.innerHTML = h; drawModels(); refreshInfo();
@@ -160,10 +172,13 @@
     $('aimodes').innerHTML = SPSAI.MODES.map(function (m) { return '<button class="aimode' + (m === state.mode ? ' on' : '') + '" data-m="' + m + '" title="' + esc(mi[m].desc) + '">' + icon(mi[m].icon, 15) + mi[m].label + '</button>'; }).join('');
     $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { state.mode = b.dataset.m; drawHead(); saveChat(); }; });
     $('aidesc').textContent = mi[state.mode].desc;
-    var opts = '';
+    var opts = '', want = state.sel;
     if (i) {
-      i.found.forEach(function (f) { opts += '<option value="L:' + esc(f.file) + '"' + (i.server.running && i.server.file === f.file ? ' selected' : '') + '>' + esc(f.file) + ' (' + f.roles.join('/') + ')</option>'; });
-      opts += '<option value="X"' + (!i.server.running ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
+      var has = function (v) { return v === 'X' || i.found.some(function (f) { return 'L:' + f.file === v; }); };
+      if (!want || !has(want)) want = i.server.running && i.server.file ? 'L:' + i.server.file : (i.found.length ? 'L:' + i.found[0].file : 'X');   /* a downloaded model is chosen by default */
+      state.sel = want;
+      i.found.forEach(function (f) { opts += '<option value="L:' + esc(f.file) + '"' + (want === 'L:' + f.file ? ' selected' : '') + '>' + esc(f.file) + ' (' + f.roles.join('/') + ')</option>'; });
+      opts += '<option value="X"' + (want === 'X' ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
     }
     $('aimodel').innerHTML = opts;
     var note = '';
@@ -178,7 +193,7 @@
     clearTimeout(dlTimer);
     dlTimer = setTimeout(function () { w.sps.send('aiModels').then(function (i) {
       if (!i) return; state.info = i; var d = i.download || {};
-      if (d.active) { if (state.view === 'models') drawModels(); pollDl(); } else { if (d.done) { S.toast('Model downloaded'); logAct('Model downloaded: ' + (d.file || '')); } else if (d.error && d.error !== 'cancelled') S.toast(d.error); drawHead(); if (state.view === 'models') drawModels(); }
+      if (d.active) { if (state.view === 'models') drawModels(); pollDl(); } else { if (d.done) { S.toast('Model downloaded'); state.sel = 'L:' + d.file; logAct('Model downloaded: ' + (d.file || '')); } else if (d.error && d.error !== 'cancelled') S.toast(d.error); drawHead(); if (state.view === 'models') drawModels(); }
     }); }, 1000);
   }
   function drawModels() {
@@ -195,13 +210,14 @@
     }).join('') + '<div class="mut" style="margin-top:6px">Models come from the official Hugging Face addresses over https and are saved in <code>' + esc(i.dirs[1]) + '</code>. ' + (i.binary ? '' : 'The local engine <code>llama-server</code> is not installed yet at <code>' + esc(i.binaryPath) + '</code>.') + (d.error && !d.active && d.error !== 'cancelled' ? ' <span style="color:#d33">' + esc(d.error) + '</span>' : '') + '</div></div>';
     c.querySelectorAll('[data-dl]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('Downloading…'); logAct('Started downloading ' + b.dataset.dl); refreshInfo(pollDl); } }); }; });
     c.querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownloadCancel').then(function () { refreshInfo(); }); }; });
-    c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { if (!w.confirm('Delete this model file from your computer?')) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { logAct('Deleted model ' + b.dataset.rm); refreshInfo(); }); }; });
+    c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { dlg('Delete this model file from your computer?').then(function (yes) { if (!yes) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { logAct('Deleted model ' + b.dataset.rm); refreshInfo(); }); }); }; });
     c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { $('aimodel').value = 'L:' + b.dataset.use; S.session = null; state.view = 'chat'; applyView(); S.toast('Model selected'); }; });
   }
   function ensureServer() {
     var sel = $('aimodel').value;
     if (sel && sel.indexOf('L:') === 0) {
       var file = sel.slice(2);
+      if (!state.info.binary) throw new Error('The AI engine (llama-server) is not installed in this copy of SPS Browser, so the downloaded model cannot run yet. Newer builds include it. Until then install it into ' + state.info.binaryPath + ', or choose "Other server" and run Ollama / LM Studio.');
       if (state.info.server.running && state.info.server.file === file) return Promise.resolve();
       S.toast('Loading model…');
       return w.sps.send('aiStart', { file: file, ctx: opts.ctx, threads: opts.threads }).then(function (r) {
@@ -244,12 +260,12 @@
           return S.session.send(state.mode, text, { page: p && p.text || '', url: p && p.url || '', memory: mem && mem.facts || [] });
         });
       });
-    }).catch(function (e) { m.error = e.message; }).then(function () { m.live = false; state.busy = false; $('aisend').textContent = 'Send'; draw(); saveChat(); });
+    }).catch(function (e) { m.error = /^Cannot reach the model server/.test(e.message) && state.info && state.info.found.length ? 'No model is running. Pick your downloaded model in the list above the chat (not "Other server") and ask again.' : (/^Cannot reach the model server/.test(e.message) ? 'No AI model is available yet. Press the Download button above to get one.' : e.message); }).then(function () { m.live = false; state.busy = false; $('aisend').textContent = 'Send'; draw(); saveChat(); });
     saveChat();
   }
   function mount(main, deps) {
     S = deps; S.session = null; state.view = 'chat';
-    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);color:var(--fg);white-space:nowrap}.aibar button{min-width:32px;height:32px;color:var(--fg)!important;background:var(--hover)!important;border:1px solid var(--line)!important;border-radius:10px;cursor:pointer;font-size:16px}.aimenu{position:absolute;right:0;top:38px;z-index:60;min-width:230px;background:var(--card)!important;color:var(--fg)!important;opacity:1!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{display:block;width:100%;text-align:left;border:0;background:transparent!important;color:var(--fg)!important;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px;opacity:1!important}.aimi:hover{background:var(--hover)!important}.aichat.on{outline:2px solid var(--acc,#4a8cff)}.aisug{display:block;width:100%;text-align:left;margin:6px 0}'; document.head.appendChild(st); }
+    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative;z-index:70}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);color:var(--fg);white-space:nowrap}.aibar button{min-width:32px;height:32px;color:var(--fg)!important;background:var(--hover)!important;border:1px solid var(--line)!important;border-radius:10px;cursor:pointer;font-size:16px}.aimenu{position:absolute;right:0;top:38px;z-index:60;min-width:230px;background:var(--card)!important;color:var(--fg)!important;opacity:1!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{height:auto!important;min-height:34px;line-height:1.35!important;box-shadow:none!important;border:0!important;display:block;width:100%;text-align:left;border:0;background:transparent!important;color:var(--fg)!important;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px;opacity:1!important}.aimi:hover{background:var(--hover)!important}.aichat.on{outline:2px solid var(--acc,#4a8cff)}.aisug{display:block;width:100%;text-align:left;margin:6px 0}'; document.head.appendChild(st); }
     main.innerHTML = '<div class="aibar"><button class="ghost" id="aih" title="Chat history">☰</button><b id="aitt">New chat</b><span class="badge" id="ailock"></span><button class="ghost" id="ainew2" title="New chat">+</button><button class="ghost" id="aimore" title="More">⋯</button><div class="aimenu" id="aimenu" style="display:none"></div></div>' +
       '<div id="aichatview"><div id="aimodes" class="aimodes"></div><div id="aidesc" class="mut aidesc"></div>' +
       '<div class="airow"><select id="aimodel" style="flex:1"></select><button class="ghost" id="aidl" title="Download a model">⬇ Download</button></div><div id="ainote" class="card mut" style="display:none"></div>' +
@@ -261,7 +277,7 @@
     $('aidl').onclick = function () { state.view = 'models'; applyView(); };
     document.addEventListener('click', function (e) { var m = $('aimenu'); if (m && !e.target.closest('#aimenu')) m.style.display = 'none'; });
     $('aipg').onchange = function () { state.usePage = this.checked; };
-    $('aimodel').onchange = function () { S.session = null; };
+    $('aimodel').onchange = function () { state.sel = this.value; S.session = null; };
     w.sps.send('storeGet', { key: 'ai_opts' }).then(function (v) { if (v && v.value) { opts = Object.assign({}, DEF, v.value); } SPSAI.setOptions(opts); }).catch(function () { });
     w.sps.send('storeGet', { key: 'ai_activity' }).then(function (v) { if (v && v.value && v.value.length) activity = v.value; }).catch(function () { });
     w.sps.send('storeGet', { key: 'ai_chats' }).then(function (v) {

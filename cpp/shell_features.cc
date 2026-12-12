@@ -1112,6 +1112,15 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     if (n != "Default" && !SafeProfile(n)) return fail(400, "bad name");
     store_.Dict("settings")->SetString("profile", n == "Default" ? "" : n);
     store_.Save();
+    if (picker_tab_id_ >= 0) {   // chosen from the start-up cards: open the home page in that profile, then drop the cards
+      const int pid = picker_tab_id_;
+      picker_tab_id_ = -1;
+      CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
+      const std::string home = st->HasKey("homepage") ? st->GetString("homepage").ToString() : "";
+      OpenTab(IsWebUrl(home) ? home : "");
+      if (ById(pid) && tabs_.size() > 1) CloseTab(pid);
+      return ok();
+    }
     OpenTab("");  // a fresh tab in that profile (each profile has its own cookies, logins and cache)
     return ok();
   }

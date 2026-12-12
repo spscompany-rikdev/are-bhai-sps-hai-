@@ -150,7 +150,7 @@ static const SettingDef kSettingDefs[] = {
   {"multi_search", kBool, 0, 100000, "", false, 0, ""},
   {"startup_page", kStr, 0, 100000, "home|last|homepage", false, 0, "home"},
   {"homepage", kStr, 0, 100000, "", false, 0, ""},
-  {"profile_picker_on_start", kBool, 0, 100000, "", false, 0, ""},
+  {"profile_picker_on_start", kBool, 0, 100000, "", true, 0, ""},
   {"restore_tabs", kBool, 0, 100000, "", true, 0, ""},
   {"restore_last_workspace", kBool, 0, 100000, "", false, 0, ""},
   {"save_last_workspace", kBool, 0, 100000, "", true, 0, ""},

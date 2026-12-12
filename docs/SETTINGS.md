@@ -233,7 +233,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Multi search | `multi_search` | `false` | live |
 | Startup page | `startup_page` | `home` | live |
 | Home page address | `homepage` | `""` | live |
-| Show the profile picker at start | `profile_picker_on_start` | `false` | live |
+| Show the profile picker at start | `profile_picker_on_start` | `true` | live |
 | Restore tabs | `restore_tabs` | `true` | live |
 | Restore last workspace | `restore_last_workspace` | `false` | live |
 | Save last workspace | `save_last_workspace` | `true` | live |

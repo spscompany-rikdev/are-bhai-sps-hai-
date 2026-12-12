@@ -25,8 +25,8 @@ def fetch(url, limit=MAX_BYTES):
     return data
 
 
-def wanted_tokens():
-    sysname, mach = platform.system().lower(), platform.machine().lower()
+def wanted_tokens(force_os=None, force_arch=None):
+    sysname, mach = (force_os or platform.system()).lower(), (force_arch or platform.machine()).lower()
     arm = mach in ("arm64", "aarch64")
     if sysname == "windows":
         return ["win", "cpu", "arm64" if arm else "x64"]
@@ -35,8 +35,8 @@ def wanted_tokens():
     return ["ubuntu", "arm64" if arm else "x64"]
 
 
-def pick_asset(assets):
-    toks = wanted_tokens()
+def pick_asset(assets, force_os=None, force_arch=None):
+    toks = wanted_tokens(force_os, force_arch)
     best = None
     for a in assets:
         n = a["name"].lower()
@@ -87,10 +87,12 @@ def unpack(data, name, bin_dir):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dest", default="local_ai", help="the local_ai folder to fill (default: ./local_ai)")
+    ap.add_argument("--os", help="windows, linux or darwin (default: this computer)")
+    ap.add_argument("--arch", help="x64 or arm64 (default: this computer)")
     ap.add_argument("--model", help="optional https address of one .gguf model file to download into local_ai/models")
     a = ap.parse_args()
     rel = json.loads(fetch(API, 5_000_000))
-    asset = pick_asset(rel.get("assets", []))
+    asset = pick_asset(rel.get("assets", []), a.os, a.arch)
     if not asset:
         raise SystemExit("no llama.cpp build found for this computer in release " + str(rel.get("tag_name")))
     print("Downloading", asset["name"], "...")

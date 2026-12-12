@@ -50,7 +50,7 @@ html[data-a-page="1"] main>*:nth-child(n+4){animation-delay:calc(75ms/var(--as))
 @keyframes modalIn{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:none}}
 @keyframes toastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 html:not([data-anim=off]) .modal-card,html:not([data-anim=off]) .dlg{animation:modalIn var(--d-med) var(--ease) both}
-html:not([data-anim=off]) .toast{animation:toastIn var(--d-med) var(--ease) both}
+html:not([data-anim=off]) .toast{animation:toastIn var(--d-med) var(--ease) backwards}
 
 /* ── ripple ── */
 .ripple-host{position:relative;overflow:hidden}

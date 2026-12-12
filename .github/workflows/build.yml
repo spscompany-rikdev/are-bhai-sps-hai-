@@ -183,6 +183,14 @@ jobs:
           PKG="dist/SPS Browser"; [[ "${{ runner.os }}" == "macOS" ]] && PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
           python tools/fetch_vpn_components.py "$PKG" --arch "$A" $STRICT
           ls "$PKG/vpn" || true
+      - name: Bundle the local AI engine (llama-server; the models are downloaded inside the browser)
+        shell: bash
+        continue-on-error: true   # a missing engine never stops a release; the AI panel then explains how to add it
+        run: |
+          case "${{ matrix.id }}" in *-arm64) A=arm64;; *-x64) A=x64;; *) A="";; esac
+          case "${{ runner.os }}" in Windows) O=windows;; macOS) O=darwin;; *) O=linux;; esac
+          PKG="dist/SPS Browser"; [[ "${{ runner.os }}" == "macOS" ]] && PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
+          if [[ -n "$A" ]]; then python3 tools/install_ai.py --dest "$PKG/local_ai" --os "$O" --arch "$A"; ls "$PKG/local_ai/bin" | head -20; else echo "no llama.cpp build for ${{ matrix.id }}"; fi
       - name: File list for "Check files / Repair" (after the helpers are in, so every file is listed)
         shell: bash
         run: |

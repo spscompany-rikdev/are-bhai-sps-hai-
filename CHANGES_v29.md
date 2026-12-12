@@ -35,3 +35,10 @@
 - New tab: suggestions above the news; "Add shortcut" dialog no longer squeezed (global form rule).
 - AI menu/buttons explicit colours; toast hides by display:none too.
 - macOS: OpenPath/ShowInFolder use `open` (was xdg-open).
+
+## v40
+- Toast: anim.css kept every `.toast` permanently visible (animation fill "both" ended at opacity 1) -> the black empty bar over the menu. Fixed in anim.css and panel.html.
+- AI sidebar: menu was painted under the chat (stacking) and confirm()/prompt() do not exist in the panel -> own dialog; delete / delete all / rename / pin work (tests/ai_menu.test.js).
+- AI: a downloaded model is selected by default; clear message when the engine is missing; CI now bundles llama-server (tools/install_ai.py --os/--arch) into every package that has a llama.cpp build.
+- Start-up profile cards (Chrome-like) when a second profile exists; setting default on.
+- batch3 test: "(current)" label restored in the profile dropdown.
