@@ -54,7 +54,11 @@ std::string FileUrl(const std::string& path) {
 void StyleWindow(void*) {}
 void SetWindowIconFile(void*, const std::string&) {}
 std::string DownloadsDir() { const char* h = getenv("HOME"); return std::string(h ? h : ".") + "/Downloads"; }
+#if defined(__APPLE__)
+static void Spawn(const std::string& a) { if (fork() == 0) { execlp("open", "open", a.c_str(), static_cast<char*>(nullptr)); _exit(127); } }   // macOS has no xdg-open
+#else
 static void Spawn(const std::string& a) { if (fork() == 0) { execlp("xdg-open", "xdg-open", a.c_str(), static_cast<char*>(nullptr)); _exit(127); } }
+#endif
 void OpenPath(const std::string& p) { Spawn(p); }
 void ShowInFolder(const std::string& p) { Spawn(p.substr(0, p.find_last_of('/'))); }
 int RunProcess(const std::vector<std::string>& argv, bool elevated, std::string* output, int timeout_ms);

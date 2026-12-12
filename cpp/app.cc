@@ -1,3 +1,4 @@
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include "app.h"
@@ -96,6 +97,46 @@ void App::OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr
   add(enable, "PdfInk2");   // drawing and highlighting in the PDF viewer
   cl->AppendSwitchWithValue("enable-features", enable);
   if (!disable.empty()) cl->AppendSwitchWithValue("disable-features", disable);
+}
+
+namespace {
+// A browser the engine created without asking us (an extension opening its welcome page, the Web Store's own dialog).
+// Left alone it becomes a stray engine window with its own tab strip, and closing it can take the whole application down.
+// Web addresses are opened as a normal tab of the browser window; engine-internal addresses are simply closed.
+class StrayClient : public CefClient, public CefLifeSpanHandler, public CefDisplayHandler {
+ public:
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString& target_url, const CefString&, CefLifeSpanHandler::WindowOpenDisposition, bool,
+                     const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
+    Adopt(target_url.ToString());
+    return true;   // never another engine window
+  }
+  void OnAddressChange(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, const CefString& url) override {
+    if (!f || !f->IsMain()) return;
+    const std::string u = url.ToString();
+    if (u.empty() || u == "about:blank") return;
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefBrowser> br, std::string uu) {
+      if (Shell::ShellsOpen().empty()) return;   // no browser window to hand the page to: leave it alone
+      Adopt(uu);
+      if (br) br->GetHost()->CloseBrowser(true);
+    }, b, u), 150);
+  }
+  static void Adopt(const std::string& url) {
+    std::string l = url;
+    for (auto& c : l) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (l.rfind("http://", 0) != 0 && l.rfind("https://", 0) != 0) return;   // chrome://, chrome-extension:// ...: not shown
+    auto all = Shell::ShellsOpen();
+    if (!all.empty()) all.front()->OpenTab(url);
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(StrayClient);
+};
+}  // namespace
+
+CefRefPtr<CefClient> App::GetDefaultClient() {
+  static CefRefPtr<CefClient> c = new StrayClient();
+  return c;
 }
 
 void App::OnContextInitialized() {

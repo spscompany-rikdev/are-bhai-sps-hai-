@@ -27,7 +27,7 @@ textarea{min-height:90px;resize:vertical}
 .sw.on{background:var(--acc)}.sw.on::after{left:19px}
 .msg{padding:9px 12px;border-radius:12px;margin:8px 0;white-space:pre-wrap;line-height:1.5}.msg.u{background:var(--acc-soft);margin-left:30px}.msg.a{background:var(--surface);border:1px solid var(--line);margin-right:10px}
 .mut{color:var(--mut)}pre{white-space:pre-wrap;word-break:break-word;font:12px/1.5 Consolas,monospace}
-.toast{position:fixed;left:16px;right:16px;bottom:14px;max-height:30vh;overflow:hidden;z-index:50;background:var(--fg);color:var(--bar);padding:10px 14px;border-radius:10px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1;animation:toastlife 2.8s ease forwards}@keyframes toastlife{0%{opacity:0}8%{opacity:1}80%{opacity:1}100%{opacity:0;visibility:hidden}}
+.toast{position:fixed;left:16px;right:16px;bottom:14px;max-height:30vh;overflow:hidden;z-index:50;background:var(--fg);color:var(--bar);padding:10px 14px;border-radius:10px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1;animation:toastlife 2.2s ease forwards}@keyframes toastlife{0%{opacity:0}8%{opacity:1}80%{opacity:1}100%{opacity:0;visibility:hidden}}
 .aimodes{display:grid;grid-template-columns:1fr 1fr;gap:6px}.aimode{height:34px;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600}.aimode:hover{background:var(--hover)}.aimode.on{background:var(--acc-soft);color:var(--acc);border-color:var(--acc)}
 .aidesc{margin:8px 2px;font-size:12px}.airow{display:flex;gap:6px;margin-bottom:8px}.aiph{font-size:11px;color:var(--mut);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em}
 .aith{margin:4px 0;color:var(--mut);font-size:12px}.aith div{white-space:pre-wrap;padding:6px 0}.aistep{border-left:3px solid var(--line);padding:4px 8px;margin:6px 0;font-size:12px}.aistep.ok{border-color:var(--ok)}.aistep.error,.aistep.denied,.aistep.blocked{border-color:var(--bad)}.aistep span{color:var(--mut)}
@@ -40,9 +40,9 @@ ul{padding-left:18px}li{margin:4px 0}
 <script>
 var $=function(i){return document.getElementById(i)},send=sps.send;
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function toast(t){var e=$("toast");e.classList.remove("on");void e.offsetWidth;e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove("on")},2900)}
+function toast(t){var e=$("toast");e.style.display="";e.classList.remove("on");void e.offsetWidth;e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove("on");e.style.display="none"},2300)}
 document.addEventListener("click",function(){toastOff()},true);document.addEventListener("visibilitychange",function(){toastOff()});
-function toastOff(){var e=$("toast");if(e){e.classList.remove("on");clearTimeout(toast.t)}}
+function toastOff(){var e=$("toast");if(e){e.classList.remove("on");e.style.display="none";clearTimeout(toast.t)}}
 var TABS=[["menu","Menu","dots"],["privacy","Privacy","shield"],["downloads","Downloads","download"],["passwords","Passwords","key"],["history","History","history"],["bookmarks","Bookmarks","bookmark"],["reading","Reading list","book"],["more","More","layers"],["trust","Trust","lock"],["ai","AI","spark"],["lab","Lab","wrench"],["auto","Automate","zap"],["settings","Settings","sliders"]];
 var cur="menu",STATE={},SET={},LAB=null;
 $("close").onclick=function(){send("panel",{name:""})};

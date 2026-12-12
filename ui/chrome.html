@@ -120,6 +120,7 @@ html[data-anim=off] .tab .aud.wave i{animation:none;height:9px}
   <button class="btn-i" id="b-easy" title="Easy access" data-i="sliders"></button>
   <div id="exts"></div>
   <div class="sep"></div>
+  <button class="btn-i" id="p-prof" title="Profile" style="width:34px"><span id="profav" style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--font);color:#fff;background:#1a73e8">S</span></button>
   <button class="btn-i morph" id="p-menu" title="Menu"><span data-i="dots" data-s="18"></span><span class="mlogo"></span></button>
   <div id="progress"></div>
 </div>
@@ -414,7 +415,7 @@ $("exts").addEventListener("click",function(e){
 });
 $("drop").addEventListener("click",function(e){
   var a=e.target.closest("[data-a]");if(!a)return;
-  if(dropKind==="prof"){var pa=a.dataset.a;if(pa==="psw"){e.preventDefault();closeDrop();sps.send("profileSwitch",{name:a.dataset.n})}else if(pa==="pnew"){e.preventDefault();var nn=($("pnn").value||"").trim();if(nn)sps.send("profileCreate",{name:nn}).then(function(){return sps.send("profileSwitch",{name:nn})}).then(function(){closeDrop()}).catch(function(){$("pnn").style.outline="2px solid var(--bad)"})}else if(pa==="psave"){e.preventDefault();var U=window.SPS_UI||{};sps.send("setSetting",{key:"profile_display_name",value:($("pdn").value||"").trim().slice(0,40)}).then(function(){send("notice",{text:"Saved",tip:"",bad:false});closeDrop()})}else if(pa==="pwork"){var on=a.checked;sps.send("setSetting",{key:"is_work_profile",value:on})}return}
+  if(dropKind==="prof"){var pa=a.dataset.a;if(pa==="psw"){e.preventDefault();closeDrop();sps.send("profileSwitch",{name:a.dataset.n}).then(paintProf)}else if(pa==="pman"){e.preventDefault();closeDrop();send("openUrl",{url:"sps://profiles"})}else if(pa==="pnew"){e.preventDefault();var nn=($("pnn").value||"").trim();if(nn)sps.send("profileCreate",{name:nn}).then(function(){return sps.send("profileSwitch",{name:nn})}).then(function(){closeDrop()}).catch(function(){$("pnn").style.outline="2px solid var(--bad)"})}else if(pa==="psave"){e.preventDefault();var U=window.SPS_UI||{};sps.send("setSetting",{key:"profile_display_name",value:($("pdn").value||"").trim().slice(0,40)}).then(function(){send("notice",{text:"Saved",tip:"",bad:false});closeDrop()})}else if(pa==="pwork"){var on=a.checked;sps.send("setSetting",{key:"is_work_profile",value:on})}return}
   if(dropKind==="quick"){e.preventDefault();var qa=a.dataset.a;
     if(qa==="qtog"){var k=a.dataset.k,on=!a.classList.contains("on");a.classList.toggle("on",on);send("setSetting",{key:k,value:on})}
     else if(qa==="qsleep"){S.tabs.filter(function(t){return!t.active&&!t.pinned}).forEach(function(t){send("tabSleep",{id:t.id})});a.textContent="Done"}
@@ -647,15 +648,22 @@ function showAiHub(){
   openDrop("aihub",'<div class="row"><a href="#" data-a="panel">'+icon("bot",16)+" Open the local AI sidebar</a></div>"+L.map(function(x){return'<div class="row"><a href="#" data-a="site" data-u="'+x[1]+'">'+SPSFav.html(x[1],16)+" "+esc(x[0])+"</a></div>"}).join(""))}
 
 // Profiles: switch (each profile has its own cookies, logins and cache), create, and the name shown in the new-tab greeting.
+var PCOL=["#1a73e8","#e8453c","#0f9d58","#f29900","#9334e6","#12a4af","#d93f87","#5f6368"];
+function pcol(n){var h=0;for(var i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))>>>0;return PCOL[h%PCOL.length]}
+function paintProf(){sps.send("profileList",{}).then(function(r){var a=(r&&r.active)||"Default",e=$("profav");if(!e)return;e.textContent=a.charAt(0).toUpperCase();e.style.background=pcol(a);$("p-prof").title="Profile: "+a}).catch(function(){})}
 function showProfiles(){
   Promise.all([sps.send("profileList",{}),sps.send("getSettings",{}).catch(function(){return {}})]).then(function(rs){
     var r=rs[0]||{},st=rs[1]||{},act=r.active||"Default",list=(r.profiles||["Default"]).slice();if(list.indexOf("Default")<0)list.unshift("Default");
-    var h=list.map(function(n){return'<div class="row"><a href="#" data-a="psw" data-n="'+esc(n)+'" style="flex:1">'+SPSFav.letter(n,16)+" "+esc(n)+(n===act?" (current)":"")+"</a></div>"}).join("");
-    h+='<div class="row"><input id="pnn" placeholder="New profile name" maxlength="24" style="flex:1;min-width:140px"><a href="#" data-a="pnew">Create</a></div>';
+    var h='<div class="xh"><b>Profiles</b><span class="mut">'+list.length+'</span></div>';
+    h+=list.map(function(n){var on=n===act;return'<div class="row" style="align-items:center"><a href="#" data-a="psw" data-n="'+esc(n)+'" style="flex:1;display:flex;gap:10px;align-items:center"><span style="width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;background:'+pcol(n)+'">'+esc(n.charAt(0).toUpperCase())+'</span><span><b>'+esc(n)+'</b><br><small class="mut">'+(on?"In use":"Open a tab in this profile")+'</small></span></a></div>'}).join("");
+    h+='<hr><div class="row"><input id="pnn" placeholder="New profile name" maxlength="24" style="flex:1;min-width:140px"><a href="#" data-a="pnew">Add</a></div>';
+    h+='<div class="row"><a href="#" data-a="pman" style="flex:1">Manage profiles (cards, remove)</a></div>';
     h+='<div class="row"><input id="pdn" placeholder="Your name (shown on the new tab)" maxlength="40" value="'+esc(st.profile_display_name||"")+'" style="flex:1;min-width:140px"><a href="#" data-a="psave">Save</a></div>';
     h+='<div class="row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-a="pwork"'+(st.is_work_profile?" checked":"")+"> This is a work profile</label></div>";
     openDrop("prof",h)});
 }
+$("p-prof").addEventListener("click",function(e){e.stopPropagation();showProfiles()});
+paintProf();
 store.get("toolbar_hidden",[]).then(function(v){HID=Array.isArray(v)?v:[];applyFlags()}).catch(function(){});
 loadBm();loadExt();
 send("uiReady");

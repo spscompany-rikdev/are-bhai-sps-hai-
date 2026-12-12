@@ -27,3 +27,11 @@
 - Sidebar "Deleted"/toast: CSS-animation auto-hide, click or tab switch dismisses it.
 - Web Store: a store page's "Remove from Chrome" now removes the extension (was re-installing); bare engine windows opened by store pages are suppressed; toolbar refreshes after add/remove/toggle; right-click an extension icon for its own menu.
 - AI sidebar rebuilt like the old browser: chat history (search, pin, rename, export, delete), "..." menu (export, AI settings, Activity log, Memory, Revoke permissions, Models folder), Download button + model list, custom instructions, auto web search, save-chats switch. New commands aiOpenModelsFolder, aiMemory op "del".
+
+## v39
+- Themes: the UI views now receive a "settings" event when a setting changes (it was never sent), so Forest/Ocean/etc. apply at once.
+- Profile button (avatar) in the toolbar with a dropdown (switch, add, manage cards).
+- Stray engine windows (extension pages, store dialogs): App::GetDefaultClient adopts them (web pages become tabs, chrome:// and extension pages are closed).
+- New tab: suggestions above the news; "Add shortcut" dialog no longer squeezed (global form rule).
+- AI menu/buttons explicit colours; toast hides by display:none too.
+- macOS: OpenPath/ShowInFolder use `open` (was xdg-open).
