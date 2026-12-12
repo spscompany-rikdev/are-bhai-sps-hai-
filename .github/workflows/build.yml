@@ -226,7 +226,7 @@ jobs:
           choco install innosetup --no-progress -y | Out-Null
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAPP_VERSION=${{ needs.meta.outputs.version }} /DARCH=${{ matrix.id }} installer\SPS_Browser_Setup.iss
           Get-ChildItem out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && hashFiles('out/*') != '' }}   # keep whatever was built (e.g. the ZIP) even if a later step such as the installer fails
         with: { name: "desktop-${{ matrix.id }}", path: out/*, if-no-files-found: error }
       # The smoke tests run AFTER the files are packaged and uploaded, so a crash here can never again leave a build without its files.
@@ -317,7 +317,7 @@ jobs:
           fi
       - run: gradle -p android assembleRelease --no-daemon --stacktrace
       - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk "out/SPS_Browser_Android_v${VERSION}.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: android, path: out/*, if-no-files-found: error }
 
   # ───────────── 3. Chrome/Edge extension (SPS Shield) ─────────────
@@ -330,7 +330,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: python tools/build_extension.py "${{ needs.meta.outputs.version }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: extension, path: dist_ext/*.zip, if-no-files-found: error }
 
   # ───────────── 4. release (tags / manual): checksums, SBOM, signed update notice ─────────────
