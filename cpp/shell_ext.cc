@@ -44,6 +44,94 @@ std::string RandomHex(int n) {
   for (int i = 0; i < n; ++i) o.push_back(hex[rng() & 15]);
   return o;
 }
+const char* kPopupShim = R"SHIM((function () {
+  if (window.__spsShim) return; window.__spsShim = 1;
+  var ID = @ID@, MAN = @MAN@, MSG = @MSG@, BASE = @BASE@, pending = {}, seq = 0, lastErr;
+  function call(op, args) { return new Promise(function (res) { var n = ++seq; pending[n] = res; try { parent.postMessage({ sps: 1, id: ID, n: n, op: op, args: args || {} }, '*'); } catch (e) { res(undefined); } }); }
+  addEventListener('message', function (e) { var d = e.data; if (d && d.spsr && pending[d.n]) { var f = pending[d.n]; delete pending[d.n]; f(d.v); } });
+  function cb(p, f) { if (typeof f === 'function') { p.then(function (v) { try { f(v); } catch (e) { console.error(e); } }); return undefined; } return p; }
+  function ev() { var l = []; return { addListener: function (f) { l.push(f); }, removeListener: function (f) { l = l.filter(function (x) { return x !== f; }); }, hasListener: function (f) { return l.indexOf(f) >= 0; }, _l: l, _fire: function () { var a = arguments; l.forEach(function (f) { try { f.apply(null, a); } catch (e) { } }); } }; }
+  var changed = ev();
+  function area(name) {
+    return {
+      get: function (k, f) { if (typeof k === 'function') { f = k; k = null; } return cb(call('stGet', { area: name, keys: k === undefined ? null : k }), f); },
+      set: function (o, f) { return cb(call('stSet', { area: name, items: o }).then(function (ch) { if (ch) changed._fire(ch, name); }), f); },
+      remove: function (k, f) { return cb(call('stRemove', { area: name, keys: k }), f); },
+      clear: function (f) { return cb(call('stClear', { area: name }), f); },
+      getBytesInUse: function (k, f) { return cb(Promise.resolve(0), f); },
+      setAccessLevel: function () { return Promise.resolve(); }
+    };
+  }
+  function sub(s, subs) { if (subs === undefined) return s; if (!Array.isArray(subs)) subs = [subs]; return s.replace(/\$(\d)/g, function (m, i) { return subs[i - 1] !== undefined ? subs[i - 1] : ''; }); }
+  function msg(k, subs) {
+    var m = MSG[k] || MSG[(k || '').toLowerCase()]; if (!m) return '';
+    var t = m.message || ''; var ph = m.placeholders || {};
+    t = t.replace(/\$([a-zA-Z0-9_@]+)\$/g, function (x, n) { var p = ph[n] || ph[n.toLowerCase()]; return p ? sub(p.content, subs) : x; });
+    return sub(t, subs);
+  }
+  var tabInfo = function () { return call('tabs').then(function (l) { return l || []; }); };
+  var noop = function () { var f = arguments[arguments.length - 1]; var p = Promise.resolve(); return cb(p, f); };
+  var chrome = {
+    runtime: {
+      id: ID, getManifest: function () { return MAN; }, getURL: function (p) { return BASE + String(p || '').replace(/^\//, ''); },
+      get lastError() { return lastErr; },
+      sendMessage: function () { var a = [].slice.call(arguments), f = typeof a[a.length - 1] === 'function' ? a.pop() : null; return cb(call('msg', { m: a[a.length > 1 && typeof a[0] === 'string' ? 1 : 0] }), f); },
+      onMessage: ev(), onConnect: ev(), onInstalled: ev(), onStartup: ev(), onMessageExternal: ev(),
+      connect: function () { return { postMessage: function () { }, disconnect: function () { }, onMessage: ev(), onDisconnect: ev(), name: '' }; },
+      openOptionsPage: function (f) { return cb(call('options'), f); }, getPlatformInfo: function (f) { return cb(Promise.resolve({ os: 'win', arch: 'x86-64' }), f); },
+      setUninstallURL: noop, reload: function () { location.reload(); }
+    },
+    storage: { local: area('local'), sync: area('sync'), session: area('session'), managed: area('managed'), onChanged: changed },
+    i18n: { getMessage: msg, getUILanguage: function () { return navigator.language; }, getAcceptLanguages: function (f) { return cb(Promise.resolve([navigator.language]), f); }, detectLanguage: noop },
+    tabs: {
+      query: function (q, f) { return cb(tabInfo(), f); }, get: function (id, f) { return cb(tabInfo().then(function (l) { return l[0]; }), f); }, getCurrent: function (f) { return cb(Promise.resolve(undefined), f); },
+      create: function (o, f) { return cb(call('tabCreate', { url: o && o.url }), f); }, update: function (id, o, f) { if (typeof id === 'object') { o = id; } if (o && o.url) call('tabCreate', { url: o.url }); return cb(tabInfo().then(function (l) { return l[0]; }), f); },
+      sendMessage: function () { var f = arguments[arguments.length - 1]; return cb(Promise.resolve(undefined), f); },
+      onUpdated: ev(), onActivated: ev(), onRemoved: ev(), onCreated: ev(), reload: noop, remove: noop
+    },
+    windows: { getCurrent: function (f) { return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getAll: function (f) { return cb(Promise.resolve([{ id: 1 }]), f); }, create: function (o, f) { if (o && o.url) call('tabCreate', { url: o.url }); return cb(Promise.resolve({ id: 2 }), f); }, onFocusChanged: ev(), WINDOW_ID_NONE: -1 },
+    action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: noop, enable: noop, disable: noop, onClicked: ev() },
+    permissions: { contains: function (p, f) { return cb(Promise.resolve(true), f); }, request: function (p, f) { return cb(Promise.resolve(true), f); }, getAll: function (f) { return cb(Promise.resolve({ permissions: [], origins: [] }), f); }, onAdded: ev(), onRemoved: ev() },
+    scripting: { executeScript: function () { return Promise.resolve([]); }, insertCSS: noop, removeCSS: noop },
+    extension: { getURL: function (p) { return BASE + String(p || '').replace(/^\//, ''); }, getBackgroundPage: function (f) { return cb(Promise.resolve(null), f); }, isAllowedIncognitoAccess: function (f) { return cb(Promise.resolve(false), f); } },
+    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); } },
+    webNavigation: { onCommitted: ev(), onCompleted: ev(), onBeforeNavigate: ev(), getAllFrames: function (o, f) { return cb(Promise.resolve([]), f); } },
+    webRequest: { onBeforeRequest: ev(), onCompleted: ev(), onErrorOccurred: ev(), onHeadersReceived: ev(), onBeforeSendHeaders: ev() },
+    alarms: { create: noop, clear: noop, get: noop, getAll: function (f) { return cb(Promise.resolve([]), f); }, onAlarm: ev() },
+    commands: { getAll: function (f) { return cb(Promise.resolve([]), f); }, onCommand: ev() },
+    contextMenus: { create: function () { return 1; }, update: noop, remove: noop, removeAll: noop, onClicked: ev() },
+    notifications: { create: noop, clear: noop, onClicked: ev() },
+    cookies: { get: function (d, f) { return cb(Promise.resolve(null), f); }, getAll: function (d, f) { return cb(Promise.resolve([]), f); }, set: noop, remove: noop },
+    idle: { queryState: function (s, f) { return cb(Promise.resolve('active'), f); }, onStateChanged: ev() },
+    management: { getSelf: function (f) { return cb(Promise.resolve({ id: ID, name: MAN.name, version: MAN.version }), f); } }
+  };
+  window.chrome = chrome; window.browser = chrome;
+  window.close = function () { call('close'); };
+})();
+)SHIM";
+
+// "file:///C:/Users/x/SPS Browser/..." with the characters a URL cannot hold written as %XX
+std::string FileUrlOf(const std::string& path) {
+  static const char* hex = "0123456789ABCDEF";
+  std::string o = (!path.empty() && path[0] == '/') ? "file://" : "file:///";
+  for (unsigned char c : path) {
+    if (std::isalnum(c) || c == '/' || c == ':' || c == '-' || c == '_' || c == '.' || c == '~' || c == '(' || c == ')') o.push_back(static_cast<char>(c));
+    else { o.push_back('%'); o.push_back(hex[c >> 4]); o.push_back(hex[c & 15]); }
+  }
+  return o;
+}
+// the page a toolbar button opens: action/browser_action default_popup, or the options page
+std::string ManifestPage(CefRefPtr<CefDictionaryValue> man, bool options) {
+  auto str = [](CefRefPtr<CefDictionaryValue> d, const char* k) { return d && d->HasKey(k) && d->GetType(k) == VTYPE_STRING ? d->GetString(k).ToString() : std::string(); };
+  auto dict = [](CefRefPtr<CefDictionaryValue> d, const char* k) -> CefRefPtr<CefDictionaryValue> { return d && d->HasKey(k) && d->GetType(k) == VTYPE_DICTIONARY ? d->GetDictionary(k) : nullptr; };
+  if (options) {
+    std::string p = str(dict(man, "options_ui"), "page");
+    if (p.empty()) p = str(man, "options_page");
+    return p;
+  }
+  for (const char* k : {"action", "browser_action", "page_action"}) { std::string p = str(dict(man, k), "default_popup"); if (!p.empty()) return p; }
+  return "";
+}
 bool PlainHttps(const std::string& u) {
   if (u.rfind("https://", 0) != 0 || u.size() > 2000) return false;
   for (unsigned char c : u) if (c <= 32 || c == 127) return false;
@@ -330,12 +418,22 @@ void Shell::RemoveExtension(const std::string& id) {
   CefRefPtr<CefValue> nv = CefValue::Create(); nv->SetList(nl); store_.Set("extensions", nv);
   LoadExtensions(); ReloadFilters();
   ++ext_rev_;
+  PushStoreState();
 }
 
 bool Shell::ExtensionInstalled(const std::string& id) {
   CefRefPtr<CefListValue> list = ListOf(store_.Get("extensions"));
   for (size_t i = 0; i < list->GetSize(); ++i) if (list->GetDictionary(i)->GetString("id") == id) return true;
   return false;
+}
+
+void Shell::PushStoreState() {
+  for (Tab& t : tabs_) {
+    std::string id;
+    if (t.priv || !WebStoreId(t.url, &id)) continue;
+    CefRefPtr<CefBrowser> b = BrowserOf(&t);
+    if (b && b->GetMainFrame()) b->GetMainFrame()->ExecuteJavaScript(std::string("window.__spsStore&&window.__spsStore(") + (ExtensionInstalled(id) ? "true" : "false") + ")", "", 0);
+  }
 }
 
 bool Shell::InstallFromStorePage(const std::string& page_url) {
@@ -364,7 +462,7 @@ bool Shell::InstallFromStorePage(const std::string& page_url) {
     CefRefPtr<CefValue> rv = CefParseJSON(res, JSON_PARSER_RFC);
     const bool ok2 = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->GetBool("ok");
     const std::string msg = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->HasKey("message") ? rv->GetDictionary()->GetString("message").ToString() : std::string();
-    if (ok2) ++self->ext_rev_;   // tells the toolbar to list the new extension without a restart
+    if (ok2) { ++self->ext_rev_; self->PushStoreState(); }   // tells the toolbar to list the new extension without a restart
     self->Notice(ok2 ? "Extension installed" : "Extension not installed", msg, !ok2);
   });
   return true;
@@ -462,6 +560,87 @@ void Shell::CheckExtensionUpdates(std::function<void(int, int, const std::string
 bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) {
   auto ok = [&](const std::string& j) { cb->Success(j); return true; };
   std::error_code ec;
+  if (cmd == "extPopup") {   // the page of the toolbar button: written next to the extension with the chrome.* helper added, and opened under the toolbar
+    const std::string id = Str(m, "id");
+    if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok(Msg("Extension not found.", false));
+    const std::string dir = data_dir_ + "/extensions/" + id;
+    CefRefPtr<CefValue> mv = CefParseJSON(ReadAll(dir + "/manifest.json", 1u << 20), JSON_PARSER_RFC);
+    if (!mv || mv->GetType() != VTYPE_DICTIONARY) return ok(Msg("This extension has no readable manifest.", false));
+    CefRefPtr<CefDictionaryValue> man = mv->GetDictionary();
+    const bool opt = Str(m, "page") == "options";
+    std::string page = ManifestPage(man, opt);
+    if (page.empty() || !ext::SafeRelativePath(page)) return ok("{\"ok\":false,\"none\":true}");
+    const size_t q = page.find_first_of("?#");
+    const std::string query = q == std::string::npos ? "" : page.substr(q);
+    if (q != std::string::npos) page.resize(q);
+    std::string html = ReadAll(dir + "/" + page, 2u << 20);
+    if (html.empty()) return ok(Msg("The extension's page could not be read.", false));
+    std::string locale = "en";
+    if (man->HasKey("default_locale") && man->GetType("default_locale") == VTYPE_STRING) locale = man->GetString("default_locale");
+    std::string msgs = ReadAll(dir + "/_locales/" + locale + "/messages.json", 1u << 20);
+    if (msgs.empty()) msgs = "{}";
+    CefRefPtr<CefValue> chk = CefParseJSON(msgs, JSON_PARSER_RFC);
+    if (!chk || chk->GetType() != VTYPE_DICTIONARY) msgs = "{}";
+    std::string shim = kPopupShim;
+    auto put = [&](const char* k, const std::string& v) { const size_t at = shim.find(k); if (at != std::string::npos) shim.replace(at, strlen(k), v); };
+    put("@ID@", JsonEscape(id));
+    put("@MAN@", CefWriteJSON(mv, JSON_WRITER_DEFAULT).ToString());
+    put("@MSG@", msgs);
+    put("@BASE@", JsonEscape(FileUrlOf(dir) + "/"));
+    std::ofstream(dir + "/__sps_shim.js", std::ios::binary | std::ios::trunc) << shim;
+    const std::string tag = "<script src=\"" + FileUrlOf(dir + "/__sps_shim.js") + "\"></script>";
+    size_t at = std::string::npos;
+    { std::string low = Lower(html); const size_t h = low.find("<head"); if (h != std::string::npos) { const size_t e = low.find('>', h); if (e != std::string::npos) at = e + 1; } }
+    if (at == std::string::npos) at = 0;
+    html.insert(at, tag);
+    const size_t slash = page.rfind('/');
+    const std::string wrap = (slash == std::string::npos ? "" : page.substr(0, slash + 1)) + "__sps_page.html";
+    std::ofstream(dir + "/" + wrap, std::ios::binary | std::ios::trunc) << html;
+    std::string name = id;
+    if (man->HasKey("name") && man->GetType("name") == VTYPE_STRING) name = man->GetString("name");
+    return ok("{\"ok\":true,\"url\":" + JsonEscape(FileUrlOf(dir + "/" + wrap) + query) + ",\"name\":" + JsonEscape(name) + "}");
+  }
+  if (cmd == "extStorage") {   // chrome.storage of the extension pages: one small JSON file per extension (and area)
+    const std::string id = Str(m, "id"), op = Str(m, "op"), area = Str(m, "area");
+    if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok("null");
+    if (area == "session") { /* kept like the others: simple */ }
+    const std::string file = data_dir_ + "/ext_storage/" + id + "-" + (area.empty() ? "local" : area.substr(0, 12)) + ".json";
+    CefRefPtr<CefDictionaryValue> d = CefDictionaryValue::Create();
+    { CefRefPtr<CefValue> v = CefParseJSON(ReadAll(file, 8u << 20), JSON_PARSER_RFC); if (v && v->GetType() == VTYPE_DICTIONARY) d = v->GetDictionary(); }
+    CefRefPtr<CefValue> kv = m->HasKey("keys") ? m->GetValue("keys") : nullptr;
+    auto save = [&]() { fs::create_directories(data_dir_ + "/ext_storage", ec); CefRefPtr<CefValue> v = CefValue::Create(); v->SetDictionary(d); std::ofstream(file, std::ios::binary | std::ios::trunc) << CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString(); };
+    if (op == "get") {
+      CefRefPtr<CefDictionaryValue> out = CefDictionaryValue::Create();
+      if (!kv || kv->GetType() == VTYPE_NULL) { for (const CefString& k : [&]{ CefDictionaryValue::KeyList l; d->GetKeys(l); return l; }()) out->SetValue(k, d->GetValue(k)->Copy()); }
+      else if (kv->GetType() == VTYPE_STRING) { const CefString k = kv->GetString(); if (d->HasKey(k)) out->SetValue(k, d->GetValue(k)->Copy()); }
+      else if (kv->GetType() == VTYPE_LIST) { CefRefPtr<CefListValue> l = kv->GetList(); for (size_t i = 0; i < l->GetSize(); ++i) if (l->GetType(i) == VTYPE_STRING && d->HasKey(l->GetString(i))) out->SetValue(l->GetString(i), d->GetValue(l->GetString(i))->Copy()); }
+      else if (kv->GetType() == VTYPE_DICTIONARY) { CefRefPtr<CefDictionaryValue> defs = kv->GetDictionary(); CefDictionaryValue::KeyList l; defs->GetKeys(l); for (const CefString& k : l) out->SetValue(k, (d->HasKey(k) ? d->GetValue(k) : defs->GetValue(k))->Copy()); }
+      CefRefPtr<CefValue> r = CefValue::Create(); r->SetDictionary(out);
+      return ok(JsonOf(r));
+    }
+    if (op == "set" && m->HasKey("items") && m->GetType("items") == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> items = m->GetDictionary("items"), changes = CefDictionaryValue::Create();
+      CefDictionaryValue::KeyList l; items->GetKeys(l);
+      for (const CefString& k : l) {
+        CefRefPtr<CefDictionaryValue> c = CefDictionaryValue::Create();
+        if (d->HasKey(k)) c->SetValue("oldValue", d->GetValue(k)->Copy());
+        c->SetValue("newValue", items->GetValue(k)->Copy());
+        changes->SetDictionary(k, c);
+        d->SetValue(k, items->GetValue(k)->Copy());
+      }
+      save();
+      CefRefPtr<CefValue> r = CefValue::Create(); r->SetDictionary(changes);
+      return ok(JsonOf(r));
+    }
+    if (op == "remove" && kv) {
+      if (kv->GetType() == VTYPE_STRING) d->Remove(kv->GetString());
+      else if (kv->GetType() == VTYPE_LIST) { CefRefPtr<CefListValue> l = kv->GetList(); for (size_t i = 0; i < l->GetSize(); ++i) if (l->GetType(i) == VTYPE_STRING) d->Remove(l->GetString(i)); }
+      save();
+      return ok("null");
+    }
+    if (op == "clear") { d->Clear(); save(); return ok("null"); }
+    return ok("null");
+  }
   if (cmd == "extList") {
     CefRefPtr<CefListValue> l = ListOf(store_.Get("extensions"));
     CefRefPtr<CefValue> v = CefValue::Create();

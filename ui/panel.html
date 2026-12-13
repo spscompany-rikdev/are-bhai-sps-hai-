@@ -50,7 +50,7 @@ function nav(){$("nav").innerHTML=TABS.map(function(t){return'<button data-p="'+
 $("nav").onclick=function(e){var b=e.target.closest("button");if(b)show(b.dataset.p)};
 sps.on("panel",function(n){if(n)show(n)});
 sps.on("state",function(s){STATE=s});
-function show(p){toastOff();cur=p;nav();$("title").textContent=TABS.filter(function(t){return t[0]===p})[0][1];$("main").scrollTop=0;({menu:vMenu,trust:vTrust,ai:vAi,lab:vLab,auto:vAuto,history:vHist,bookmarks:vBm,settings:vSet,privacy:vPriv,downloads:vDownloads,passwords:vPass,reading:vReading,more:vMore})[p]()}
+function show(p){toastOff();document.body.classList.remove("aiview");$("main").classList.remove("claude");cur=p;nav();$("title").textContent=TABS.filter(function(t){return t[0]===p})[0][1];$("main").scrollTop=0;({menu:vMenu,trust:vTrust,ai:vAi,lab:vLab,auto:vAuto,history:vHist,bookmarks:vBm,settings:vSet,privacy:vPriv,downloads:vDownloads,passwords:vPass,reading:vReading,more:vMore})[p]()}
 function row(i,t,s,id){return'<div class="row" data-a="'+id+'">'+icon(i,17)+'<span class="t">'+t+'</span><small>'+(s||"")+'</small></div>'}
 function bindRows(fn){$("main").querySelectorAll("[data-a]").forEach(function(r){r.onclick=function(){fn(r.dataset.a)}})}
 /* ---------- menu ---------- */

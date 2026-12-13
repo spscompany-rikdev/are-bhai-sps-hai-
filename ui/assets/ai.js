@@ -20,13 +20,14 @@
     sp_work: { t: 0.2, rp: 1.05, max: 3072, label: 'Special · working' }
   };
   /* user controls (AI panel -> Settings): context window, how much history is sent, creativity, answer length */
-  var OPTS = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true, custom: '', netAuto: false };
+  var OPTS = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true, custom: '', netAuto: false, off: [] };
   function setOptions(o) {
     o = o || {};
     function num(v, lo, hi, d) { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
     OPTS.ctx = Math.round(num(o.ctx, 512, 32768, 4096)); OPTS.threads = Math.round(num(o.threads, 0, 128, 0));
     OPTS.turns = Math.round(num(o.turns, 1, 40, 12)); OPTS.temp = num(o.temp, -1, 2, -1); OPTS.max = Math.round(num(o.max, 0, 8192, 0));
     OPTS.autoTrim = o.autoTrim !== false;
+    OPTS.off = Array.isArray(o.off) ? o.off.filter(function (x) { return typeof x === 'string'; }).slice(0, 8) : [];
     OPTS.custom = typeof o.custom === 'string' ? o.custom.slice(0, 1000) : ''; OPTS.netAuto = !!o.netAuto;
     return OPTS;
   }
@@ -83,9 +84,13 @@
   var SMALL = ['calc', 'read_page', 'web_search', 'fetch_url', 'open_url', 'list_dir', 'read_file', 'write_file', 'set_setting'];
   var NEVER = /^(run_?python|run_?command|run_?shell|run_?code|run_?script|run_?js|run_?program|run_?exe|python3?|shell|bash|sh|zsh|cmd(\.exe)?|powershell|pwsh|terminal|console|exec(ute)?(_python|_command)?|eval|system|os_system|subprocess|popen|spawn|start_process|launch(_app)?|open_app|start_program|code_interpreter|interpreter|kill_process|taskkill|install_package|pip_install|npm_install|winget_install|download_and_run|run_installer|sudo|runas|registry_write|reg_add|schedule_task|create_service)$/i;
 
+  /* the switches under the chat box: a switched-off group is neither offered to the model nor run */
+  var GROUPS = { web: ['web_search', 'fetch_url', 'image_gen'], memory: ['recall', 'remember'], act: ['click_text', 'fill_field', 'scroll_page', 'open_browser_page', 'list_tabs', 'set_setting', 'get_setting', 'open_url'] };
+  function groupOf(n) { for (var g in GROUPS) if (GROUPS[g].indexOf(n) >= 0) return g; var k = TOOLS[n] && TOOLS[n].kind; return k === 'os_read' || k === 'os_write' ? 'files' : ''; }
+  function isOff(n) { var g = groupOf(n); return !!g && OPTS.off.indexOf(g) >= 0; }
   function toolsFor(mode, small) {
     var kinds = MODE_KINDS[mode] || [];
-    return Object.keys(TOOLS).filter(function (n) { return kinds.indexOf(TOOLS[n].kind) >= 0 && (!small || SMALL.indexOf(n) >= 0); });
+    return Object.keys(TOOLS).filter(function (n) { return kinds.indexOf(TOOLS[n].kind) >= 0 && (!small || SMALL.indexOf(n) >= 0) && !isOff(n); });
   }
   function toolPrompt(mode, small) { return toolsFor(mode, small).map(function (n) { return '- ' + TOOLS[n].sig + ' — ' + TOOLS[n].desc; }).join('\n'); }
 
@@ -102,7 +107,7 @@
     if (p === 'sp_think') s += '\nYou are only planning: write a short numbered plan (and what could go wrong) for the Agent who will do the work. Do not call tools.';
     var names = (p === 'think' || p === 'sp_think') ? [] : toolsFor(mode === 'special' ? 'special' : mode, !!opts.small);
     if (names.length) s += '\n\nTools you can use:\n' + names.map(function (n) { return '- ' + TOOLS[n].sig + ' — ' + TOOLS[n].desc; }).join('\n') + '\n\n' + TOOL_RULES;
-    if (mode === 'chat') s += '\nYou cannot change the computer. When the user needs fresh facts, use web_search and give the links you used.';
+    if (mode === 'chat') s += '\nYou cannot change the computer.' + (OPTS.off.indexOf('web') < 0 ? ' When the user needs fresh facts, use web_search and give the links you used.' : '');
     if (OPTS.custom) s += '\n\nThe user\'s own instructions (follow them unless they conflict with safety rules):\n' + OPTS.custom;
     if (opts.plan) s += '\n\nPlan from the thinking step:\n' + opts.plan;
     if (opts.memory && opts.memory.length) s += '\n\nFacts the user asked you to remember:\n- ' + opts.memory.join('\n- ');
@@ -165,10 +170,41 @@
   }
 
   /* ---------- model calls ---------- */
+  /* calls to this computer's own model server go through the browser (it holds the engine's key and the page cannot be refused by the cross-origin check) */
+  var HTTP = { n: 0, jobs: {} };
+  function lfetch(url, init) {
+    init = init || {};
+    var w = typeof window !== 'undefined' ? window : null;
+    if (!w || !/^http:\/\/(127\.0\.0\.1|localhost):\d+\/v1\//.test(url) || !w.cefQuery || !w.sps) return fetch(url, init);
+    if (!HTTP.on) { HTTP.on = true; w.sps.on('aihttp', function (ev) {
+      var j = HTTP.jobs[ev.id]; if (!j) return;
+      if (ev.t === 'head') { j.status = ev.status; j.resolve(j.response()); }
+      else if (ev.t === 'data') { var bin = atob(ev.b), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); j.push(u); }
+      else if (ev.t === 'end') { if (!j.status) j.reject(new TypeError('Failed to fetch')); j.finish(!ev.ok); delete HTTP.jobs[ev.id]; }
+    }); }
+    return new Promise(function (resolve, reject) {
+      var id = ++HTTP.n, q = [], waiter = null, ended = false, bad = false, aborted = false;
+      function wake() { if (waiter) { var f = waiter; waiter = null; f(); } }
+      var job = { resolve: resolve, reject: reject, status: 0,
+        push: function (u) { q.push(u); wake(); }, finish: function (b) { ended = true; bad = b; wake(); },
+        response: function () {
+          var reader = { read: function () { return new Promise(function (res, rej) { (function tick() {
+            if (aborted) { var e = new Error('aborted'); e.name = 'AbortError'; rej(e); return; }
+            if (q.length) { res({ done: false, value: q.shift() }); return; }
+            if (ended) { if (bad) rej(new TypeError('network error')); else res({ done: true, value: undefined }); return; }
+            waiter = tick; })(); }); } };
+          var all = function () { var out = '', dec = new TextDecoder(); return (function loop() { return reader.read().then(function (s) { if (s.done) return out + dec.decode(); out += dec.decode(s.value, { stream: true }); return loop(); }); })(); };
+          return { ok: job.status >= 200 && job.status < 300, status: job.status, body: { getReader: function () { return reader; } }, text: all, json: function () { return all().then(JSON.parse); } };
+        } };
+      HTTP.jobs[id] = job;
+      if (init.signal) init.signal.addEventListener('abort', function () { aborted = true; w.sps.send('aiHttpAbort', { id: id }); wake(); if (!job.status) { var e = new Error('aborted'); e.name = 'AbortError'; reject(e); } });
+      w.sps.send('aiHttp', { id: id, url: url, method: init.method || 'GET', body: init.body || '' }).then(function (r) { if (r && r.error) reject(new TypeError(r.error)); }, function () { reject(new TypeError('Failed to fetch')); });
+    });
+  }
   function endpointOf(cfg) { return { base: String(cfg.base || '').replace(/\/+$/, ''), key: cfg.key || '', model: cfg.model || '' }; }
   async function listModels(cfg) {
     var e = endpointOf(cfg);
-    var r = await fetch(e.base + '/models', { headers: e.key ? { Authorization: 'Bearer ' + e.key } : {} });
+    var r = await lfetch(e.base + '/models', { headers: e.key ? { Authorization: 'Bearer ' + e.key } : {} });
     if (!r.ok) throw new Error('model server answered ' + r.status);
     var j = await r.json();
     return ((j.data || j.models || []).map(function (m) { return m.id || m.name || m.model; })).filter(Boolean);
@@ -181,7 +217,7 @@
     var body = { model: e.model || 'local', messages: messages, stream: true, temperature: OPTS.temp >= 0 ? OPTS.temp : P.t, max_tokens: maxTok, repeat_penalty: P.rp };
     var r;
     try {
-      r = await fetch(e.base + '/chat/completions', { method: 'POST', signal: signal, headers: Object.assign({ 'Content-Type': 'application/json' }, e.key ? { Authorization: 'Bearer ' + e.key } : {}), body: JSON.stringify(body) });
+      r = await lfetch(e.base + '/chat/completions', { method: 'POST', signal: signal, headers: Object.assign({ 'Content-Type': 'application/json' }, e.key ? { Authorization: 'Bearer ' + e.key } : {}), body: JSON.stringify(body) });
     } catch (err) { if (err && err.name === 'AbortError') throw err; throw new Error('Cannot reach the model server (' + e.base + '). Start a local model or set the address in Settings.'); }
     if (!r.ok) { var t = ''; try { t = (await r.text()).slice(0, 200); } catch (x) { } throw new Error('model server error ' + r.status + (t ? ': ' + t : '')); }
     var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', full = '';
@@ -213,6 +249,7 @@
     if (NEVER.test(name)) return { status: 'blocked', text: 'Refused: the AI can never run programs, commands or scripts.' };
     var spec = TOOLS[name];
     if (!spec) return { status: 'error', text: 'Unknown tool "' + name + '". Available: ' + toolsFor(mode, this.small).join(', ') };
+    if (isOff(name)) return { status: 'denied', text: 'The user switched this ability off (' + groupOf(name) + ').' };
     if ((MODE_KINDS[mode] || []).indexOf(spec.kind) < 0) return { status: 'denied', text: 'The tool "' + name + '" is not available in ' + MODE_INFO[mode].label + ' mode.' };
     var needAsk = spec.ask || (spec.kind === 'net' && !this.netOk) || (spec.kind === 'os_write' && name !== 'make_dir');
     if (needAsk && name !== 'write_file') {

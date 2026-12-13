@@ -55,7 +55,7 @@ window.cefQuery=function(o){var m=JSON.parse(o.request),r={};window.__log.push(m
   if (shots) await p.screenshot({ path: path.join(shots, 'settings-lockdown.png') });
   await p.click('[data-c="sandbox"]'); await p.waitForTimeout(60); ok((await p.textContent('#sbx')).includes('bubblewrap'), 'sandbox status panel');
   await p.click('[data-c="adblock"]'); await p.waitForTimeout(60); ok((await p.textContent('#fst')).includes('81234'), 'filter stats panel');
-  await p.click('[data-c="network"]'); ok(await p.locator('#wgc').count() === 1, 'wireguard panel'); await p.evaluate(() => { document.querySelector('.vb-adv').open = true; }); await p.fill('#wgc', '[Interface]'); await p.click('#wgv'); await p.waitForTimeout(40);
+  await p.click('[data-c="network"]'); ok(await p.locator('#wgc').count() === 1, 'wireguard panel'); await p.evaluate(() => { document.querySelector('.vb-adv').open = true; }); await p.fill('#wgc', '[Interface]'); await p.click('#wgv'); await p.waitForTimeout(250);
   ok((await p.textContent('#wgr')).includes('valid'), 'wireguard check result');
   await p.click('[data-c="extensions"]').catch(() => {}); 
   await p.click('[data-c="persite"]'); await p.fill('#psh', 'example.com'); await p.click('#psa'); await p.waitForTimeout(80);

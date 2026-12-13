@@ -618,6 +618,8 @@ void Shell::OnPageCommand(CefRefPtr<CefBrowser> b, const std::string& name) {
   Tab* t = ByBrowser(b);
   if (!t) return;
   if (name.rfind("csp:", 0) == 0) { CspViolation(b, name.substr(4)); return; }
+  if (name == "store:toggle") { if (!t->priv) InstallFromStorePage(t->url); return; }   // the Web Store button was clicked: install or remove here; the store page itself never runs its own installer
+  if (name == "store:ready") { PushStoreState(); return; }
   if (t->id != active_) return;
   if (name == "dirty:1" || name == "dirty:0") { t->dirty = name == "dirty:1"; return; }
   if (name.rfind("form:", 0) == 0) { FormSeen(t, name.substr(5)); return; }

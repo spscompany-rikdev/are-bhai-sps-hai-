@@ -145,7 +145,10 @@ void Shell::DownloadBegin(BigDl b) {
   downloads_.push_back(dl);
   std::string dir = SettingStr("download_path");
   std::error_code ec;
-  if (dir.empty()) dir = DownloadsDir();
+#ifdef _WIN32
+  if (!dir.empty() && (dir[0] == '/' || dir[0] == '\\') && dir.rfind("//", 0) != 0 && dir.rfind("\\\\", 0) != 0) dir.clear();   // "/root/Downloads" and the like are not Windows folders: use the real Downloads folder
+#endif
+  if (dir.empty() || dir[0] == '~') dir = DownloadsDir();
   fs::create_directories(dir, ec);
   if (ec || !fs::is_directory(dir, ec)) dir = DownloadsDir();
   for (char& c : dir) if (c == '\\') c = '/';
@@ -155,7 +158,7 @@ void Shell::DownloadBegin(BigDl b) {
     std::string stem = leaf, ext;
     const size_t dot = leaf.rfind('.');
     if (dot != std::string::npos && dot > 0) { stem = leaf.substr(0, dot); ext = leaf.substr(dot); }
-    for (int n = 1; n < 1000 && fs::exists(fs::u8path(dir + "/" + leaf), ec); ++n) leaf = stem + " (" + std::to_string(n) + ")" + ext;
+    for (int n = 1; n < 1000 && platform::FileExists(dir + "/" + leaf); ++n) leaf = stem + " (" + std::to_string(n) + ")" + ext;
   }
   const std::string target = dir + "/" + leaf;
   // the native Save-as box is only used when the user turned "Ask where to save" on; the default saves straight to the Downloads folder

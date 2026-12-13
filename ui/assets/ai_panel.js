@@ -152,8 +152,11 @@
     m.innerHTML = M.map(function (x, i) { return x ? '<button class="aimi" data-i="' + i + '">' + esc(x[0]) + '</button>' : '<hr>'; }).join(''); m.style.display = '';
     m.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { m.style.display = 'none'; M[+b.dataset.i][1](); }; });
   }
-  function draw() {
+  var drawT = 0;
+  function draw() { if (drawT) return; drawT = setTimeout(function () { drawT = 0; drawNow(); }, 30); }   /* many small updates while the answer streams: drawn at most every 30 ms */
+  function drawNow() {
     var c = $('aichat'); if (!c) return;
+    if (!state.msgs.length) { c.innerHTML = '<div class="aigreet"><div class="aispark">✺</div><div class="aihi">How can I help you today?</div><div class="mut">Everything runs on this computer.</div></div>'; return; }
     c.innerHTML = state.msgs.map(function (m, i) {
       if (m.role === 'user') return '<div class="msg u">' + esc(m.text) + '</div>';
       var h = '<div class="msg a">';
@@ -171,6 +174,20 @@
     c.querySelectorAll('[data-open]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); w.sps.send('openUrl', { url: a.dataset.open }); }; });
     c.querySelectorAll('[data-ans]').forEach(function (b) { b.onclick = function () { var f = state.askRes; state.askRes = null; var m = state.msgs[state.msgs.length - 1]; m.ask = null; draw(); if (f) f(b.dataset.ans === '1'); }; });
     var mn = $('main'); if (mn) mn.scrollTop = mn.scrollHeight;
+  }
+  /* the switches under the chat box */
+  function drawChips() {
+    var b = $('aichips'); if (!b) return;
+    var off = opts.off || [];
+    var C = [['page', '📄', 'This page', 'Let the AI read the page you are looking at (stays on this computer)', state.usePage], ['web', '🌐', 'Web search', 'Let the AI search the web and read public pages', off.indexOf('web') < 0],
+      ['memory', '🧠', 'Memory', 'Let the AI remember and recall facts about you', off.indexOf('memory') < 0], ['files', '🗂', 'Files', 'Let the AI use its private files folder (Agent mode)', off.indexOf('files') < 0],
+      ['act', '🖱', 'Browser actions', 'Let the AI scroll, click, list tabs and open pages (it asks before it clicks or types)', off.indexOf('act') < 0]];
+    b.innerHTML = C.map(function (c) { return '<button type="button" class="aichip' + (c[4] ? ' on' : '') + '" data-c="' + c[0] + '" title="' + esc(c[3]) + '" aria-pressed="' + !!c[4] + '"><span>' + c[1] + '</span>' + c[2] + '</button>'; }).join('');
+    b.querySelectorAll('[data-c]').forEach(function (x) { x.onclick = function () {
+      var k = x.dataset.c;
+      if (k === 'page') state.usePage = !state.usePage;
+      else { var o = (opts.off || []).slice(), i = o.indexOf(k); if (i >= 0) o.splice(i, 1); else o.push(k); opts.off = o; saveOpts(); S.session = null; }
+      drawChips(); }; });
   }
   /* what the browser found out about this computer and chose for it */
   function showAutoBox() {
@@ -270,7 +287,17 @@
           if (r.error) throw new Error(r.error);
           state.info.server = { running: true, port: r.port, key: r.key, file: file };
           var cfg = cfgFrom(state.info), t0 = Date.now();
-          return (function poll() { return SPSAI.listModels(cfg).catch(function () { if (Date.now() - t0 > 180000) throw new Error('The model did not start in 3 minutes.'); return new Promise(function (ok) { setTimeout(ok, 800); }).then(poll); }); })();
+          return (function poll() {
+            return SPSAI.listModels(cfg).catch(function () {
+              if (Date.now() - t0 > 180000) throw new Error('The model did not start in 3 minutes.');
+              return new Promise(function (ok) { setTimeout(ok, 800); }).then(function () { return w.sps.send('aiModels'); }).then(function (i) {
+                if (i && i.server && !i.server.running) {   /* the engine quit by itself: say why instead of waiting */
+                  return w.sps.send('aiLog').then(function (l) { throw new Error('The AI engine stopped while loading the model. ' + ((l && l.text) ? 'Its last message:\n' + l.text.trim() : 'It wrote no message (a missing file next to llama-server is the usual reason).')); });
+                }
+                return poll();
+              });
+            });
+          })();
         });
       };
       return w.sps.send('aiModels').then(function (i) {
@@ -312,25 +339,25 @@
           return S.session.send(state.mode, text, { page: p && p.text || '', url: p && p.url || '', memory: mem && mem.facts || [] });
         });
       });
-    }).catch(function (e) { m.error = /^Cannot reach the model server/.test(e.message) && state.info && state.info.found.length ? 'No model is running. Pick your downloaded model in the list above the chat (not "Other server") and ask again.' : (/^Cannot reach the model server/.test(e.message) ? 'No AI model is available yet. Press the Download button above to get one.' : e.message); }).then(function () { m.live = false; state.busy = false; $('aisend').textContent = 'Send'; draw(); saveChat(); });
+    }).catch(function (e) { m.error = /^Cannot reach the model server/.test(e.message) && state.info && state.info.found.length ? 'No model is running. Pick your downloaded model in the list above the chat (not "Other server") and ask again.' : (/^Cannot reach the model server/.test(e.message) ? 'No AI model is available yet. Press the Download button above to get one.' : e.message); }).then(function () { m.live = false; state.busy = false; clearTimeout(drawT); drawT = 0; drawNow(); $('aisend').textContent = 'Send'; saveChat(); });
     saveChat();
   }
   function mount(main, deps) {
     S = deps; S.session = null; state.view = 'chat';
-    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative;z-index:70}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);color:var(--fg);white-space:nowrap}.aibar button{min-width:32px;height:32px;color:var(--fg)!important;background:var(--hover)!important;border:1px solid var(--line)!important;border-radius:10px;cursor:pointer;font-size:16px}.aimenu{position:absolute;right:0;top:38px;z-index:60;min-width:230px;background:var(--card)!important;color:var(--fg)!important;opacity:1!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{height:auto!important;min-height:34px;line-height:1.35!important;box-shadow:none!important;border:0!important;display:block;width:100%;text-align:left;border:0;background:transparent!important;color:var(--fg)!important;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px;opacity:1!important}.aimi:hover{background:var(--hover)!important}.aichat.on{outline:2px solid var(--acc,#4a8cff)}.aisug{display:block;width:100%;text-align:left;margin:6px 0}'; document.head.appendChild(st); }
+    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative;z-index:70}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);color:var(--fg);white-space:nowrap}.aibar button{min-width:32px;height:32px;color:var(--fg)!important;background:var(--hover)!important;border:1px solid var(--line)!important;border-radius:10px;cursor:pointer;font-size:16px}.aimenu{position:absolute;right:0;top:38px;z-index:60;min-width:230px;background:var(--card)!important;color:var(--fg)!important;opacity:1!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{height:auto!important;min-height:34px;line-height:1.35!important;box-shadow:none!important;border:0!important;display:block;width:100%;text-align:left;border:0;background:transparent!important;color:var(--fg)!important;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px;opacity:1!important}.aimi:hover{background:var(--hover)!important}.aichat.on{outline:2px solid var(--acc,#4a8cff)}    .aisug{display:block;width:100%;text-align:left;margin:6px 0}' + '.aiview,.aiview main.claude{--bg:#faf9f5;--bar:#faf9f5;--fg:#29261e;--mut:#6f6b60;--line:#e6e2d6;--hover:#f0eee6;--card:#ffffff;--surface:#ffffff;--acc:#c96442;--acc-soft:#f6e8e1;--acc-fg:#fff;--shadow:0 6px 24px rgba(60,50,30,.12);color-scheme:light}body.aiview{background:#faf9f5;color:#29261e}body.aiview header{background:#faf9f5;color:#29261e;border-color:#e6e2d6}body.aiview nav{background:#faf9f5;border-color:#e6e2d6}main.claude{background:#faf9f5;color:#29261e;font-family:"Segoe UI",system-ui,sans-serif}\nmain.claude .aimodes{grid-template-columns:repeat(4,1fr);gap:4px;background:#f0eee6;border-radius:12px;padding:3px}main.claude .aimode{height:30px;border:0;border-radius:9px;background:transparent;font-size:12px;color:#6f6b60;gap:4px}main.claude .aimode.on{background:#fff;color:#29261e;box-shadow:0 1px 3px rgba(60,50,30,.15)}\nmain.claude .msg{border:0;padding:0}main.claude .msg.u{background:#f0eee6;border-radius:16px;padding:9px 14px;margin:14px 0 8px 34px}main.claude .msg.a{background:transparent;margin:6px 0 14px;padding:2px 2px;font-family:Georgia,"Times New Roman",serif;font-size:15.5px;line-height:1.7;color:#29261e}\nmain.claude .aitxt{white-space:pre-wrap}main.claude .aic{background:#f0eee6;border:1px solid #e6e2d6}main.claude .aistep{border-left-color:#d9d4c5;background:#fff;border-radius:6px;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aiph{color:#c96442;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aith{font-family:"Segoe UI",system-ui,sans-serif}\n.aigreet{text-align:center;padding:34px 10px 26px}.aispark{font-size:34px;color:#c96442}.aihi{font:500 24px Georgia,"Times New Roman",serif;margin:6px 0 4px;color:#29261e}\n.aicomp{background:#fff;border:1px solid #e6e2d6;border-radius:20px;padding:10px 12px 8px;box-shadow:0 2px 12px rgba(60,50,30,.08);margin-top:8px}.aicomp:focus-within{border-color:#c96442;box-shadow:0 2px 14px rgba(201,100,66,.18)}\n.aicomp textarea{border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;resize:none;width:100%;min-height:52px;max-height:200px;font:inherit;font-size:14.5px;color:#29261e!important;padding:2px}.aitools{display:flex;align-items:flex-end;gap:8px}#aichips{flex:1;display:flex;flex-wrap:wrap;gap:5px}\n.aichip{height:26px;padding:0 9px;border-radius:13px;border:1px solid #e6e2d6;background:#fff;color:#6f6b60;font:600 11.5px "Segoe UI",system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:4px;opacity:.75}.aichip:hover{background:#f0eee6}.aichip.on{background:#f6e8e1;color:#a94d2f;border-color:#e8c6b8;opacity:1}\nmain.claude #aisend{height:34px;min-width:68px;border-radius:17px;background:#c96442;color:#fff;border:0;font-weight:600;cursor:pointer;padding:0 16px}main.claude #aisend:hover{background:#b5573a}main.claude .aibar button,main.claude .airow button{background:#fff!important;border-color:#e6e2d6!important}main.claude select{background:#fff;color:#29261e;border:1px solid #e6e2d6;border-radius:10px}main.claude .card{background:#fff;border-color:#e6e2d6}'; document.head.appendChild(st); }
+    main.classList.add('claude'); document.body.classList.add('aiview');
     main.innerHTML = '<div class="aibar"><button class="ghost" id="aih" title="Chat history">☰</button><b id="aitt">New chat</b><span class="badge" id="ailock"></span><button class="ghost" id="ainew2" title="New chat">+</button><button class="ghost" id="aimore" title="More">⋯</button><div class="aimenu" id="aimenu" style="display:none"></div></div>' +
       '<div id="aichatview"><div id="aimodes" class="aimodes"></div><div id="aidesc" class="mut aidesc"></div>' +
       '<div class="airow"><select id="aimodel" style="flex:1"></select><button class="ghost" id="aidl" title="Download a model">⬇ Download</button></div><div id="ainote" class="card mut" style="display:none"></div>' +
-      '<div id="aichat"></div><label class="mut aipage"><input type="checkbox" id="aipg" checked> Let the AI read the current page (stays on this computer)</label>' +
-      '<textarea id="aiq" placeholder="Message SPS AI…  (Enter to send)" style="min-height:64px"></textarea><div style="margin-top:6px;display:flex;gap:6px"><button class="primary" id="aisend">Send</button></div></div><div id="aipane" style="display:none"></div>';
+      '<div id="aichat"></div><div class="aicomp"><textarea id="aiq" placeholder="Message SPS AI…" rows="2"></textarea><div class="aitools"><div id="aichips"></div><button class="primary" id="aisend">Send</button></div></div></div><div id="aipane" style="display:none"></div>';
     $('aisend').onclick = function () { if (state.busy) { if (S.session) S.session.stop(); return; } var q = $('aiq').value.trim(); $('aiq').value = ''; ask(q); };
     $('aiq').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('aisend').click(); } });
     $('ainew2').onclick = newChat; $('aih').onclick = function () { state.view = state.view === 'history' ? 'chat' : 'history'; applyView(); }; $('aimore').onclick = function (e) { e.stopPropagation(); showMenu(); };
     $('aidl').onclick = function () { state.view = 'models'; applyView(); };
     document.addEventListener('click', function (e) { var m = $('aimenu'); if (m && !e.target.closest('#aimenu')) m.style.display = 'none'; });
-    $('aipg').onchange = function () { state.usePage = this.checked; };
+    drawChips();
     $('aimodel').onchange = function () { state.sel = this.value; S.session = null; };
-    w.sps.send('storeGet', { key: 'ai_opts' }).then(function (v) { if (v && v.value) { opts = Object.assign({}, DEF, v.value); } SPSAI.setOptions(opts); }).catch(function () { });
+    w.sps.send('storeGet', { key: 'ai_opts' }).then(function (v) { if (v && v.value) { opts = Object.assign({}, DEF, v.value); } SPSAI.setOptions(opts); drawChips(); }).catch(function () { });
     w.sps.send('storeGet', { key: 'ai_activity' }).then(function (v) { if (v && v.value && v.value.length) activity = v.value; }).catch(function () { });
     w.sps.send('storeGet', { key: 'ai_chats' }).then(function (v) {
       if (v && v.value && v.value.length) { state.chats = v.value; return null; }

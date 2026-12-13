@@ -147,6 +147,16 @@ long long MeminfoKb(const char* key) {   // Linux: a line of /proc/meminfo
   return 0;
 }
 }  // namespace
+bool ReadFileText(const std::string& path, size_t max_bytes, std::string* out) {
+  FILE* f = fopen(path.c_str(), "rb");
+  if (!f) return false;
+  out->clear();
+  char buf[65536];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) { out->append(buf, n); if (out->size() > max_bytes) { fclose(f); return false; } }
+  fclose(f);
+  return true;
+}
 int TotalRamMb() {
 #if defined(__APPLE__)
   unsigned long long b = 0; size_t n = sizeof b;

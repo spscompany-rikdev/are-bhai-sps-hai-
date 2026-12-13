@@ -89,10 +89,8 @@ class PickTextDone : public CefRunFileDialogCallback {
   explicit PickTextDone(CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) : cb_(cb) {}
   void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
     if (paths.empty()) { cb_->Success("{\"ok\":false,\"cancelled\":true}"); return; }
-    std::ifstream in(std::filesystem::u8path(paths[0].ToString()), std::ios::binary);
-    if (!in) { cb_->Success("{\"ok\":false,\"message\":\"Could not open that file.\"}"); return; }
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (text.size() > 20u * 1024u * 1024u) { cb_->Success("{\"ok\":false,\"message\":\"That file is too big.\"}"); return; }
+    std::string text;
+    if (!platform::ReadFileText(paths[0].ToString(), 20u * 1024u * 1024u, &text)) { cb_->Success("{\"ok\":false,\"message\":\"Could not open that file (or it is too big).\"}"); return; }
     if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF && static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) text.erase(0, 3);
     cb_->Success("{\"ok\":true,\"text\":" + JsonEscape(text) + "}");
   }

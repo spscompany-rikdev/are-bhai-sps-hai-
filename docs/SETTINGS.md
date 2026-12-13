@@ -187,7 +187,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 
 | Setting | Key | Default | Status |
 |---|---|---|---|
-| Download path | `download_path` | `/root/Downloads` | live |
+| Download path | `download_path` | `""` | live |
 | Ask download location | `ask_download_location` | `false` | live |
 | Max concurrent downloads | `max_concurrent_downloads` | `5` | live |
 | Auto open download folder after save | `auto_open_download_folder_after_save` | `false` | live |

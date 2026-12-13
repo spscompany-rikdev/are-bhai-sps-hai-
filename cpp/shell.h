@@ -200,6 +200,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool PreparePicker();                                  // loads the store; true when the profile picker window must come first
   void StartPickerThen(std::function<void()> go);        // shows the picker window, then runs |go| (creates the main window in the chosen profile)
   void PickerDone();
+  void AiHttpEmit(const std::string& json) { EmitTo(panel_view_, "aihttp", json); }   // answers of the local AI engine reach the panel here
   void OpenProfilePicker();                              // "Switch profile": the picker window again, a tab opens in the chosen profile
   void MoveTabToNewWindow(int id);
   void OpenSettingsTab(const std::string& page);
@@ -211,6 +212,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string InstallExtensionData(const std::string& data, const std::string& source);
   // Installs a Chrome Web Store extension from a store page address (used when the store's own "Add to Chrome" button is clicked).
   bool InstallFromStorePage(const std::string& page_url);
+  void PushStoreState();   // tells open Web Store pages whether their extension is installed here (the button reads "Add to Chrome" / "Remove from Chrome")
   void RemoveExtension(const std::string& id);   // delete an extension and refresh the toolbar
   bool ExtensionInstalled(const std::string& id);
   void OnFrameLoadEnd(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f);

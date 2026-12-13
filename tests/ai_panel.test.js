@@ -8,7 +8,7 @@ const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d);
 (async () => {
   await new Promise(r => srv.listen(0, r)); const url = 'http://127.0.0.1:' + srv.address().port + '/v1';
   const b = await chromium.launch(); const p = await b.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.addInitScript(u => { const files = {}; window.cefQuery = ({ request, onSuccess }) => { const m = JSON.parse(request); const R = {
+  await p.addInitScript(u => { const files = {}; window.cefQuery = ({ request, onSuccess }) => { const m = JSON.parse(request); if (m.cmd === 'aiHttp') { fetch(m.url, { method: m.method, body: m.method === 'POST' ? m.body : undefined, headers: { 'Content-Type': 'application/json' } }).then(async r => { sps.emit('aihttp', { id: m.id, t: 'head', status: r.status }); const rd = r.body.getReader(); for (;;) { const s = await rd.read(); if (s.done) break; let b = ''; for (const c of s.value) b += String.fromCharCode(c); sps.emit('aihttp', { id: m.id, t: 'data', b: btoa(b) }); } sps.emit('aihttp', { id: m.id, t: 'end', ok: true }); }); onSuccess('{}'); return; } const R = {
       aiModels: { binary: true, binaryPath: 'x', dirs: ['/m'], catalog: [], found: [], server: { running: false }, url: u, model: 'm' }, aiMemory: { facts: [] }, pageText: { text: 'PAGE', url: 'https://a.test' },
       storeGet: {}, aiSandbox: { path: m.path, bytes: (m.content || '').length, text: 'x' }, getSettings: {} }; onSuccess(JSON.stringify(R[m.cmd] || {})); }; }, url);
   await p.goto('file://' + path.join(__dirname, '..', 'ui', 'panel.html')); await p.waitForTimeout(300);

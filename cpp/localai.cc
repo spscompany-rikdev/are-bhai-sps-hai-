@@ -1,5 +1,6 @@
 // Local AI sidebar, C++ side: runs the bundled llama-server on a random loopback port with an API key, lists .gguf models, gives the AI
 // its private file sandbox, fetches public web pages for it, keeps its memory, lists tabs.  The chat logic itself is ui/assets/ai.js.
+#include <map>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -57,18 +58,24 @@ struct Server {
   }
 } g_server;
 
-bool Spawn(const std::vector<std::string>& argv, std::string* err) {
+bool Spawn(const std::vector<std::string>& argv, const std::string& log, std::string* err) {   // the engine's own messages go to <data>/local_ai/server.log
 #if defined(_WIN32)
   std::string cmd;
   for (auto& a : argv) { cmd += "\"" + a + "\" "; }
   STARTUPINFOA si = {}; si.cb = sizeof(si); PROCESS_INFORMATION pi = {};
-  if (!CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) { *err = "could not start the model server"; return false; }
+  SECURITY_ATTRIBUTES sa = {sizeof(sa), nullptr, TRUE};
+  HANDLE lg = CreateFileA(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (lg != INVALID_HANDLE_VALUE) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = lg; si.hStdError = lg; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); }
+  const BOOL started = CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, lg != INVALID_HANDLE_VALUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi);
+  if (lg != INVALID_HANDLE_VALUE) CloseHandle(lg);
+  if (!started) { *err = "could not start the model server"; return false; }
   CloseHandle(pi.hThread); g_server.handle = pi.hProcess; g_server.pid = static_cast<long>(pi.dwProcessId);
 #else
   pid_t pid = fork();
   if (pid < 0) { *err = "could not start the model server"; return false; }
   if (pid == 0) {
-    int dn = open("/dev/null", O_RDWR); if (dn >= 0) { dup2(dn, 0); dup2(dn, 1); dup2(dn, 2); }
+    int dn = open("/dev/null", O_RDWR); if (dn >= 0) dup2(dn, 0);
+    int lg = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600); if (lg >= 0) { dup2(lg, 1); dup2(lg, 2); } else if (dn >= 0) { dup2(dn, 1); dup2(dn, 2); }
     std::vector<char*> av; for (auto& a : argv) av.push_back(const_cast<char*>(a.c_str())); av.push_back(nullptr);
     execv(av[0], av.data()); _exit(127);
   }
@@ -76,6 +83,37 @@ bool Spawn(const std::vector<std::string>& argv, std::string* err) {
 #endif
   return true;
 }
+
+// ---- calls to the local AI engine: made here, not by the page ----
+// The engine is protected with a key. A page would have to send it as an "Authorization" header, and the browser's cross-origin check then refuses the
+// call (llama-server answers the pre-check with "Allow-Headers: *", which does not cover Authorization). So the page asks this process, the key never
+// reaches the page, and the answer comes back piece by piece as "aihttp" events.
+std::map<int, CefRefPtr<CefURLRequest>> g_http;
+class AiHttpClient : public CefURLRequestClient {
+ public:
+  AiHttpClient(CefRefPtr<Shell> s, int id) : s_(s), id_(id) {}
+  void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
+    Head(r);
+    s_->AiHttpEmit("{\"id\":" + std::to_string(id_) + ",\"t\":\"end\",\"ok\":" + (r->GetRequestStatus() == UR_SUCCESS ? "true" : "false") + "}");
+    g_http.erase(id_);
+  }
+  void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadData(CefRefPtr<CefURLRequest> r, const void* d, size_t n) override {
+    Head(r);
+    s_->AiHttpEmit("{\"id\":" + std::to_string(id_) + ",\"t\":\"data\",\"b\":\"" + CefBase64Encode(d, n).ToString() + "\"}");
+  }
+  bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override { return false; }
+ private:
+  void Head(CefRefPtr<CefURLRequest> r) {
+    if (sent_) return;
+    sent_ = true;
+    const int st = r->GetResponse() ? r->GetResponse()->GetStatus() : 0;
+    s_->AiHttpEmit("{\"id\":" + std::to_string(id_) + ",\"t\":\"head\",\"status\":" + std::to_string(st) + "}");
+  }
+  CefRefPtr<Shell> s_; int id_; bool sent_ = false;
+  IMPLEMENT_REFCOUNTING(AiHttpClient);
+};
 
 // ---- model download: streams a catalog model (official Hugging Face address only) into <data>/local_ai/models ----
 struct ModelDl {
@@ -161,6 +199,45 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       << ",\"model\":" << JsonEscape(s->HasKey("ai_model") ? s->GetString("ai_model").ToString() : "") << "}";
     return ok(o.str());
   }
+  if (cmd == "aiHttp") {   // {id, url, method, body}: only this computer's own model servers, only the /v1/ API
+    const int id = m->HasKey("id") ? m->GetInt("id") : 0;
+    const std::string url = Str(m, "url"), body = Str(m, "body");
+    std::string rest;
+    if (url.rfind("http://127.0.0.1:", 0) == 0) rest = url.substr(17);
+    else if (url.rfind("http://localhost:", 0) == 0) rest = url.substr(17);
+    const size_t sl = rest.find('/');
+    if (id <= 0 || rest.empty() || sl == std::string::npos || sl == 0 || sl > 5 || rest.substr(sl).rfind("/v1/", 0) != 0 || body.size() > (4u << 20)) return err("only this computer's own model server can be called");
+    const int port = atoi(rest.substr(0, sl).c_str());
+    CefRefPtr<CefRequest> rq = CefRequest::Create();
+    rq->SetURL(url);
+    rq->SetMethod(Str(m, "method") == "POST" ? "POST" : "GET");
+    CefRequest::HeaderMap hm;
+    if (Str(m, "method") == "POST") {
+      hm.insert({"Content-Type", "application/json"});
+      CefRefPtr<CefPostData> pd = CefPostData::Create();
+      CefRefPtr<CefPostDataElement> el = CefPostDataElement::Create();
+      el->SetToBytes(body.size(), body.data());
+      pd->AddElement(el);
+      rq->SetPostData(pd);
+    }
+    if (g_server.Alive() && g_server.port == port) hm.insert({"Authorization", "Bearer " + g_server.key});
+    rq->SetHeaderMap(hm);
+    rq->SetFlags(UR_FLAG_SKIP_CACHE);
+    g_http[id] = CefURLRequest::Create(rq, new AiHttpClient(this, id), nullptr);
+    return ok("{}");
+  }
+  if (cmd == "aiHttpAbort") {
+    const int id = m->HasKey("id") ? m->GetInt("id") : 0;
+    auto it = g_http.find(id);
+    if (it != g_http.end()) { CefRefPtr<CefURLRequest> r = it->second; g_http.erase(it); if (r) r->Cancel(); }
+    return ok("{}");
+  }
+  if (cmd == "aiLog") {   // the last lines the engine wrote: shown when it stops by itself
+    std::string t;
+    platform::ReadFileText(data_dir_ + "/local_ai/server.log", 4u << 20, &t);
+    if (t.size() > 1800) t = t.substr(t.size() - 1800);
+    return ok("{\"text\":" + JsonEscape(t) + "}");
+  }
   if (cmd == "aiAuto") {   // look at this computer and choose everything: model, context size, threads
     const int total = platform::TotalRamMb(), avail = platform::AvailRamMb(), cores = platform::CpuCount();
     CefRefPtr<CefDictionaryValue> ad = store_.Dict("ai");
@@ -195,7 +272,9 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     std::vector<std::string> argv = {bin};
     for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, m->HasKey("ctx") ? m->GetInt("ctx") : 4096, m->HasKey("threads") ? m->GetInt("threads") : 0)) argv.push_back(a);
     std::string e;
-    if (!Spawn(argv, &e)) { g_server.Reset(); return err(e); }
+    std::error_code ec0;
+    fs::create_directories(data_dir_ + "/local_ai", ec0);
+    if (!Spawn(argv, data_dir_ + "/local_ai/server.log", &e)) { g_server.Reset(); return err(e); }
     return ok("{\"port\":" + std::to_string(g_server.port) + ",\"key\":" + JsonEscape(g_server.key) + "}");
   }
   if (cmd == "aiDownload") {

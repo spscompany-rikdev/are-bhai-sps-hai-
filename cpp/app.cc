@@ -224,6 +224,22 @@ window.__spsPw(u,pw.value)}catch(e){}}
 document.addEventListener('submit',function(e){grab(e.target)},true);
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,input[type=submit]');if(b)grab(b.form||document)},true);
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target&&e.target.type==='password')grab(e.target.form||document)},true)})();)JS";
+const char* kStoreHook = R"JS((function(){if(window.__spsStoreHook)return;window.__spsStoreHook=1;var inst=null,tm=0;
+var WORDS=/^\s*(add to|remove from)\s+chrome\s*$/i;
+function txt(n){return (n.textContent||'').replace(/\s+/g,' ').trim()}
+function btnOf(e){var p=e.composedPath?e.composedPath():[];for(var i=0;i<p.length;i++){var n=p[i];if(n&&n.nodeType===1){var t=n.tagName||'';if(t==='BUTTON'||t==='A'||(n.getAttribute&&n.getAttribute('role')==='button')){if(WORDS.test(txt(n)))return n}}}return null}
+['click','mousedown','mouseup','pointerdown','pointerup','auxclick','keydown','keyup'].forEach(function(t){window.addEventListener(t,function(e){
+  if((t==='keydown'||t==='keyup')&&e.key!=='Enter'&&e.key!==' ')return;var b=btnOf(e);if(!b)return;
+  e.preventDefault();e.stopImmediatePropagation();e.stopPropagation();
+  if(t==='click'||t==='keydown'){if(window.__spsCmd)window.__spsCmd('store:toggle')}},true)});
+function paint(){if(inst===null||!document.body)return;var want=inst?'Remove from Chrome':'Add to Chrome';
+  [].forEach.call(document.querySelectorAll('button,a,[role=button]'),function(el){var t=txt(el);if(!WORDS.test(t)||t===want)return;
+    var leaf=el;while(leaf.children.length===1)leaf=leaf.children[0];if(leaf.children.length===0)leaf.textContent=want;
+    el.removeAttribute('disabled');el.removeAttribute('aria-disabled')})}
+function later(){clearTimeout(tm);tm=setTimeout(paint,60)}
+window.__spsStore=function(v){inst=!!v;paint()};
+function start(){try{new MutationObserver(later).observe(document.documentElement,{childList:true,subtree:true,characterData:true})}catch(e){}if(window.__spsCmd)window.__spsCmd('store:ready');var last=location.href;setInterval(function(){if(location.href!==last){last=location.href;inst=null;if(window.__spsCmd)window.__spsCmd('store:ready')}},700)}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start()})();)JS";
 }  // namespace
 
 void App::OnContextCreated(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRefPtr<CefV8Context> c) {
@@ -233,6 +249,8 @@ void App::OnContextCreated(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRe
     CefRefPtr<CefV8Value> fn = CefV8Value::CreateFunction("__spsPw", new PwHandler());
     c->GetGlobal()->SetValue("__spsPw", fn, static_cast<CefV8Value::PropertyAttribute>(V8_PROPERTY_ATTRIBUTE_READONLY | V8_PROPERTY_ATTRIBUTE_DONTENUM | V8_PROPERTY_ATTRIBUTE_DONTDELETE));
     f->ExecuteJavaScript(kPwHook, "", 0);
+    { std::string lu = u; for (char& ch : lu) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      if (lu.rfind("https://chromewebstore.google.com/", 0) == 0 || lu.rfind("https://chrome.google.com/webstore", 0) == 0) f->ExecuteJavaScript(kStoreHook, "", 0); }   // the Web Store button installs into this browser itself
   }
   // Page guard: fingerprint shims, web-API blocks, page looks, gestures. Runs in every web frame before any page script.
   if (u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("about:", 0) == 0) {

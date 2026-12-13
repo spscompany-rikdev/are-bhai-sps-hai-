@@ -117,7 +117,7 @@ static const SettingDef kSettingDefs[] = {
   {"notify_blocked", kBool, 0, 100000, "", true, 0, ""},
   {"link_preview", kBool, 0, 100000, "", true, 0, ""},
   {"preload_hover_links", kBool, 0, 100000, "", false, 0, ""},
-  {"download_path", kStr, 0, 100000, "", false, 0, "/root/Downloads"},
+  {"download_path", kStr, 0, 100000, "", false, 0, ""},
   {"ask_download_location", kBool, 0, 100000, "", false, 0, ""},
   {"max_concurrent_downloads", kInt, 1, 16, "", false, 5.0, ""},
   {"auto_open_download_folder_after_save", kBool, 0, 100000, "", false, 0, ""},

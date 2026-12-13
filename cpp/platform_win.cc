@@ -253,6 +253,16 @@ bool OpenInOtherBrowser(const std::string& url) {
   return false;
 }
 
+bool ReadFileText(const std::string& path, size_t max_bytes, std::string* out) {
+  FILE* f = _wfopen(Wide(path).c_str(), L"rb");
+  if (!f) return false;
+  out->clear();
+  char buf[65536];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) { out->append(buf, n); if (out->size() > max_bytes) { fclose(f); return false; } }
+  fclose(f);
+  return true;
+}
 int TotalRamMb() { MEMORYSTATUSEX m{}; m.dwLength = sizeof m; return GlobalMemoryStatusEx(&m) ? static_cast<int>(m.ullTotalPhys / (1024 * 1024)) : 0; }
 int AvailRamMb() { MEMORYSTATUSEX m{}; m.dwLength = sizeof m; return GlobalMemoryStatusEx(&m) ? static_cast<int>(m.ullAvailPhys / (1024 * 1024)) : 0; }
 int CpuCount() { SYSTEM_INFO si{}; GetSystemInfo(&si); return std::max(1, static_cast<int>(si.dwNumberOfProcessors)); }

@@ -209,6 +209,7 @@ void Shell::InjectExtensions(Tab* t, CefRefPtr<CefFrame> f, bool start) {
 
 void Shell::OnFrameLoadEnd(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f) {
   if (f && f->IsMain()) BankingNote(f->GetURL().ToString());
+  if (f && f->IsMain()) PushStoreState();
   Tab* t = ByBrowser(b);
   if (t) InjectExtensions(t, f, false);
 }

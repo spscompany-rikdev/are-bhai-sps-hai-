@@ -54,3 +54,9 @@
 - Passwords: "Import CSV" and "Import backup" use the native file dialog (the page file chooser did not open in the panel).
 - Memory watchdog (settings `memory_watchdog`, `memory_watchdog_limit_mb`): checks browser + AI engine memory every 15 s; stage 1 stops the AI engine, stage 2 restarts the browser in the same profile with the same tabs (not during downloads, not in the first 3 min, max once per 10 min).
 - AI: "Set everything up automatically" (default on): `aiAuto` reads RAM/free RAM/cores and picks model, context, threads; one-time confirmed model download when none is installed; the plan shrinks after the watchdog had to stop the engine.
+
+## v44
+- CI: removed the deprecated `u8path` calls (they made the Linux/macOS check fail).
+- Downloads: the default "download_path" was "/root/Downloads" (taken from the machine that generated the settings table), so Windows saved into C:\root\Downloads. Default is now empty = the real Downloads folder; paths like "/root/..." are ignored on Windows.
+- Extensions: Web Store "Add to Chrome"/"Remove from Chrome" is handled inside the page (click captured, label rewritten from this browser's own list), so no engine/Chrome window opens any more; toolbar button of a store extension opens its own popup page (chrome.* helper with storage, i18n, tabs) in a drop-down under the toolbar; options page from inside the popup.
+- AI: calls to the local engine go through the browser process (`aiHttp`): the engine's key is no longer sent by the page, which the cross-origin check refused (no answer). Engine output is kept in local_ai/server.log and shown when the engine quits. Claude-style white/off-white interface, switches (This page / Web search / Memory / Files / Browser actions), greeting, smoother streaming.
