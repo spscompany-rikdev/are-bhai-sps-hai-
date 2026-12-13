@@ -114,6 +114,7 @@ std::string Jb(bool b) { return b ? "true" : "false"; }
 }  // namespace
 
 void AiShutdown() { g_server.Stop(); }
+bool AiEngineRunning() { return g_server.Alive(); }
 
 bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb, Tab*) {
   if (cmd.rfind("ai", 0) != 0) return false;
@@ -159,6 +160,27 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       << "},\"url\":" << JsonEscape(s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1")
       << ",\"model\":" << JsonEscape(s->HasKey("ai_model") ? s->GetString("ai_model").ToString() : "") << "}";
     return ok(o.str());
+  }
+  if (cmd == "aiAuto") {   // look at this computer and choose everything: model, context size, threads
+    const int total = platform::TotalRamMb(), avail = platform::AvailRamMb(), cores = platform::CpuCount();
+    CefRefPtr<CefDictionaryValue> ad = store_.Dict("ai");
+    const bool pressure = ad->HasKey("pressure") && ad->GetType("pressure") == VTYPE_BOOL && ad->GetBool("pressure");
+    const ai::AutoPlan p = ai::PlanAuto(total, avail, cores, Str(m, "mode"), pressure);
+    std::string use;
+    int best = -1;
+    for (auto& c : ai::Catalog()) {   // the best model that is already on the disk and fits
+      bool inst = false;
+      for (auto& d : mdirs) { std::error_code ec; if (fs::exists(d + "/" + c.file, ec)) inst = true; }
+      if (!inst) continue;
+      const bool fits = c.ram_mb + p.ctx / 8 <= p.budget_mb;
+      const int score = (c.file == p.model ? 100000 : 0) + (fits ? 50000 : 0) + (fits ? c.ram_mb : -c.ram_mb);
+      if (score > best) { best = score; use = c.file; }
+    }
+    int mb = 0;
+    for (auto& c : ai::Catalog()) if (c.file == p.model) mb = c.ram_mb;
+    return ok("{\"ramMb\":" + std::to_string(total) + ",\"availMb\":" + std::to_string(avail) + ",\"cores\":" + std::to_string(cores) + ",\"budgetMb\":" + std::to_string(p.budget_mb) +
+              ",\"ctx\":" + std::to_string(p.ctx) + ",\"threads\":" + std::to_string(p.threads) + ",\"model\":" + JsonEscape(p.model) + ",\"modelMb\":" + std::to_string(mb) +
+              ",\"use\":" + JsonEscape(use) + ",\"low\":" + Jb(p.low) + ",\"pressure\":" + Jb(pressure) + "}");
   }
   if (cmd == "aiStart") {
     const std::string file = Str(m, "file");

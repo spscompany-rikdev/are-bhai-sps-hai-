@@ -108,8 +108,52 @@ void Shell::OnTabCrashed(CefRefPtr<CefBrowser> b, int status, const std::string&
 }
 
 // ---------------------------------------------------------------- the tick
+// ---------------------------------------------------------------- memory watchdog
+// Every 15 s the memory of the browser and everything it started (pages, GPU process, the local AI engine) is looked at.  When it stays over the
+// limit for about 45 s (or the whole computer is nearly out of memory), the AI engine is stopped first; if that is not enough, the browser restarts
+// itself: same profile, same tabs (private tabs cannot be saved).  Never while a download runs, never in the first 3 minutes, at most every 10 minutes.
+void Shell::MemoryWatchdog() {
+  if (sibling_ || app_mode_ || !SettingBool("memory_watchdog")) return;
+  static const long long t0 = Now();
+  const long long now = Now();
+  if (now - wd_last_ms_ < 15000) return;
+  wd_last_ms_ = now;
+  const int used = platform::ProcessMemoryMb(), total = platform::TotalRamMb(), avail = platform::AvailRamMb();
+  if (used <= 0 || total <= 0) return;
+  int limit = static_cast<int>(SettingNum("memory_watchdog_limit_mb"));
+  if (limit <= 0) limit = std::max(1500, total * 6 / 10);
+  const bool starving = avail > 0 && avail < std::max(400, total / 14) && used > total / 5;
+  if (used <= limit && !starving) { wd_bad_ = 0; return; }
+  if (++wd_bad_ < 3 || now - t0 < 180000) return;
+  for (const Dl& d : downloads_) if (d.state == "progress" || d.state == "paused") return;   // wait until the download is finished
+  if (AiEngineRunning()) {   // stage 1: the AI engine is usually the big one; the next start picks a smaller setup
+    AiShutdown();
+    store_.Dict("ai")->SetBool("pressure", true);
+    store_.Save();
+    LogError("Memory watchdog: " + std::to_string(used) + " MB in use (limit " + std::to_string(limit) + " MB); the AI engine was stopped.");
+    Notice("Memory", "The AI engine was using a lot of memory, so it was stopped to keep your computer fast. It starts again when you ask the AI something, with a smaller setup.", false);
+    wd_bad_ = 0;
+    return;
+  }
+  const long long wall = UnixSeconds();
+  CefRefPtr<CefValue> lv = store_.Get("watchdog_last");
+  if (lv && lv->GetType() == VTYPE_DOUBLE && wall - static_cast<long long>(lv->GetDouble()) < 600) return;
+  WatchdogRestart(std::to_string(used) + " MB in use (limit " + std::to_string(limit) + " MB, " + std::to_string(avail) + " MB free)");
+}
+void Shell::WatchdogRestart(const std::string& why) {
+  LogError("Memory watchdog restart: " + why);
+  last_session_.clear();
+  SaveSessionNow();
+  CefRefPtr<CefValue> t = CefValue::Create(); t->SetBool(true); store_.Set("watchdog_restart", t);
+  CefRefPtr<CefValue> w = CefValue::Create(); w->SetDouble(static_cast<double>(UnixSeconds())); store_.Set("watchdog_last", w);
+  store_.Save();
+  Notice("Restarting", "SPS Browser is using a lot of memory. It restarts now and brings your tabs back (private tabs are not restored).", false);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->RestartBrowser(); }, CefRefPtr<Shell>(this)), 1500);
+}
+
 void Shell::PerfTick() {
   const long long now = Now();
+  MemoryWatchdog();
   Tab* act = ById(active_);
   // session auto-save
   if (SettingBool("session_auto_save")) SaveSessionNow();

@@ -23,6 +23,9 @@ void RestrictToOwner(const std::string& path);   // chmod 600 / owner-only ACL f
 bool OsProtect(const std::string& plain, std::string* wrapped);
 bool OsUnprotect(const std::string& wrapped, std::string* plain);
 bool OpenInOtherBrowser(const std::string& url);   // Chrome, Edge, Brave, Chromium or Firefox if one is installed (false if none)
+int TotalRamMb();                               // RAM of this computer in MB (0 when unknown)
+int AvailRamMb();                               // RAM that is free for programs right now, in MB (0 when unknown)
+int CpuCount();                                 // logical processors (at least 1)
 int ProcessMemoryMb();                          // memory of the browser and all its helper processes, in MB (0 when unknown)
 void SetWakeLock(bool on);                      // keep the computer from sleeping while on (call from one thread only)
 

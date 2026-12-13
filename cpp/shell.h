@@ -5,6 +5,7 @@
 #include <memory>
 #include <map>
 #include <set>
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,7 @@
 
 namespace sps {
 
+bool AiEngineRunning();   // the local model server is up (localai.cc)
 void AiShutdown();   // stops the local model server (localai.cc)
 
 class Store {  // tiny JSON key/value file (bookmarks, history, settings)
@@ -65,6 +67,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
     CefRefPtr<CefRegistration> dev_reg;
   };
 
+  bool WindowCloseRequested() const { return window_close_until_ms_ > 0 && static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()) < window_close_until_ms_; }
   int OpenTab(const std::string& url, bool activate = true, bool priv = false);
   // Closes a tab's page. The view must leave the window FIRST: while it is still inside the window, closing a Views-hosted browser closes the whole
   // browser window (that is why closing one tab closed everything).
@@ -117,6 +120,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void PerfShutdown();
   void PerfTick();
   void SaveSessionNow();
+  void MemoryWatchdog();                // restarts the browser (same profile, same tabs) when it uses too much memory
+  void WatchdogRestart(const std::string& why);
   void LogError(const std::string& what);
   // shell_site.cc: all images, SPS Lens, site information
   bool HandleSiteCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb, bool from_chrome);
@@ -192,6 +197,10 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool HandleToolsCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb, Tab* t);
   bool HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb, Tab* t);
   void NewWindow(const std::string& url);
+  bool PreparePicker();                                  // loads the store; true when the profile picker window must come first
+  void StartPickerThen(std::function<void()> go);        // shows the picker window, then runs |go| (creates the main window in the chosen profile)
+  void PickerDone();
+  void OpenProfilePicker();                              // "Switch profile": the picker window again, a tab opens in the chosen profile
   void MoveTabToNewWindow(int id);
   void OpenSettingsTab(const std::string& page);
   void OpenPrintTab();
@@ -272,7 +281,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string agent_error_;
   std::vector<Tab> tabs_;
   std::map<int, DevCb> dev_pending_;
-  int picker_tab_id_ = -1;   // the profile cards shown at start (closed once a profile is picked)
+  bool picker_ = false;                   // this window is the small "Who is using SPS Browser?" window
+  long long window_close_until_ms_ = 0;   // set while the whole window is being closed (see Client::DoClose)
   long long no_window_close_until_ms_ = 0;   // closing a tab must never close the window (see DetachAndClose)
   long long last_store_install_ms_ = -100000;
   int ext_rev_ = 0;     // grows whenever an extension is added from the native side (the toolbar re-reads its list)
@@ -333,6 +343,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool hsts_dirty_ = false;
   std::vector<BigDl> big_pending_;          // large downloads waiting for the user's answer
   int dl_title_pct_ = -1;
+  int wd_bad_ = 0;                       // memory checks in a row that were over the limit
+  long long wd_last_ms_ = 0;
   std::set<std::string> translate_offered_;   // hosts already offered a translation this session
   std::string pending_translate_;             // address the "Translate" button of the bar will open
   long long autosignin_at_ = 0; std::string autosignin_host_;

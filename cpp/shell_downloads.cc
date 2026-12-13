@@ -149,9 +149,17 @@ void Shell::DownloadBegin(BigDl b) {
   fs::create_directories(dir, ec);
   if (ec || !fs::is_directory(dir, ec)) dir = DownloadsDir();
   for (char& c : dir) if (c == '\\') c = '/';
-  const std::string target = dir + "/" + dl.name;
-  if (Setting("ask_download_location", true)) b.cb->Continue(target, true);
-  else b.cb->Continue(target, false);
+  // a name that is already taken gets " (1)", " (2)" ... so nothing is overwritten and no "replace?" box can freeze the window
+  std::string leaf = dl.name;
+  {
+    std::string stem = leaf, ext;
+    const size_t dot = leaf.rfind('.');
+    if (dot != std::string::npos && dot > 0) { stem = leaf.substr(0, dot); ext = leaf.substr(dot); }
+    for (int n = 1; n < 1000 && fs::exists(fs::u8path(dir + "/" + leaf), ec); ++n) leaf = stem + " (" + std::to_string(n) + ")" + ext;
+  }
+  const std::string target = dir + "/" + leaf;
+  // the native Save-as box is only used when the user turned "Ask where to save" on; the default saves straight to the Downloads folder
+  b.cb->Continue(target, Setting("ask_download_location", false));
   ShowPanel(panel_open_ ? panel_name_ : "downloads");
 }
 
@@ -197,7 +205,11 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
   if (SettingBool("download_progress_in_title"))
     for (const Dl& d : downloads_) if (d.state == "progress" && !d.held && d.total > 0) { pct = d.percent; break; }
   if (pct != dl_title_pct_) { dl_title_pct_ = pct; UpdateWindowTitle(); }
-  if (panel_open_ && panel_name_ == "downloads") {
+  // progress arrives many times a second: the list is only re-sent about 4 times a second (always at once when something ended)
+  static long long last_emit_ms = 0;
+  const long long now_ms = NowMsD();
+  if (panel_open_ && panel_name_ == "downloads" && (ended || now_ms - last_emit_ms >= 250)) {
+    last_emit_ms = now_ms;
     std::ostringstream o;
     o << "[";
     for (size_t i = 0; i < downloads_.size(); ++i) {

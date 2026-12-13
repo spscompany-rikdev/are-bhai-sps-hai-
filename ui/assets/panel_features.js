@@ -107,15 +107,15 @@ function vPass(){
           var row=b.closest(".row"),sp=row.querySelector(".t");if(sp.dataset.sh){sp.innerHTML=sp.dataset.sh;delete sp.dataset.sh}else{sp.dataset.sh=sp.innerHTML;sp.innerHTML=sp.innerHTML+'<br><code>'+esc(r.pass)+'</code>'}})};
       if($("lock"))$("lock").onclick=function(){send("vaultLock").then(vPass)};
       $("add").onclick=function(){PwTools.edit(null,vPass)};
-      $("imp").onclick=function(){$("file").click()};
+      $("imp").onclick=function(){send("pickTextFile",{kind:"csv"}).then(function(r){if(r&&r.ok)importCsvText(r.text);else if(r&&!r.cancelled)toast(r.message||"Could not read the file")})};
       $("xp").onclick=function(){PwTools.exportDialog(!!v.set)};
-      $("ib").onclick=function(){$("bfile").click()};
+      $("ib").onclick=function(){send("pickTextFile",{kind:"backup"}).then(function(r){if(r&&r.ok)PwTools.importBackupText(r.text,vPass);else if(r&&!r.cancelled)toast(r.message||"Could not read the file")})};
       $("bfile").onchange=function(){var f=this.files[0];this.value="";if(f)PwTools.importBackup(f,vPass)};
-      $("file").onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){var rows=parseCsv(String(rd.result));if(!rows.length){toast("Empty file");return}var hd=rows[0].map(function(x){return x.trim().toLowerCase()});
+      function importCsvText(txt){(function(){var rows=parseCsv(String(txt));if(!rows.length){toast("Empty file");return}var hd=rows[0].map(function(x){return x.trim().toLowerCase()});
         var ix=function(names){for(var i=0;i<names.length;i++){var k=hd.indexOf(names[i]);if(k>=0)return k}return -1},iu=ix(["url","login_uri","origin","website","web site","hostname"]),in_=ix(["username","login_username","user","login","email"]),ip=ix(["password","login_password","pass"]);
         if(ip<0||iu<0){toast("Could not find url/username/password columns");return}
         var items=rows.slice(1).map(function(r){return{host:r[iu]||"",user:in_>=0?r[in_]||"":"",pass:r[ip]||""}}).filter(function(x){return x.host&&x.pass});
-        send("vaultImport",{items:items}).then(function(r){toast("Imported "+r.added+" passwords. Delete the CSV file now: it is not encrypted.");vPass()})};rd.readAsText(f)};
+        send("vaultImport",{items:items}).then(function(r){toast("Imported "+r.added+" passwords. Delete the CSV file now: it is not encrypted.");vPass()})})()}
       $("brc").onclick=function(){PwTools.checkup($("bout"),L,function(e){PwTools.edit(e,vPass)});$("bout").scrollIntoView()};
 })})}
 /* ---------- privacy ---------- */

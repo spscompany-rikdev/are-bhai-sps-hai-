@@ -14,7 +14,7 @@
     return { base: info.url, key: '', model: info.model };
   }
 
-  var DEF = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true, custom: '', netAuto: false, saveChats: true }, opts = Object.assign({}, DEF), dlTimer = null, activity = [];
+  var DEF = { auto: true, ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true, custom: '', netAuto: false, saveChats: true }, opts = Object.assign({}, DEF), dlTimer = null, activity = [];
   /* the engine's own confirm()/prompt() boxes are not available here, so the panel draws its own */
   function dlg(msg, withInput, val) {
     return new Promise(function (ok) {
@@ -114,20 +114,25 @@
   }
   function settingsHtml() {
     function row(label, id, hint, inner) { return '<div style="margin:8px 0"><label for="' + id + '"><b>' + label + '</b></label> ' + inner + '<div class="mut">' + hint + '</div></div>'; }
+    var adv = opts.auto ? 'display:none' : '';
     return '<div class="card">' +
+      row('Set everything up automatically', 'aio_auto', 'The browser looks at your computer (memory and processor) and chooses the model, the context size and the threads by itself, so nothing has to be set. Recommended.', '<input type="checkbox" id="aio_auto"' + (opts.auto ? ' checked' : '') + '>') +
+      '<div id="aiautobox" class="mut" style="margin:4px 0 10px">Checking this computer…</div>' +
       row('Search the web automatically', 'aio_net', 'Let the AI use the internet for a chat without asking each time it needs fresh information.', '<input type="checkbox" id="aio_net"' + (opts.netAuto ? ' checked' : '') + '>') +
       row('Save my chats on this PC', 'aio_save', 'So you can open old chats from the history. Turn off to keep nothing.', '<input type="checkbox" id="aio_save"' + (opts.saveChats !== false ? ' checked' : '') + '>') +
-      row('Context window', 'aio_ctx', 'How much text the model can remember at once (tokens). Bigger = remembers more but uses more RAM and is slower. Applies the next time the model loads.',
+      '<div id="aiadv" style="' + adv + '">' + row('Context window', 'aio_ctx', 'How much text the model can remember at once (tokens). Bigger = remembers more but uses more RAM and is slower. Applies the next time the model loads.',
         '<select id="aio_ctx">' + [2048, 4096, 8192, 16384, 32768].map(function (v) { return '<option value="' + v + '"' + (opts.ctx === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>') +
       row('Messages remembered', 'aio_turns', 'How many earlier messages are sent with each question.', '<input type="number" id="aio_turns" min="1" max="40" value="' + opts.turns + '" style="width:70px">') +
       row('Automatic trimming', 'aio_trim', 'When a chat gets too long, drop the oldest messages instead of failing.', '<input type="checkbox" id="aio_trim"' + (opts.autoTrim ? ' checked' : '') + '>') +
       row('Creativity (temperature)', 'aio_temp', 'Low = precise, high = creative. Leave on automatic for the best value per mode.', '<input type="range" id="aio_temp" min="0" max="1.5" step="0.1" value="' + (opts.temp < 0 ? 0.7 : opts.temp) + '"> <span id="aio_tv">' + (opts.temp < 0 ? 'automatic' : opts.temp) + '</span> <button class="ghost" id="aio_ta">Auto</button>') +
       row('Longest answer (tokens)', 'aio_max', '0 = automatic per mode.', '<input type="number" id="aio_max" min="0" max="8192" step="128" value="' + opts.max + '" style="width:90px">') +
-      row('CPU threads', 'aio_thr', '0 = let the engine decide.', '<input type="number" id="aio_thr" min="0" max="128" value="' + opts.threads + '" style="width:70px">') +
+      row('CPU threads', 'aio_thr', '0 = let the engine decide.', '<input type="number" id="aio_thr" min="0" max="128" value="' + opts.threads + '" style="width:70px">') + '</div>' +
       row('Your own instructions for the AI', 'aio_cust', 'Optional. For example “Answer in Bengali.” or “Keep answers short.”', '<textarea id="aio_cust" maxlength="1000" style="width:100%;min-height:60px" placeholder="e.g. Answer in Bengali.">' + esc(opts.custom || '') + '</textarea>') +
       '<button class="ghost" id="aio_reset">Reset to defaults</button> <button class="ghost" id="aio_reload" title="Restart the local model with the new context size">Apply &amp; reload model</button></div>';
   }
   function bindSettings() {
+    var ab = $('aio_auto'); if (ab) ab.onchange = function () { opts.auto = ab.checked; saveOpts(); S.session = null; drawPane(); drawHead(); };
+    showAutoBox();
     var bind = function (id, fn) { var e = $(id); if (e) e.onchange = function () { fn(e); saveOpts(); }; };
     bind('aio_ctx', function (e) { opts.ctx = +e.value; }); bind('aio_turns', function (e) { opts.turns = Math.max(1, Math.min(40, +e.value || 12)); });
     bind('aio_trim', function (e) { opts.autoTrim = e.checked; }); bind('aio_max', function (e) { opts.max = Math.max(0, Math.min(8192, +e.value || 0)); });
@@ -167,6 +172,45 @@
     c.querySelectorAll('[data-ans]').forEach(function (b) { b.onclick = function () { var f = state.askRes; state.askRes = null; var m = state.msgs[state.msgs.length - 1]; m.ask = null; draw(); if (f) f(b.dataset.ans === '1'); }; });
     var mn = $('main'); if (mn) mn.scrollTop = mn.scrollHeight;
   }
+  /* what the browser found out about this computer and chose for it */
+  function showAutoBox() {
+    var b = $('aiautobox'); if (!b) return;
+    w.sps.send('aiAuto', { mode: state.mode }).then(function (p) {
+      if (!p || p.error) { b.textContent = ''; return; }
+      state.plan = p;
+      var gb = function (mb) { return (mb / 1024).toFixed(mb >= 10240 ? 0 : 1) + ' GB'; };
+      b.innerHTML = 'This computer: <b>' + gb(p.ramMb) + ' RAM</b> (' + gb(p.availMb) + ' free), <b>' + p.cores + ' processor threads</b>. ' +
+        (opts.auto ? 'Chosen for it: <b>' + esc(p.model.replace(/\.gguf$/, '')) + '</b>, context <b>' + p.ctx + '</b>, <b>' + p.threads + '</b> threads' + (p.use && p.use !== p.model ? ' (using the installed <b>' + esc(p.use.replace(/\.gguf$/, '')) + '</b>)' : '') + '.' : 'Automatic setup is off: your own values below are used.') +
+        (p.pressure ? ' <br>The memory guard stopped the AI once because the computer was short of memory, so a smaller setup is used.' : '') + (p.low ? ' <br>This computer is short on memory: only the smallest model fits.' : '');
+    }).catch(function () { b.textContent = ''; });
+  }
+  /* automatic mode: choose the model and sizes for this computer, and fetch the model once if none is installed */
+  function autoPrepare(m) {
+    if (!opts.auto) return Promise.resolve();
+    return w.sps.send('aiModels').then(function (i) { if (i) state.info = i; return w.sps.send('aiAuto', { mode: state.mode }); }).then(function (p) {
+      if (!p || p.error || !p.model || !state.info.binary) return;   /* no local engine: whatever server is chosen is used */
+      state.plan = p;
+      if (p.use) { state.sel = 'L:' + p.use; drawHead(); return; }
+      return dlg('SPS AI needs a model to run on this computer. The best one for it is "' + p.model.replace(/\.gguf$/, '') + '" (uses about ' + fmtMB(p.modelMb * 1048576) + ' of memory). Download it now? It is fetched once from Hugging Face.').then(function (yes) {
+        if (!yes) throw new Error('No model yet. Say yes to the download when you are ready, or put a .gguf file in the models folder.');
+        return w.sps.send('aiDownload', { file: p.model }).then(function (r) {
+          if (r && r.error) throw new Error(r.error);
+          return new Promise(function (ok, bad) {
+            (function poll() {
+              w.sps.send('aiModels').then(function (i) {
+                state.info = i; var d = i.download || {};
+                if (d.active) { m.phase = 'Downloading the model… ' + (d.total > 0 ? Math.round(d.got * 100 / d.total) + '%' : fmtMB(d.got)); draw(); setTimeout(poll, 1000); }
+                else if (d.error) bad(new Error('Model download failed: ' + d.error));
+                else { state.sel = 'L:' + p.model; drawHead(); logAct('Model downloaded: ' + p.model); ok(); }
+              });
+            })();
+          });
+        });
+      });
+    });
+  }
+  function isAuto() { return !!opts.auto; }
+  function eff() { return opts.auto && state.plan ? { ctx: state.plan.ctx, threads: state.plan.threads } : { ctx: opts.ctx, threads: opts.threads }; }
   function drawHead() {
     var i = state.info, mi = SPSAI.MODE_INFO;
     $('aimodes').innerHTML = SPSAI.MODES.map(function (m) { return '<button class="aimode' + (m === state.mode ? ' on' : '') + '" data-m="' + m + '" title="' + esc(mi[m].desc) + '">' + icon(mi[m].icon, 15) + mi[m].label + '</button>'; }).join('');
@@ -181,8 +225,10 @@
       opts += '<option value="X"' + (want === 'X' ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
     }
     $('aimodel').innerHTML = opts;
+    $('aimodel').parentNode.style.display = isAuto() && i && i.binary ? 'none' : '';
     var note = '';
-    if (i && !i.found.length) note = 'No model yet. Press <b>Download</b> next to the model list, or put a .gguf file in <code>' + esc(i.dirs[0]) + '</code> (e.g. ' + i.catalog.slice(0, 3).map(function (c) { return esc(c.label) + ' — ' + esc(c.desc); }).join('; ') + '), or run Ollama and set its address in Settings. ' + (i.binary ? '' : 'Also needs <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>.');
+    if (isAuto() && i && i.binary) note = state.plan ? 'Automatic: ' + state.plan.model.replace(/\.gguf$/, '') + ' · ' + state.plan.ctx + ' tokens · ' + state.plan.threads + ' threads (chosen for this computer)' : '';
+    else if (i && !i.found.length) note = 'No model yet. Press <b>Download</b> next to the model list, or put a .gguf file in <code>' + esc(i.dirs[0]) + '</code> (e.g. ' + i.catalog.slice(0, 3).map(function (c) { return esc(c.label) + ' — ' + esc(c.desc); }).join('; ') + '), or run Ollama and set its address in Settings. ' + (i.binary ? '' : 'Also needs <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>.');
     else if (i && !i.binary && !i.server.running) note = 'Local models need <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>; otherwise use another server.';
     $('ainote').innerHTML = note;
     $('ainote').style.display = note ? '' : 'none';
@@ -214,17 +260,23 @@
     c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { $('aimodel').value = 'L:' + b.dataset.use; S.session = null; state.view = 'chat'; applyView(); S.toast('Model selected'); }; });
   }
   function ensureServer() {
-    var sel = $('aimodel').value;
+    var sel = isAuto() && state.sel ? state.sel : $('aimodel').value;
     if (sel && sel.indexOf('L:') === 0) {
       var file = sel.slice(2);
       if (!state.info.binary) throw new Error('The AI engine (llama-server) is not installed in this copy of SPS Browser, so the downloaded model cannot run yet. Newer builds include it. Until then install it into ' + state.info.binaryPath + ', or choose "Other server" and run Ollama / LM Studio.');
-      if (state.info.server.running && state.info.server.file === file) return Promise.resolve();
-      S.toast('Loading model…');
-      return w.sps.send('aiStart', { file: file, ctx: opts.ctx, threads: opts.threads }).then(function (r) {
-        if (r.error) throw new Error(r.error);
-        state.info.server = { running: true, port: r.port, key: r.key, file: file };
-        var cfg = cfgFrom(state.info), t0 = Date.now();
-        return (function poll() { return SPSAI.listModels(cfg).catch(function () { if (Date.now() - t0 > 180000) throw new Error('The model did not start in 3 minutes.'); return new Promise(function (ok) { setTimeout(ok, 800); }).then(poll); }); })();
+      var startIt = function () {
+        var e = eff();
+        return w.sps.send('aiStart', { file: file, ctx: e.ctx, threads: e.threads }).then(function (r) {
+          if (r.error) throw new Error(r.error);
+          state.info.server = { running: true, port: r.port, key: r.key, file: file };
+          var cfg = cfgFrom(state.info), t0 = Date.now();
+          return (function poll() { return SPSAI.listModels(cfg).catch(function () { if (Date.now() - t0 > 180000) throw new Error('The model did not start in 3 minutes.'); return new Promise(function (ok) { setTimeout(ok, 800); }).then(poll); }); })();
+        });
+      };
+      return w.sps.send('aiModels').then(function (i) {
+        if (i) state.info = i;
+        if (state.info.server.running && state.info.server.file === file) { return state.info.server.running && cfgFrom(state.info) && SPSAI.listModels(cfgFrom(state.info)).catch(function () { return startIt(); }); }
+        S.toast('Loading model…'); return startIt();
       });
     }
     if (state.info.server.running) return w.sps.send('aiStop').then(function () { state.info.server.running = false; });
@@ -251,7 +303,7 @@
         draw();
       }
     };
-    ensureServer().then(function () {
+    autoPrepare(m).then(function () { return ensureServer(); }).then(function () {
       var cfg = cfgFrom(state.info);
       S.session = S.session || new SPSAI.Session(host, { cfg: cfg, small: /tiny|1\.1b|1_5b|1\.5b/i.test((state.info.server && state.info.server.file) || '') });
       S.session.host = host; S.session.cfg = cfg;

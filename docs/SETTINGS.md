@@ -1,4 +1,4 @@
-# Settings (389)
+# Settings (391)
 
 Status: **live** works at once · **restart** works after a restart · **guard** page protection injected at document start (next page load) · **ui** browser UI behaviour · **saved** stored, not enforced yet
 
@@ -188,7 +188,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Setting | Key | Default | Status |
 |---|---|---|---|
 | Download path | `download_path` | `/root/Downloads` | live |
-| Ask download location | `ask_download_location` | `true` | live |
+| Ask download location | `ask_download_location` | `false` | live |
 | Max concurrent downloads | `max_concurrent_downloads` | `5` | live |
 | Auto open download folder after save | `auto_open_download_folder_after_save` | `false` | live |
 | Download progress in title | `download_progress_in_title` | `true` | live |
@@ -458,6 +458,8 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Auto restart on lag | `auto_restart_on_lag` | `true` | live |
 | Auto recover crashed tabs | `auto_recover_crashed_tabs` | `true` | live |
 | Tab restore on crash | `tab_restore_on_crash` | `true` | live |
+| Memory watchdog | `memory_watchdog` | `true` | live |
+| Memory watchdog limit MB | `memory_watchdog_limit_mb` | `0` | live |
 
 ### Sessions and history
 

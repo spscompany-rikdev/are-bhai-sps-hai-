@@ -254,6 +254,9 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
     }
     platform::SetWindowIconFile(reinterpret_cast<void*>(b->GetHost()->GetWindowHandle()), dir + "/assets/sps.ico");
   }
+  // A tab was closed (not the window): without this, the default (false) makes CEF send a close request to the whole window as soon as the tab is
+  // ready to close - possibly seconds later, after the guard in CanCloseAll has expired - and the browser closes, freezes and crashes with every tab inside.
+  bool DoClose(CefRefPtr<CefBrowser>) override { return !shell_->WindowCloseRequested(); }
   void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
 
   void OnAddressChange(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, const CefString& url) override {
@@ -400,6 +403,7 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
 
 // ───────────────────────── Shell ─────────────────────────
 namespace {
+std::function<void()> g_after_pick;      // what to do once a profile was picked at start-up
 std::vector<Shell*> g_shells;               // every open window (UI thread only)
 
 std::vector<CefRefPtr<Shell>> g_keep;       // owns the extra windows
@@ -513,6 +517,7 @@ void Shell::Start() {
     OpenTab(start_url_);
     if (app_mode_ && window_) {
       window_->SetTitle(app_name_);
+      if (picker_) window_->CenterWindow(CefSize(560, 720));
       if (app_pip_) { window_->SetAlwaysOnTop(true); window_->SetSize(CefSize(480, 320)); }
     }
     return;
@@ -523,15 +528,11 @@ void Shell::Start() {
   StartSandboxMonitor();
   PerfInit();
   bool opened = false;
-  // Like Chrome: with more than one profile, the profile cards come first and the browser opens in the one you pick.
-  bool picker = false;
-  {
-    CefRefPtr<CefValue> pv = store_.Get("profiles");
-    picker = pv && pv->GetType() == VTYPE_LIST && pv->GetList()->GetSize() > 0 && Setting("profile_picker_on_start", true) && start_url_.empty();
-  }
-  if (picker) { picker_tab_id_ = OpenTab("sps://profiles"); opened = true; }
+  const bool picker = false;   // the profile picker is its own small window (App::OnContextInitialized), never a tab
+  bool wd_restart = false;   // the memory watchdog restarted the browser: the same tabs come back
+  { CefRefPtr<CefValue> wv = store_.Get("watchdog_restart"); wd_restart = wv && wv->GetType() == VTYPE_BOOL && wv->GetBool(); if (wd_restart && !sibling_) { store_.Set("watchdog_restart", CefValue::Create()); store_.Save(); } }
   const std::string startup = SettingStr("startup_page");   // home | last | blank
-  if (!picker && (Setting("restore_tabs", false) || startup == "last" || (crashed_last_run_ && SettingBool("tab_restore_on_crash")))) {
+  if (!picker && (wd_restart || Setting("restore_tabs", false) || startup == "last" || (crashed_last_run_ && SettingBool("tab_restore_on_crash")))) {
     CefRefPtr<CefValue> v = store_.Get("session");
     if (v && v->GetType() == VTYPE_LIST) {
       // Many pages loading at the same moment make the browser lag and the window flicker, and after a crash they can bring the crash back:
@@ -986,9 +987,9 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
     for (const char* k : {"https_only", "block_popups", "block_third_cookies", "do_not_track", "block_credential_harvesting", "warn_executable_downloads", "block_double_extension_downloads", "check_for_updates"})
       d->SetBool(k, Setting(k, true));
     d->SetBool("agent_enabled", Setting("agent_enabled", false));
-    for (const char* k : {"adblock", "threat_protection", "ask_download_location", "autofill", "save_passwords", "youtube_shield", "load_images", "javascript", "scan_downloads"})
+    for (const char* k : {"adblock", "threat_protection", "autofill", "save_passwords", "youtube_shield", "load_images", "javascript", "scan_downloads"})
       d->SetBool(k, Setting(k, true));
-    for (const char* k : {"clear_on_exit", "secure_dns", "restore_tabs"}) d->SetBool(k, Setting(k, false));
+    for (const char* k : {"ask_download_location", "clear_on_exit", "secure_dns", "restore_tabs"}) d->SetBool(k, Setting(k, false));
     if (!d->HasKey("search_engine")) d->SetString("search_engine", "https://duckduckgo.com/?q=");
     if (!d->HasKey("homepage")) d->SetString("homepage", "");
     if (!d->HasKey("proxy_mode")) d->SetString("proxy_mode", "system");
@@ -1134,6 +1135,7 @@ bool Shell::CanCloseAll() {
     EmitBar("quit", "quit", "Close the browser? " + std::to_string(tabs_.size()) + " tabs are open.", {"Close", "Stay"});
     return false;
   }
+  window_close_until_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 20000;   // the person asked to close the window: DoClose must let CEF finish that close
   for (auto& t : tabs_) { auto b = BrowserOf(&t); if (b && !b->GetHost()->TryCloseBrowser()) return false; }
   return true;
 }
@@ -1141,6 +1143,7 @@ bool Shell::CanCloseAll() {
 std::vector<Shell*> Shell::ShellsOpen() { return g_shells; }
 
 void Shell::OnWindowGone() {
+  if (picker_ && g_after_pick) { auto go = std::move(g_after_pick); g_after_pick = nullptr; go(); }   // the picker was closed without a choice: start with the profile that was in use
   gone_ = true;   // callbacks that still arrive while the tabs close must not touch the UI or the store
   { std::ofstream tr(data_dir_ + "/crash_trace.txt", std::ios::app); tr << "window closed (" << g_shells.size() << " window(s) open before)\n"; }
   if (g_shells.size() > 1 && !app_mode_) RememberClosedWindow();
@@ -1158,6 +1161,39 @@ void Shell::OnWindowGone() {
 }
 
 // ───────────────────────── windows ─────────────────────────
+
+bool Shell::PreparePicker() {
+  store_.Load(data_dir_ + "/store.json");
+  CefRefPtr<CefValue> pv = store_.Get("profiles");
+  CefRefPtr<CefValue> wv = store_.Get("watchdog_restart");
+  if (wv && wv->GetType() == VTYPE_BOOL && wv->GetBool()) return false;   // restarted by the memory watchdog: straight back into the same profile
+  return pv && pv->GetType() == VTYPE_LIST && pv->GetList()->GetSize() > 0 && Setting("profile_picker_on_start", true) && start_url_.empty();
+}
+void Shell::StartPickerThen(std::function<void()> go) {
+  g_after_pick = std::move(go);
+  CefRefPtr<Shell> s = new Shell("sps://profiles", app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  s->SetAppMode("Choose a profile - SPS Browser", false);
+  s->picker_ = true;
+  g_keep.push_back(s);
+  s->Create();
+}
+void Shell::PickerDone() {   // a profile was chosen in the picker window
+  auto go = std::move(g_after_pick);
+  g_after_pick = nullptr;
+  if (go) go();   // start-up: create the main window now
+  else for (Shell* x : g_shells) if (!x->picker_) { x->OpenTab(""); if (x->window_) { x->window_->Show(); x->window_->Activate(); } break; }
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> w) { if (w) w->Close(); }, window_));
+}
+void Shell::OpenProfilePicker() {
+  for (Shell* x : g_shells) if (x->picker_) return;   // already open
+  g_after_pick = nullptr;
+  CefRefPtr<Shell> s = new Shell("sps://profiles", app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  s->SetAppMode("Choose a profile - SPS Browser", false);
+  s->picker_ = true;
+  g_keep.push_back(s);
+  s->Create();
+}
+
 void Shell::NewWindow(const std::string& url) {
   CefRefPtr<Shell> s = new Shell(url, app_version_, exe_dir_, data_dir_, 0, store_sp_);
   g_keep.push_back(s);

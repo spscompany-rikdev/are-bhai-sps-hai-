@@ -124,7 +124,7 @@ CHOICES = {
  "language": [["en", "English"], ["bn", "বাংলা"], ["hi", "हिन्दी"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"], ["ru", "Русский"], ["ar", "العربية"], ["zh-CN", "中文"], ["ja", "日本語"]],
 }
 RANGE = {"animation_speed": [0.25, 3.0], "window_corner_radius": [0, 24], "print_scale": [10, 200], "tab_sleep_minutes": [0, 1440], "tab_memory_limit": [0, 1440],
-         "max_concurrent_downloads": [1, 16], "history_retention_days": [0, 3650], "hang_timeout_seconds": [10, 600], "max_download_scan_mb": [1, 4096], "large_download_warning_mb": [1, 100000],
+         "max_concurrent_downloads": [1, 16], "history_retention_days": [0, 3650], "hang_timeout_seconds": [10, 600], "memory_watchdog_limit_mb": [0, 262144], "max_download_scan_mb": [1, 4096], "large_download_warning_mb": [1, 100000],
          "download_scan_sample_kb": [1, 65536], "default_font_size": [0, 72], "min_font_size": [0, 72], "font_size": [8, 40], "night_shift_intensity": [0, 100], "tts_rate": [0.25, 4],
          "speed_reader_wpm": [60, 1500], "reading_mode_width": [300, 1600], "reading_mode_font_size": [10, 40], "clipboard_history_max": [1, 200], "sidebar_width": [160, 600],
          "zoom_factor": [0.25, 5.0], "accessibility_font_scale": [0.5, 3.0], "page_zoom_step": [1, 50], "local_sync_interval_min": [1, 1440], "clipboard_multi_url_open_limit": [1, 200]}
@@ -223,7 +223,7 @@ DESC.update({
 })
 
 # ---- Batch 2: performance, recovery, tools (cpp/shell_perf.cc and the UI) ----
-LIVE |= set("""tab_sleep_enabled tab_memory_limit memory_saver energy_saver wake_lock performance_monitor task_manager_enabled auto_restart_on_hang hang_timeout_seconds
+LIVE |= set("""memory_watchdog memory_watchdog_limit_mb tab_sleep_enabled tab_memory_limit memory_saver energy_saver wake_lock performance_monitor task_manager_enabled auto_restart_on_hang hang_timeout_seconds
 auto_restart_on_lag auto_recover_crashed_tabs tab_restore_on_crash session_auto_save history_retention_days local_sync_enabled local_sync_interval_min sync_auto sync_encrypt
 screenshot_tool_v2 screenshot_format screenshot_include_scrolled enable_pip devtools_theme devtools_dock update_channel send_usage_stats work_domains is_work_profile extension_dev_mode""".split())
 UI |= set("""clipboard_history_enabled clipboard_history_max default_qr_service profile_display_name""".split())
@@ -236,6 +236,8 @@ DESC.update({
  "performance_monitor": "Shows memory use over time on the task manager page (sps://tasks).",
  "task_manager_enabled": "Allows the task manager page: all tabs, their state, sleep and end buttons, memory and the error log.",
  "auto_restart_on_hang": "Reloads the front page when it does not answer for the time below.",
+ "memory_watchdog": "When the browser (with its AI engine) uses too much memory for this computer, it restarts itself and brings the same tabs back, in the same profile.",
+ "memory_watchdog_limit_mb": "Memory limit in MB. 0 = automatic, worked out from the RAM of this computer.",
  "hang_timeout_seconds": "Seconds a page may stay silent before it counts as hung (5 to 600).",
  "auto_restart_on_lag": "Reloads the front page when it answers very slowly three times in a row.",
  "auto_recover_crashed_tabs": "When a tab crashes it is reloaded at once; the crash is written to the error log.",

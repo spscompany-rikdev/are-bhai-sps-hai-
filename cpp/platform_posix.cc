@@ -6,6 +6,9 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/stat.h>
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -134,6 +137,36 @@ bool OpenInOtherBrowser(const std::string& url) {
   }
   return false;
 }
+
+namespace {
+long long MeminfoKb(const char* key) {   // Linux: a line of /proc/meminfo
+  std::ifstream f("/proc/meminfo");
+  std::string line;
+  const std::string k = std::string(key) + ":";
+  while (std::getline(f, line)) if (line.compare(0, k.size(), k) == 0) return atoll(line.c_str() + k.size());
+  return 0;
+}
+}  // namespace
+int TotalRamMb() {
+#if defined(__APPLE__)
+  unsigned long long b = 0; size_t n = sizeof b;
+  return sysctlbyname("hw.memsize", &b, &n, nullptr, 0) == 0 ? static_cast<int>(b / (1024ull * 1024ull)) : 0;
+#else
+  return static_cast<int>(MeminfoKb("MemTotal") / 1024);
+#endif
+}
+int AvailRamMb() {
+#if defined(__APPLE__)
+  unsigned int fr = 0, sp = 0, pg = 0; size_t n = sizeof fr;
+  if (sysctlbyname("vm.page_free_count", &fr, &n, nullptr, 0) != 0) return 0;
+  n = sizeof sp; sysctlbyname("vm.page_speculative_count", &sp, &n, nullptr, 0);
+  n = sizeof pg; if (sysctlbyname("hw.pagesize", &pg, &n, nullptr, 0) != 0 || pg == 0) pg = 4096;
+  return static_cast<int>((static_cast<unsigned long long>(fr) + sp) * pg / (1024ull * 1024ull));
+#else
+  return static_cast<int>(MeminfoKb("MemAvailable") / 1024);
+#endif
+}
+int CpuCount() { const long n = sysconf(_SC_NPROCESSORS_ONLN); return n > 0 ? static_cast<int>(n) : 1; }
 
 int ProcessMemoryMb() {
   // Walk /proc once: parent of every process, then add the resident memory of this process and everything below it.

@@ -253,6 +253,10 @@ bool OpenInOtherBrowser(const std::string& url) {
   return false;
 }
 
+int TotalRamMb() { MEMORYSTATUSEX m{}; m.dwLength = sizeof m; return GlobalMemoryStatusEx(&m) ? static_cast<int>(m.ullTotalPhys / (1024 * 1024)) : 0; }
+int AvailRamMb() { MEMORYSTATUSEX m{}; m.dwLength = sizeof m; return GlobalMemoryStatusEx(&m) ? static_cast<int>(m.ullAvailPhys / (1024 * 1024)) : 0; }
+int CpuCount() { SYSTEM_INFO si{}; GetSystemInfo(&si); return std::max(1, static_cast<int>(si.dwNumberOfProcessors)); }
+
 int ProcessMemoryMb() {
   const DWORD self = GetCurrentProcessId();
   std::vector<std::pair<DWORD, DWORD>> procs;   // pid, parent pid

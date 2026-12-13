@@ -26,6 +26,27 @@ const std::vector<ModelInfo>& Catalog() {
   return c;
 }
 
+AutoPlan PlanAuto(int total_mb, int avail_mb, int cores, const std::string& mode, bool pressure) {
+  AutoPlan p;
+  int budget = total_mb > 0 ? total_mb * 45 / 100 : 2500;               // never more than 45% of the RAM for the AI
+  if (avail_mb > 0) budget = std::min(budget, avail_mb * 60 / 100);      // and never more than 60% of what is free now
+  if (pressure) budget = budget * 60 / 100;                              // the memory watchdog had to stop the engine before: go smaller
+  p.budget_mb = budget;
+  p.ctx = budget >= 7000 ? 8192 : budget >= 3800 ? 4096 : 2048;
+  p.threads = cores <= 2 ? 1 : std::min(8, std::max(1, cores / 2));      // half of the processors: the browser itself keeps the rest
+  std::vector<std::string> order;
+  if (mode == "agent") order = {"qwen2.5-coder-3b-instruct-q8_0.gguf"};
+  if (mode == "think") order = {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf"};
+  for (const char* f : {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "gemma-2-2b-it-Q4_K_M.gguf", "qwen2-1_5b-instruct-q4_k_m.gguf", "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf"}) order.push_back(f);
+  for (const std::string& f : order)
+    for (const ModelInfo& m : Catalog())
+      if (m.file == f && m.ram_mb + p.ctx / 8 <= budget) { p.model = f; return p;}
+  p.model = "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+  p.low = true;
+  p.ctx = 2048;
+  return p;
+}
+
 std::string ModelUrl(const std::string& file) {
   static const std::pair<const char*, const char*> repos[] = {
       {"tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf", "TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF"},

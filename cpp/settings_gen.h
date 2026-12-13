@@ -118,7 +118,7 @@ static const SettingDef kSettingDefs[] = {
   {"link_preview", kBool, 0, 100000, "", true, 0, ""},
   {"preload_hover_links", kBool, 0, 100000, "", false, 0, ""},
   {"download_path", kStr, 0, 100000, "", false, 0, "/root/Downloads"},
-  {"ask_download_location", kBool, 0, 100000, "", true, 0, ""},
+  {"ask_download_location", kBool, 0, 100000, "", false, 0, ""},
   {"max_concurrent_downloads", kInt, 1, 16, "", false, 5.0, ""},
   {"auto_open_download_folder_after_save", kBool, 0, 100000, "", false, 0, ""},
   {"download_progress_in_title", kBool, 0, 100000, "", true, 0, ""},
@@ -295,6 +295,8 @@ static const SettingDef kSettingDefs[] = {
   {"auto_restart_on_lag", kBool, 0, 100000, "", true, 0, ""},
   {"auto_recover_crashed_tabs", kBool, 0, 100000, "", true, 0, ""},
   {"tab_restore_on_crash", kBool, 0, 100000, "", true, 0, ""},
+  {"memory_watchdog", kBool, 0, 100000, "", true, 0, ""},
+  {"memory_watchdog_limit_mb", kInt, 0, 262144, "", false, 0.0, ""},
   {"session_auto_save", kBool, 0, 100000, "", true, 0, ""},
   {"history_retention_days", kInt, 0, 3650, "", false, 30.0, ""},
   {"local_sync_enabled", kBool, 0, 100000, "", false, 0, ""},
@@ -394,5 +396,5 @@ static const SettingDef kSettingDefs[] = {
   {"auto_refresh_interval", kInt, 0, 100000, "", false, 60.0, ""},
   {"vpn_conf", kStr, 0, 100000, "", false, 0, ""},
 };
-static const int kSettingDefCount = 389;
+static const int kSettingDefCount = 391;
 }  // namespace sps

@@ -42,3 +42,15 @@
 - AI: a downloaded model is selected by default; clear message when the engine is missing; CI now bundles llama-server (tools/install_ai.py --os/--arch) into every package that has a llama.cpp build.
 - Start-up profile cards (Chrome-like) when a second profile exists; setting default on.
 - batch3 test: "(current)" label restored in the profile dropdown.
+
+## v41
+- Tab close crash/"browser closes": Client::DoClose now returns true unless the whole window is being closed (Shell::WindowCloseRequested). The default (false) made CEF send a close request to the top-level window when the closed tab became ready (after unload handlers / renderer shutdown, seconds later) -> whole window closed, UI froze, libcef CHECK on shutdown.
+
+## v42
+- Profile picker is now a separate small window (like Chrome) shown at start-up when extra profiles exist; the main browser starts after you choose. Menu → "Switch profile…" reopens it any time.
+
+## v43
+- Downloads: no more Explorer "Save as" box by default (setting "Ask where to save" now defaults to off); a name that is taken becomes "name (1).ext" instead of a replace prompt that froze the window; the progress list is sent at most 4x per second.
+- Passwords: "Import CSV" and "Import backup" use the native file dialog (the page file chooser did not open in the panel).
+- Memory watchdog (settings `memory_watchdog`, `memory_watchdog_limit_mb`): checks browser + AI engine memory every 15 s; stage 1 stops the AI engine, stage 2 restarts the browser in the same profile with the same tabs (not during downloads, not in the first 3 min, max once per 10 min).
+- AI: "Set everything up automatically" (default on): `aiAuto` reads RAM/free RAM/cores and picks model, context, threads; one-time confirmed model download when none is installed; the plan shrinks after the watchdog had to stop the engine.

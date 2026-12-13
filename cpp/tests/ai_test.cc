@@ -53,6 +53,18 @@ int main() {
   CHECK(IsPublicHttpUrl("http://8.8.8.8/"));
   auto a = ServerArgs("m.gguf", 5000, "k", 99999, 4);
   CHECK(a[3] == "5000" && a[7] == "32768" && a[9] == "k");
+  {   // automatic setup: bigger computers get bigger models, small ones the smallest, memory pressure shrinks the plan
+    auto big = PlanAuto(32768, 20000, 16, "chat", false);
+    CHECK(big.model.find("Phi-3") == 0 && big.ctx == 8192 && big.threads == 8);
+    auto agent = PlanAuto(32768, 20000, 16, "agent", false);
+    CHECK(agent.model.find("qwen2.5-coder") == 0);
+    auto lowram = PlanAuto(4096, 2400, 2, "chat", false);
+    CHECK(lowram.model.find("qwen2") == 0 && lowram.threads == 1 && lowram.ctx == 2048);
+    auto tiny = PlanAuto(1536, 600, 2, "chat", false);
+    CHECK(tiny.low && tiny.model.find("tinyllama") == 0);
+    auto press = PlanAuto(8192, 6000, 8, "chat", true), calm = PlanAuto(8192, 6000, 8, "chat", false);
+    CHECK(press.budget_mb < calm.budget_mb);
+  }
   std::printf(fails ? "%d FAILED\n" : "ai_test ok\n", fails);
   return fails ? 1 : 0;
 }

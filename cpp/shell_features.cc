@@ -478,7 +478,9 @@ void Shell::Quit_Cleanup() {
     while (keep->GetSize() > 60) keep->Remove(keep->GetSize() - 1);
     store_.Dict("workspaces")->SetList("Last session", keep);
   }
-  if (Setting("clear_on_exit", false)) {
+  CefRefPtr<CefValue> wdv = store_.Get("watchdog_restart");
+  const bool wd_restart = wdv && wdv->GetType() == VTYPE_BOOL && wdv->GetBool();   // a restart by the memory watchdog is not an exit: nothing is cleared
+  if (Setting("clear_on_exit", false) && !wd_restart) {
     store_.Dict("workspaces")->Remove("Last session");
     CefRefPtr<CefValue> empty = CefValue::Create();
     empty->SetList(CefListValue::Create());
@@ -1107,20 +1109,13 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     store_.Set("profiles", nv);
     return ok();
   }
+  if (cmd == "openProfilePicker") { OpenProfilePicker(); return ok(); }
   if (cmd == "profileSwitch") {
     const std::string n = Str(m, "name");
     if (n != "Default" && !SafeProfile(n)) return fail(400, "bad name");
     store_.Dict("settings")->SetString("profile", n == "Default" ? "" : n);
     store_.Save();
-    if (picker_tab_id_ >= 0) {   // chosen from the start-up cards: open the home page in that profile, then drop the cards
-      const int pid = picker_tab_id_;
-      picker_tab_id_ = -1;
-      CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-      const std::string home = st->HasKey("homepage") ? st->GetString("homepage").ToString() : "";
-      OpenTab(IsWebUrl(home) ? home : "");
-      if (ById(pid) && tabs_.size() > 1) CloseTab(pid);
-      return ok();
-    }
+    if (picker_) { PickerDone(); return ok(); }   // chosen in the profile picker window
     OpenTab("");  // a fresh tab in that profile (each profile has its own cookies, logins and cache)
     return ok();
   }

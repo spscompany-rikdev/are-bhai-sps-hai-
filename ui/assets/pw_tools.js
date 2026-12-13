@@ -202,8 +202,11 @@
   }
   function importBackup(file, done) {
     var rd = new FileReader();
-    rd.onload = function () {
-      var text = String(rd.result);
+    rd.onload = function () { importBackupText(String(rd.result), done); };
+    rd.readAsText(file);
+  }
+  function importBackupText(text, done) {
+    {
       if (text.indexOf("SPSPW1") !== 0) { toast("This is not an SPS Browser encrypted backup."); return; }
       uiPrompt("Backup passphrase:", "", true).then(function (pass) {
         if (pass === null) return;
@@ -212,9 +215,8 @@
           else toast(r && r.error === "wrong" ? "Wrong passphrase, or the file is damaged." : "This is not an SPS Browser encrypted backup.");
         }).catch(function (e) { toast((e && e.message) || "Could not import"); });
       });
-    };
-    rd.readAsText(file);
+    }
   }
 
-  w.PwTools = { generate: generate, meter: meter, edit: edit, checkup: checkup, exportDialog: exportDialog, importBackup: importBackup };
+  w.PwTools = { generate: generate, meter: meter, edit: edit, checkup: checkup, exportDialog: exportDialog, importBackup: importBackup, importBackupText: importBackupText };
 })(window);

@@ -152,6 +152,11 @@ void App::OnContextInitialized() {
   const std::string app_url = NormalizeOsTarget(cl->GetSwitchValue("app-url").ToString());
   shell_ = new Shell(!app_url.empty() ? app_url : (targets.empty() ? std::string() : targets[0]), version_, platform::ExeDir(), data_dir_, cdp_port_);
   if (!app_url.empty()) { shell_->SetAppMode(cl->GetSwitchValue("app-name").ToString(), false); targets.clear(); }
+  if (app_url.empty() && targets.empty() && shell_->PreparePicker()) {   // several profiles: a small picker window first, like Chrome
+    CefRefPtr<Shell> main = shell_;
+    shell_->StartPickerThen([main]() { main->Create(); });
+    return;
+  }
   shell_->Create();
   for (size_t i = 1; i < targets.size(); ++i)
     CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, std::string t) { s->OpenFromOs(t); }, shell_, targets[i]), 600);

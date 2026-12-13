@@ -64,7 +64,7 @@ CATS = [  # id, title, [(sub title, [keys])]
  ("performance", "Performance and stability", [
   ("Memory and energy", ["tab_sleep_enabled", "tab_sleep_minutes", "tab_memory_limit", "memory_saver", "energy_saver", "hardware_accel", "safe_graphics", "game_mode", "widevine_auto", "wake_lock", "performance_monitor", "task_manager_enabled"]),
   ("Engine flags (restart needed)", ["flags_gpu_rasterization", "flags_zero_copy", "flags_quic_protocol", "flags_lazy_image_loading", "flags_back_forward_cache", "flags_webrtc_h264", "flags_network_quality_estimator", "flags_force_dark_mode", "widevine_cdm_path"]),
-  ("Self-repair (v32)", ["auto_restart_on_hang", "hang_timeout_seconds", "auto_restart_on_lag", "auto_recover_crashed_tabs", "tab_restore_on_crash"]),
+  ("Self-repair (v32)", ["auto_restart_on_hang", "hang_timeout_seconds", "auto_restart_on_lag", "auto_recover_crashed_tabs", "tab_restore_on_crash", "memory_watchdog", "memory_watchdog_limit_mb"]),
   ("Sessions and history", ["session_auto_save", "history_retention_days", "local_sync_enabled", "local_sync_interval_min", "local_sync_what"]),
  ]),
  ("pages", "Page tools and reading", [
@@ -106,7 +106,7 @@ for pk, (grp, dv) in py.items():
     settings[k] = {"key": k, "py": pk, "def": dv, "kind": kind_of(dv), "ver": {"DEFAULT_SETTINGS": "v28", "_V29_EXTRA": "v29", "_V32_EXTRA": "v32", "_V33_EXTRA": "v33", "_V34_EXTRA": "v34"}.get(grp, "")}
 # settings only the CEF edition has
 CEF_DEFAULT_OVERRIDE = {"newtab_show_weather_widget": True, "newtab_classic_white": True, "https_only": True, "search_engine": "https://duckduckgo.com/?q="}   # stronger / URL-valued defaults than the Python browser
-CEF_ONLY = {"ask_download_location": True, "https_only": True, "block_double_extension_downloads": True, "agent_enabled": False, "ai_url": "http://127.0.0.1:11434/v1", "ai_model": "llama3.2",
+CEF_ONLY = {"memory_watchdog": True, "memory_watchdog_limit_mb": 0, "ask_download_location": False, "https_only": True, "block_double_extension_downloads": True, "agent_enabled": False, "ai_url": "http://127.0.0.1:11434/v1", "ai_model": "llama3.2",
             "proxy_mode": "system", "proxy_server": "", "tab_sleep_minutes": 15, "secure_dns": False, "adblock": True, "dns_over_https_url": "https://cloudflare-dns.com/dns-query",
             "sandbox_level": "high", "sandbox_file_monitor": True, "sandbox_scrub_env": True, "sandbox_temp_jail": True, "sandbox_ask_new_programs": True, "sandbox_job_limits": True,
             "sandbox_linux_bwrap": True, "sandbox_net_isolation": False, "sandbox_block_child_processes": True,

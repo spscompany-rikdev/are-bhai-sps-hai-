@@ -83,6 +83,23 @@ class ScanDone : public CefRunFileDialogCallback {
   CefRefPtr<Shell> shell_;
   IMPLEMENT_REFCOUNTING(ScanDone);
 };
+// a text file chosen in the native dialog is read here and handed to the page (password CSV / backup import)
+class PickTextDone : public CefRunFileDialogCallback {
+ public:
+  explicit PickTextDone(CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) : cb_(cb) {}
+  void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
+    if (paths.empty()) { cb_->Success("{\"ok\":false,\"cancelled\":true}"); return; }
+    std::ifstream in(std::filesystem::u8path(paths[0].ToString()), std::ios::binary);
+    if (!in) { cb_->Success("{\"ok\":false,\"message\":\"Could not open that file.\"}"); return; }
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (text.size() > 20u * 1024u * 1024u) { cb_->Success("{\"ok\":false,\"message\":\"That file is too big.\"}"); return; }
+    if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF && static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) text.erase(0, 3);
+    cb_->Success("{\"ok\":true,\"text\":" + JsonEscape(text) + "}");
+  }
+ private:
+  CefRefPtr<CefMessageRouterBrowserSide::Callback> cb_;
+  IMPLEMENT_REFCOUNTING(PickTextDone);
+};
 const int kExtKeyBase = 9000;   // accelerator ids of extension shortcuts: 9000 + slot
 }  // namespace
 
@@ -101,6 +118,17 @@ bool Shell::HandleParityCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
     else filters = {"text/html", "application/pdf", "image/*", "audio/*", "video/*", ".html", ".htm", ".xhtml", ".mhtml", ".pdf", ".txt", ".json", ".xml", ".svg"};
     b->GetHost()->RunFileDialog(FILE_DIALOG_OPEN_MULTIPLE, media ? "Open a media file" : "Open a file", platform::DownloadsDir(), filters, new OpenFileDone(this));
     return ok("{\"ok\":true}");
+  }
+
+  if (cmd == "pickTextFile") {
+    CefRefPtr<CefBrowser> b = BrowserOf(ById(active_));
+    if (!b && chrome_view_) b = chrome_view_->GetBrowser();
+    if (!b) return reply(false, "No window to show the dialog.");
+    const bool backup = Text(m, "kind") == "backup";
+    std::vector<CefString> filters;
+    if (backup) filters = {".spspw", ".txt", "text/plain"}; else filters = {".csv", "text/csv"};
+    b->GetHost()->RunFileDialog(FILE_DIALOG_OPEN, backup ? "Choose a password backup" : "Choose a CSV file", platform::DownloadsDir(), filters, new PickTextDone(cb));
+    return true;   // the answer comes when the dialog closes
   }
 
   // ---------------------------------------------------------------- session snapshot: one saved set of tabs
