@@ -364,7 +364,9 @@ jobs:
                 python tools/make_notice.py "$f" "$V" "https://github.com/${{ github.repository }}/releases/download/v$V/$(basename "$f")" --notes "SPS Browser $V" --out "out/SPS_UPDATE_$id.txt"
               else echo "::warning::no file for $id: its update notice is not created."; fi
             done
-            [[ -f out/SPS_UPDATE_windows-x64.txt ]] && cp out/SPS_UPDATE_windows-x64.txt out/SPS_UPDATE.txt   # name read by versions before the per-platform notices
+            if [[ -f out/SPS_UPDATE_windows-x64.txt ]]; then
+              cp out/SPS_UPDATE_windows-x64.txt out/SPS_UPDATE.txt   # name read by versions before the per-platform notices
+            fi
           else echo "::warning::No signing key: no update notices created, so the browsers will not offer this update."; fi
       - name: GitHub release
         env: { GH_TOKEN: "${{ secrets.AUTO_RELEASE_TOKEN || github.token }}" }
