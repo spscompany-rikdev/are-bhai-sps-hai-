@@ -60,3 +60,8 @@
 - Downloads: the default "download_path" was "/root/Downloads" (taken from the machine that generated the settings table), so Windows saved into C:\root\Downloads. Default is now empty = the real Downloads folder; paths like "/root/..." are ignored on Windows.
 - Extensions: Web Store "Add to Chrome"/"Remove from Chrome" is handled inside the page (click captured, label rewritten from this browser's own list), so no engine/Chrome window opens any more; toolbar button of a store extension opens its own popup page (chrome.* helper with storage, i18n, tabs) in a drop-down under the toolbar; options page from inside the popup.
 - AI: calls to the local engine go through the browser process (`aiHttp`): the engine's key is no longer sent by the page, which the cross-origin check refused (no answer). Engine output is kept in local_ai/server.log and shown when the engine quits. Claude-style white/off-white interface, switches (This page / Web search / Memory / Files / Browser actions), greeting, smoother streaming.
+
+## v45
+- Windows build fix: `std::max` in platform_win.cc collided with the `max` macro of windows.h on MSVC (C2589); now `(std::max)` and `NOMINMAX` is defined for every Windows target in CMakeLists.txt.
+- AI: the engine (llama-server) can now be fetched from inside the browser (`aiInstallEngine`, official llama.cpp release; asks once); AI logo is the browser logo; install_ai.py also knows the older "avx2" Windows asset name.
+- Web Store button: own `__spsStoreCmd` bridge so it works even when the page guard is off.

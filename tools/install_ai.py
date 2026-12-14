@@ -29,23 +29,31 @@ def wanted_tokens(force_os=None, force_arch=None):
     sysname, mach = (force_os or platform.system()).lower(), (force_arch or platform.machine()).lower()
     arm = mach in ("arm64", "aarch64")
     if sysname == "windows":
-        return ["win", "cpu", "arm64" if arm else "x64"]
+        return ["win", "cpu", "arm64" if arm else "x64"]   # older releases call the plain CPU build "avx2": see pick_asset
     if sysname == "darwin":
         return ["macos", "arm64" if arm else "x64"]
     return ["ubuntu", "arm64" if arm else "x64"]
 
 
 def pick_asset(assets, force_os=None, force_arch=None):
-    toks = wanted_tokens(force_os, force_arch)
-    best = None
-    for a in assets:
-        n = a["name"].lower()
-        if not (n.endswith(".zip") or n.endswith(".tar.gz")) or "-bin-" not in n:
-            continue
-        if all(t in n for t in toks) and not any(x in n for x in ("cuda", "vulkan", "hip", "sycl", "opencl", "kleidiai", "rocm", "openvino", "cudart")):
-            if best is None or len(n) < len(best["name"]):
-                best = a
-    return best
+    base = wanted_tokens(force_os, force_arch)
+    tries = [base]
+    if base[0] == "win" and base[-1] == "x64":
+        tries.append(["win", "avx2", "x64"])          # releases before the "cpu" naming
+    if base[0] == "win" and base[-1] == "arm64":
+        tries.append(["win", "arm64"])
+    for toks in tries:
+        best = None
+        for a in assets:
+            n = a["name"].lower()
+            if not (n.endswith(".zip") or n.endswith(".tar.gz")) or "-bin-" not in n:
+                continue
+            if all(t in n for t in toks) and not any(x in n for x in ("cuda", "vulkan", "hip", "sycl", "opencl", "kleidiai", "rocm", "openvino", "cudart")):
+                if best is None or len(n) < len(best["name"]):
+                    best = a
+        if best:
+            return best
+    return None
 
 
 def safe_target(root, name):

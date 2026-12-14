@@ -29,6 +29,7 @@
 namespace sps {
 namespace fs = std::filesystem;
 namespace {
+std::string PsQuote(std::string s) { std::string o; for (char c : s) { if (c == '\'') o += "''"; else o += c; } return o; }   // inside a PowerShell 'single quoted' string
 std::string Str(CefRefPtr<CefDictionaryValue> d, const char* k) { return d->HasKey(k) && d->GetType(k) == VTYPE_STRING ? d->GetString(k).ToString() : ""; }
 
 struct Server {
@@ -159,12 +160,14 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
   auto ok = [&](const std::string& j) { cb->Success(j); return true; };
   auto err = [&](const std::string& e) { return ok("{\"error\":" + JsonEscape(e) + "}"); };
   const std::string root = data_dir_ + "/ai_sandbox";
-  const std::string bin = exe_dir_ + "/local_ai/bin/llama-server" +
 #if defined(_WIN32)
-      ".exe";
+  const char* kExe = ".exe";
 #else
-      "";
+  const char* kExe = "";
 #endif
+  // next to the program (installers and the CI bundle) or, when that folder cannot be written, in the user's data folder
+  std::string bin = exe_dir_ + "/local_ai/bin/llama-server" + kExe;
+  if (!platform::FileExists(bin) && platform::FileExists(data_dir_ + "/local_ai/bin/llama-server" + kExe)) bin = data_dir_ + "/local_ai/bin/llama-server" + kExe;
   const std::vector<std::string> mdirs = {exe_dir_ + "/local_ai/models", data_dir_ + "/local_ai/models"};
 
   if (cmd == "aiModels" || cmd == "aiStatus") {
@@ -232,9 +235,51 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     if (it != g_http.end()) { CefRefPtr<CefURLRequest> r = it->second; g_http.erase(it); if (r) r->Cancel(); }
     return ok("{}");
   }
+  if (cmd == "aiInstallEngine") {   // fetches llama-server (the official llama.cpp release from GitHub) when this copy does not have it
+    if (platform::FileExists(bin)) return ok("{\"ok\":true,\"already\":true}");
+    std::error_code e1;
+    const std::string dest = data_dir_ + "/local_ai";
+    fs::create_directories(dest + "/bin", e1);
+    const std::string log = dest + "/install_engine.log";
+    std::string script;
+    std::vector<std::string> argv;
+#if defined(_WIN32)
+    script =
+      "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12\r\n"
+      "$dest='" + PsQuote(dest) + "'; $arm=($env:PROCESSOR_ARCHITECTURE -eq 'ARM64'); $tmp=Join-Path $env:TEMP 'sps_llama'; Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null\r\n"
+      "$r=Invoke-RestMethod 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest' -Headers @{'User-Agent'='SPS-Browser'}\r\n"
+      "$pat=if($arm){'*-bin-win-cpu-arm64.zip'}else{'*-bin-win-cpu-x64.zip'}\r\n"
+      "$a=$r.assets | Where-Object { $_.name -like $pat } | Select-Object -First 1\r\n"
+      "if(-not $a -and -not $arm){ $a=$r.assets | Where-Object { $_.name -like '*-bin-win-avx2-x64.zip' } | Select-Object -First 1 }\r\n"
+      "if(-not $a){ throw 'No llama.cpp build for Windows found in the latest release.' }\r\n"
+      "Write-Output ('Downloading ' + $a.name); $zip=Join-Path $tmp 'e.zip'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest $a.browser_download_url -OutFile $zip -UseBasicParsing\r\n"
+      "Expand-Archive -Force $zip (Join-Path $tmp 'x'); $f=Get-ChildItem -Recurse (Join-Path $tmp 'x') -Filter llama-server.exe | Select-Object -First 1\r\n"
+      "if(-not $f){ throw 'llama-server.exe is not in that download.' }\r\n"
+      "Copy-Item -Force -Recurse (Join-Path $f.Directory.FullName '*') (Join-Path $dest 'bin'); Remove-Item -Recurse -Force $tmp; Write-Output 'Done.'\r\n";
+    const std::string sf = dest + "/install_engine.ps1";
+    { std::ofstream(sf, std::ios::binary | std::ios::trunc) << script; }
+    argv = {"powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", sf};
+#else
+    script =
+      "set -e\ndest=\"" + dest + "\"\narch=$(uname -m)\n"
+      "if [ \"$(uname -s)\" = Darwin ]; then if [ \"$arch\" = arm64 ]; then pat='bin-macos-arm64.tar.gz'; else pat='bin-macos-x64.tar.gz'; fi\n"
+      "else if [ \"$arch\" = x86_64 ]; then pat='bin-ubuntu-x64.tar.gz'; else pat='bin-ubuntu-arm64.tar.gz'; fi; fi\n"
+      "url=$(curl -fsSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | grep browser_download_url | grep \"$pat\" | head -1 | cut -d'\"' -f4)\n"
+      "[ -n \"$url\" ] || { echo 'No llama.cpp build found in the latest release.'; exit 1; }\n"
+      "echo \"Downloading $url\"; t=$(mktemp -d); curl -fsSL \"$url\" -o \"$t/e.tgz\"; mkdir \"$t/x\"; tar xzf \"$t/e.tgz\" -C \"$t/x\"\n"
+      "f=$(find \"$t/x\" -name llama-server | head -1); [ -n \"$f\" ] || { echo 'llama-server is not in that download.'; exit 1; }\n"
+      "cp -R \"$(dirname \"$f\")\"/. \"$dest/bin/\"; chmod +x \"$dest/bin/llama-server\"; rm -rf \"$t\"; echo Done.\n";
+    const std::string sf = dest + "/install_engine.sh";
+    { std::ofstream(sf, std::ios::binary | std::ios::trunc) << script; }
+    argv = {"/bin/sh", sf};
+#endif
+    std::string e;
+    if (!Spawn(argv, log, &e)) return err(e);
+    return ok("{\"ok\":true}");
+  }
   if (cmd == "aiLog") {   // the last lines the engine wrote: shown when it stops by itself
     std::string t;
-    platform::ReadFileText(data_dir_ + "/local_ai/server.log", 4u << 20, &t);
+    platform::ReadFileText(data_dir_ + (Str(m, "which") == "install" ? "/local_ai/install_engine.log" : "/local_ai/server.log"), 4u << 20, &t);
     if (t.size() > 1800) t = t.substr(t.size() - 1800);
     return ok("{\"text\":" + JsonEscape(t) + "}");
   }
