@@ -178,36 +178,46 @@ function drawTabs(){
 }
 /* ---- height: the chrome view only grows for find bar / notification bar / bookmarks bar; dropdowns live in the full-window overlay ---- */
 var lastH=0,bmShown=false;
-function reportHeight(){var U=window.SPS_UI||{};var base=(U.vertical?0:42)+48+(bmShown?32:0);var h=base+($("find").classList.contains("on")?40:0)+($("nbar").classList.contains("on")?40:0);if(h!==lastH){lastH=h;send("chromeHeight",{h:h})}}
+var HAS_OVERLAY=false;
+function reportHeight(){var U=window.SPS_UI||{};var base=(U.vertical?0:42)+48+(bmShown?32:0);var dh=(!HAS_OVERLAY&&$("drop")&&$("drop").classList.contains("on"))?Math.min($("drop").offsetHeight,640):0;var h=base+($("find").classList.contains("on")?40:0)+($("nbar").classList.contains("on")?40:0)+dh;if(h!==lastH){lastH=h;send("chromeHeight",{h:h})}}
 /* ---- drop-down overlay (menus, palette, omnibox, extension popups, drop-pages) ---- */
 var dropKind="",dropExtId="";
-function closeDrop(){clearInterval(easyT);dropKind="";dropExtId="";send("closeOverlay")}
+function closeDrop(){clearInterval(easyT);dropKind="";dropExtId="";if(HAS_OVERLAY){send("closeOverlay");return}var d=$("drop");if(d){d.classList.remove("on","xp");d.innerHTML="";reportHeight()}}
 function openDrop(kind,html,opts){
   opts=opts||{};dropKind=kind;
-  var om=$("omni")?$("omni").getBoundingClientRect():{left:120,width:480};
-  var def={
-    menu:{align:"right",w:440,h:680,cls:"xp",focus:true},
-    extpop:{align:"right",w:410,h:600,cls:"xp",focus:true},
-    page:{align:"center",w:900,h:680,cls:"xp",focus:true},
-    palette:{align:"center",w:560,h:520,focus:true},
-    omni:{x:Math.round(om.left),align:"left",w:Math.max(360,Math.round(om.width)),h:460,focus:false},
-    site:{x:Math.round(om.left),align:"left",w:440,h:580,focus:true},
-    lock:{x:Math.round(om.left),align:"left",w:420,h:320,focus:true},
-    prof:{align:"right",w:380,h:540,focus:true},
-    ext:{align:"right",w:470,h:580,focus:true},
-    quick:{align:"right",w:460,h:640,focus:true},
-    easy:{align:"right",w:460,h:640,focus:true},
-    apps:{align:"right",w:460,h:540,focus:true},
-    addr:{align:"right",w:460,h:640,focus:true},
-    tab:{align:"left",x:12,w:320,h:520,focus:true},
-    bulk:{align:"left",x:12,w:320,h:520,focus:true},
-    group:{align:"left",x:12,w:320,h:440,focus:true},
-    tcount:{align:"right",w:420,h:520,focus:true}
-  }[kind]||{align:"right",w:420,h:520,focus:true};
-  var x=opts.x!=null?opts.x:(def.x||0),align=opts.align||def.align,w=opts.w||def.w,h=opts.h||def.h,focus=opts.focus!==undefined?opts.focus:def.focus,cls=opts.cls||def.cls||"";
-  send("openOverlay",{kind:kind,html:html,x:x,y:lastH||90,w:w,h:h,align:align,focus:focus,cls:cls});
+  if(HAS_OVERLAY){
+    var om=$("omni")?$("omni").getBoundingClientRect():{left:120,width:480};
+    var def={
+      menu:{align:"right",w:440,h:680,cls:"xp",focus:true},
+      extpop:{align:"right",w:410,h:600,cls:"xp",focus:true},
+      page:{align:"center",w:900,h:680,cls:"xp",focus:true},
+      palette:{align:"center",w:560,h:520,focus:true},
+      omni:{x:Math.round(om.left),align:"left",w:Math.max(360,Math.round(om.width)),h:460,focus:false},
+      site:{x:Math.round(om.left),align:"left",w:440,h:580,focus:true},
+      lock:{x:Math.round(om.left),align:"left",w:420,h:320,focus:true},
+      prof:{align:"right",w:380,h:540,focus:true},
+      ext:{align:"right",w:470,h:580,focus:true},
+      quick:{align:"right",w:460,h:640,focus:true},
+      easy:{align:"right",w:460,h:640,focus:true},
+      apps:{align:"right",w:460,h:540,focus:true},
+      addr:{align:"right",w:460,h:640,focus:true},
+      tab:{align:"left",x:12,w:320,h:520,focus:true},
+      bulk:{align:"left",x:12,w:320,h:520,focus:true},
+      group:{align:"left",x:12,w:320,h:440,focus:true},
+      tcount:{align:"right",w:420,h:520,focus:true}
+    }[kind]||{align:"right",w:420,h:520,focus:true};
+    var x=opts.x!=null?opts.x:(def.x||0),align=opts.align||def.align,w=opts.w||def.w,h=opts.h||def.h,focus=opts.focus!==undefined?opts.focus:def.focus,cls=opts.cls||def.cls||"";
+    send("openOverlay",{kind:kind,html:html,x:x,y:lastH||90,w:w,h:h,align:align,focus:focus,cls:cls});
+    return;
+  }
+  var d=$("drop");
+  d.className="on"+(opts.cls?" "+opts.cls:"");
+  d.innerHTML='<button class="dx" type="button" title="Close" aria-label="Close">\u00d7</button><div class="dc">'+html+'</div>';
+  d.scrollTop=0;d.scrollLeft=0;
+  var xb=d.querySelector(".dx");if(xb)xb.onclick=function(e){e.stopPropagation();closeDrop()};
+  reportHeight();
 }
-function patchDrop(target,html){send("patchOverlay",{target:target,html:html})}
+function patchDrop(target,html){if(HAS_OVERLAY){send("patchOverlay",{target:target,html:html});return}var el=$("drop").querySelector(target);if(el)el.innerHTML=html}
 sps.on("overlayClosed",function(){clearInterval(easyT);dropKind="";dropExtId=""});
 /* an extension's own page (its toolbar pop-up) is shown inside the overlay; the chrome.* calls it makes are handled there */
 function openExtPop(x,page){send("extPopup",{id:x.id,page:page||""}).then(function(r){
@@ -259,7 +269,7 @@ var gcolor="blue",COLORS=["blue","red","green","yellow","purple","pink","cyan","
 function openGroupMenu(id){gcolor="blue";var gs=Object.keys(S.groups||{});
   openDrop("group",gs.map(function(n){return'<div class="it" data-a="gpick" data-id="'+id+'" data-name="'+esc(n)+'"><span class="gdot" style="background:var(--g-'+S.groups[n]+')"></span><span>'+esc(n)+'</span></div>'}).join("")+(gs.length?'<hr>':'')+
    '<input id="gname" maxlength="24" placeholder="New group name" autocomplete="off"><div class="gc">'+COLORS.map(function(c){return'<button data-a="gcol" data-c="'+c+'" class="'+(c===gcolor?'sel':'')+'" style="background:var(--g-'+c+')" title="'+c+'"></button>'}).join("")+'</div><div class="it" data-a="gnew" data-id="'+id+'">'+icon("plus",16)+'<span>Create group</span></div>');
-  $("gname").focus();$("gname").onkeydown=function(e){if(e.key==="Enter")$("drop").querySelector("[data-a=gnew]").click()}}
+  var gn=$("gname");if(gn){gn.focus();gn.onkeydown=function(e){if(e.key==="Enter")$("drop").querySelector("[data-a=gnew]").click()}}}
 /* ---- drag to reorder tabs ---- */
 var dragId=0;
 $("tabs").addEventListener("dragstart",function(e){var t=e.target.closest(".tab");if(!t)return;dragId=+t.dataset.id;t.classList.add("dragging");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain","tab")}catch(x){}});
@@ -533,6 +543,29 @@ $("drop").addEventListener("click",function(e){
   if(dropKind==="tcount"&&a.dataset.a==="tgo"){closeDrop();send("activate",{id:+a.dataset.id})}
   if(dropKind==="custom"&&a.dataset.a==="ctog"){var tid=a.dataset.id,ix=HID.indexOf(tid);if(ix>=0)HID.splice(ix,1);else HID.push(tid);store.set("toolbar_hidden",HID);applyFlags();a.querySelector("input").checked=HID.indexOf(tid)<0}
 });
+$("drop").addEventListener("input",function(e){
+  var el=e.target;if(!el)return;
+  if(el.id==="pq"){drawPalette(el.value||"");return}
+  if(el.id==="qq"&&window.__quickFill){window.__quickFill(el.value||"");return}
+  if(el.id==="siteq"&&window.__siteRulesDraw){window.__siteRulesDraw(el.value||"");return}
+  if(el.id==="eseek"){emedia("frac",(parseFloat(el.value)||0)/1000);return}
+  if(el.id==="evol"){emedia("vol",(parseFloat(el.value)||0)/100);return}
+  if(el.dataset&&el.dataset.a==="eis"){eimg(el.dataset.k,parseFloat(el.value)||100);return}
+});
+$("drop").addEventListener("change",function(e){
+  var el=e.target;if(!el)return;
+  if(el.tagName==="SELECT"&&el.dataset&&el.dataset.k&&el.dataset.h){sps.send("siteRuleSet",{host:el.dataset.h,key:el.dataset.k,value:el.value||"default"});return}
+});
+$("drop").addEventListener("keydown",function(e){
+  var el=e.target;if(!el)return;
+  if(el.id==="pq"){
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+      e.preventDefault();if(!palList.length)return;
+      palSel=Math.max(0,Math.min(palList.length-1,palSel+(e.key==="ArrowDown"?1:-1)));
+      patchDrop("#pl",palList.map(function(p,k){return'<div class="it'+(k===palSel?' sel':'')+'" data-a="p" data-n="'+p[1]+'">'+icon(p[0][1],16)+'<span>'+esc(p[0][0])+'</span><small>'+esc(p[0][3])+'</small></div>'}).join(""));
+    }else if(e.key==="Enter"&&palList[palSel]){e.preventDefault();runPalette(palList[palSel][1])}
+  }
+});
 /* tab search (the number at the end of the tab strip) */
 $("tabs").addEventListener("click",function(e){
   var c=e.target.closest("#tcount");if(!c)return;e.stopPropagation();
@@ -696,7 +729,7 @@ $("b-easy").addEventListener("click",function(e){e.stopPropagation();if(dropKind
 /* ---- Paste and go / paste and search / address details for autofill ---- */
 function pasteText(cb){var t=function(x){cb((x||"").trim())};if(navigator.clipboard&&navigator.clipboard.readText)navigator.clipboard.readText().then(t,function(){t("")});else t("")}
 function showPaste(search){pasteText(function(t){
-  if(!t){openDrop("paste",'<div class="qp"><h4>'+(search?"PASTE AND SEARCH":"PASTE AND GO")+'</h4><div class="qm">The clipboard is empty or the browser may not read it. Paste here:</div><input class="qi" id="pgi" placeholder="Paste an address or text" aria-label="Pasted text"><div class="qg" style="grid-template-columns:1fr"><button class="qb on" data-a="pggo" data-s="'+(search?1:0)+'">'+(search?"Search":"Go")+'</button></div></div>');$("pgi").focus({preventScroll:true});$("pgi").addEventListener("keydown",function(e){if(e.key==="Enter"){send("navigate",{text:$("pgi").value.trim()});closeDrop()}});return}
+  if(!t){openDrop("paste",'<div class="qp"><h4>'+(search?"PASTE AND SEARCH":"PASTE AND GO")+'</h4><div class="qm">The clipboard is empty or the browser may not read it. Paste here:</div><input class="qi" id="pgi" placeholder="Paste an address or text" aria-label="Pasted text"><div class="qg" style="grid-template-columns:1fr"><button class="qb on" data-a="pggo" data-s="'+(search?1:0)+'">'+(search?"Search":"Go")+'</button></div></div>');var pgi=$("pgi");if(pgi){pgi.focus({preventScroll:true});pgi.addEventListener("keydown",function(e){if(e.key==="Enter"){send("navigate",{text:pgi.value.trim()});closeDrop()}})}return}
   send("navigate",{text:search?"? "+t:t})})}
 var ADR=[["name","Full name"],["given","First name"],["family","Last name"],["email","Email"],["phone","Phone"],["org","Company"],["street","Street address"],["city","City"],["state","State or region"],["zip","Postal code"],["country","Country"]];
 function showAddr(){send("storeGet",{key:"address_profile"}).then(function(r){var p=(r&&r.value)||{};
@@ -852,6 +885,6 @@ sps.on("overlayAction",function(msg){
     if(k==="custom"&&act==="ctog"){var tid=ds.id,ix3=HID.indexOf(tid);if(ix3>=0)HID.splice(ix3,1);else HID.push(tid);store.set("toolbar_hidden",HID);applyFlags();closeDrop();return}
   }
 });
-send("uiReady");
+send("uiReady").then(function(r){if(r&&r.overlay)HAS_OVERLAY=true});
 window.addEventListener("load",reportHeight);
 </script></body></html>

@@ -1085,7 +1085,7 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   if (!trusted && cmd.rfind("ext", 0) == 0 && HandleExtCommand(cmd, m, cb)) return true;   // the sps://extensions page
   if (!trusted && (cmd == "taskList" || cmd == "taskSleep" || cmd == "taskClose" || cmd == "taskWake" || cmd == "errorLog") && HandlePerfCommand(cmd, m, cb)) return true;   // the sps://tasks page
   if (trusted && HandleAiCommand(cmd, m, cb, Active())) return true;
-  if (cmd == "uiReady") { ui_ready_ = true; PushState(); ok(); }
+  if (cmd == "uiReady") { ui_ready_ = true; PushState(); ok("{\"overlay\":true}"); }
   else if (cmd == "overlayReady") {
     overlay_ready_ = true;
     PushState();

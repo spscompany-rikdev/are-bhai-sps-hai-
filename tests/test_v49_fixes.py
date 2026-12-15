@@ -25,7 +25,9 @@ def test_overlay_architecture():
 
     # chrome.html reportHeight must NOT include #drop so tab viewport never resets
     rh_line = [l for l in chrome.splitlines() if "function reportHeight()" in l][0]
-    assert "$(\"drop\")" not in rh_line
+    assert "!HAS_OVERLAY&&$(\"drop\")" in rh_line
+    assert 'ok("{\\"overlay\\":true}")' in shell_cc
+    assert 'if(r&&r.overlay)HAS_OVERLAY=true' in chrome
     assert 'send("openOverlay"' in chrome
     assert 'send("closeOverlay")' in chrome
     assert 'sps.on("overlayAction"' in chrome
