@@ -174,8 +174,8 @@ bool App::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> cl, const CefStr
   if (!sw.empty()) { shell_->OpenFromOs(sw); any = true; }
   for (const CefString& a : args) { shell_->OpenFromOs(a.ToString()); any = true; }
   if (!any) {
-    // plain second start: with several profiles a picker lists the ones that are not open yet (like Chrome); otherwise the window comes forward
-    if (shell_->ProfilesLeftToOpen()) shell_->OpenProfilePicker();
+    // plain second start: with several profiles show the profile picker window (like Chrome); otherwise bring the window forward
+    if (shell_->HasMultipleProfiles() || shell_->ProfilesLeftToOpen()) shell_->OpenProfilePicker();
     else shell_->OpenFromOs("");
   }
   return true;

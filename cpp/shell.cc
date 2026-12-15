@@ -150,6 +150,9 @@ class WindowDel : public CefWindowDelegate {
         {Shell::kTab1 + 3, '4', false, true, false}, {Shell::kTab1 + 4, '5', false, true, false}, {Shell::kTab1 + 5, '6', false, true, false},
         {Shell::kTab1 + 6, '7', false, true, false}, {Shell::kTab1 + 7, '8', false, true, false}, {Shell::kTab1 + 8, '9', false, true, false}};
     for (const auto& k : keys) w->SetAccelerator(k.cmd, k.key, k.shift, k.ctrl, k.alt, true);
+    if (auto ov = shell_->overlay_view()) {
+      shell_->SetOverlayController(w->AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, true));
+    }
     w->Show();
     shell_->Start();
   }
@@ -177,7 +180,7 @@ class DevObserver : public CefDevToolsMessageObserver {
 };
 
 class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler, public CefRequestHandler, public CefDownloadHandler,
-               public CefLifeSpanHandler, public CefFindHandler, public CefPermissionHandler, public CefResourceRequestHandler, public CefJSDialogHandler, public CefAudioHandler, public CefDragHandler, public CefContextMenuHandler {
+               public CefLifeSpanHandler, public CefFindHandler, public CefFocusHandler, public CefPermissionHandler, public CefResourceRequestHandler, public CefJSDialogHandler, public CefAudioHandler, public CefDragHandler, public CefContextMenuHandler {
  public:
   explicit Client(CefRefPtr<Shell> s) : shell_(s) {}
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -289,6 +292,8 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   }
   bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool, CefRefPtr<CefJSDialogCallback> cb) override { cb->Continue(true, ""); return true; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+  void OnGotFocus(CefRefPtr<CefBrowser> b) override { if (shell_->OverlayOpen() && shell_->ByBrowser(b)) shell_->HideOverlay(true); }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
 
   // ---- ad / tracker blocking (sub-resources only; the page itself is never blocked here) ----
@@ -573,6 +578,8 @@ void Shell::Create() {
   CefBrowserSettings bs;
   bs.background_color = CefColorSetARGB(255, 233, 236, 242);
   chrome_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "chrome.html", bs, nullptr, nullptr, new UiViewDel(this, 100, 90, true));
+  overlay_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "overlay.html", bs, nullptr, nullptr, new UiViewDel(this, 400, 400));
+  overlay_view_->SetVisible(false);
   panel_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "panel.html", bs, nullptr, nullptr, new UiViewDel(this, 392, 100));
   side_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "side.html", bs, nullptr, nullptr, new UiViewDel(this, -1, 100));
   status_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "status.html", bs, nullptr, nullptr, new UiViewDel(this, 100, 26));
@@ -598,6 +605,10 @@ void Shell::Create() {
   root_->AddChildView(chrome_view_);
   root_->AddChildView(body_);
   root_->AddChildView(status_view_);
+  if (app_mode_ || picker_) {
+    chrome_view_->SetVisible(false);
+    status_view_->SetVisible(false);
+  }
   col_layout->SetFlexForView(body_, 1);
   CefWindow::CreateTopLevelWindow(new WindowDel(this, root_));
 }
@@ -644,9 +655,10 @@ void Shell::Start() {
     OpenTab(start_url_);
     if (app_mode_ && window_) {
       window_->SetTitle(app_name_);
-      if (picker_) window_->CenterWindow(CefSize(560, 720));
+      if (picker_) window_->CenterWindow(CefSize(620, 720));
       if (app_pip_) { window_->SetAlwaysOnTop(true); window_->SetSize(CefSize(480, 320)); }
     }
+    ApplyLayout();
     return;
   }
   VaultStartup();
@@ -692,7 +704,6 @@ void Shell::Start() {
   }
   if (window_ && SettingBool("always_on_top")) window_->SetAlwaysOnTop(true);
   VpnAutoConnect();
-  if (!picker && SettingBool("profile_picker_on_start")) OpenTab("sps://profiles", false, false);
   {   // first start ever: the welcome tour (once; replay from Help > Take the tour)
     CefRefPtr<CefValue> done = store_.Get("tour_done");
     if (!picker && !(done && done->GetType() == VTYPE_BOOL && done->GetBool()))
@@ -767,7 +778,7 @@ Shell::Tab* Shell::ByBrowser(CefRefPtr<CefBrowser> b) {
   return nullptr;
 }
 bool Shell::IsTrusted(CefRefPtr<CefBrowser> b) {
-  for (auto v : {chrome_view_, panel_view_, side_view_, status_view_}) { auto ub = v ? v->GetBrowser() : nullptr; if (ub && b && ub->IsSame(b)) return true; }
+  for (auto v : {chrome_view_, overlay_view_, panel_view_, side_view_, status_view_}) { auto ub = v ? v->GetBrowser() : nullptr; if (ub && b && ub->IsSame(b)) return true; }
   return false;
 }
 
@@ -974,6 +985,7 @@ void Shell::PushState() {
   if (!ui_ready_ || gone_) return;
   const std::string s = StateJson();
   EmitTo(chrome_view_, "state", s);
+  if (overlay_ready_) EmitTo(overlay_view_, "state", s);
   EmitTo(side_view_, "state", s);
   EmitTo(status_view_, "state", s);
   if (panel_open_ && panel_ready_) EmitTo(panel_view_, "state", s);
@@ -1074,6 +1086,44 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   if (!trusted && (cmd == "taskList" || cmd == "taskSleep" || cmd == "taskClose" || cmd == "taskWake" || cmd == "errorLog") && HandlePerfCommand(cmd, m, cb)) return true;   // the sps://tasks page
   if (trusted && HandleAiCommand(cmd, m, cb, Active())) return true;
   if (cmd == "uiReady") { ui_ready_ = true; PushState(); ok(); }
+  else if (cmd == "overlayReady") {
+    overlay_ready_ = true;
+    PushState();
+    CefRefPtr<CefValue> sv = CefValue::Create();
+    sv->SetDictionary(AllSettings());
+    EmitTo(overlay_view_, "settings", CefWriteJSON(sv, JSON_WRITER_DEFAULT).ToString());
+    ok();
+  }
+  else if (cmd == "openOverlay") {
+    ShowOverlay(
+      Str(m, "kind"),
+      Str(m, "html"),
+      m->HasKey("x") ? m->GetInt("x") : 0,
+      m->HasKey("y") ? m->GetInt("y") : 0,
+      m->HasKey("w") ? m->GetInt("w") : 400,
+      m->HasKey("h") ? m->GetInt("h") : 400,
+      Str(m, "align"),
+      !(m->HasKey("focus") && m->GetType("focus") == VTYPE_BOOL && !m->GetBool("focus")),
+      Str(m, "cls"));
+    ok();
+  }
+  else if (cmd == "resizeOverlay") {
+    ResizeOverlay(m->HasKey("w") ? m->GetInt("w") : ov_w_, m->HasKey("h") ? m->GetInt("h") : ov_h_);
+    ok();
+  }
+  else if (cmd == "closeOverlay") { HideOverlay(true); ok(); }
+  else if (cmd == "patchOverlay") {
+    CefRefPtr<CefValue> mv = CefValue::Create();
+    mv->SetDictionary(m->Copy(false));
+    if (overlay_ready_) EmitTo(overlay_view_, "overlayPatch", CefWriteJSON(mv, JSON_WRITER_DEFAULT).ToString());
+    ok();
+  }
+  else if (cmd == "overlayAction") {
+    CefRefPtr<CefValue> mv = CefValue::Create();
+    mv->SetDictionary(m->Copy(false));
+    EmitTo(chrome_view_, "overlayAction", CefWriteJSON(mv, JSON_WRITER_DEFAULT).ToString());
+    ok();
+  }
   else if (cmd == "panelReady") { panel_ready_ = true; PushState(); ok(); }
   else if (cmd == "newTab") { OpenTab(""); ok(); }
   else if (cmd == "activate") { ActivateTab(m->GetInt("id")); ok(); }
@@ -1283,7 +1333,7 @@ void Shell::OnWindowGone() {
   agent_.Stop();
   tabs_.clear();
   dev_pending_.clear();
-  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; panel_view_ = nullptr; side_view_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
+  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; overlay_view_ = nullptr; overlay_ctrl_ = nullptr; panel_view_ = nullptr; side_view_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
   if (last) { sync_pass_.assign(sync_pass_.size(), '\0'); CefQuitMessageLoop(); }
   else if (sibling_) CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> self) { g_keep.erase(std::remove(g_keep.begin(), g_keep.end(), self), g_keep.end()); }, CefRefPtr<Shell>(this)));
 }
@@ -1321,15 +1371,20 @@ bool Shell::FocusProfileWindow(const std::string& name) {
   for (Shell* x : g_shells) if (!x->picker_ && !x->app_mode_ && x->window_ && x->ProfileName() == name) { x->window_->Show(); x->window_->Activate(); return true; }
   return false;
 }
-void Shell::OpenProfileWindow(const std::string& n) {
+void Shell::OpenProfileWindow(const std::string& n, bool force_new) {
   for (Shell* x : g_shells) if (!x->picker_ && !x->profile_set_) x->SetProfile(x->ProfileName());
   store_.Dict("settings")->SetString("profile", n == "Default" ? "" : n);
   store_.Save();
-  if (FocusProfileWindow(n)) return;
+  if (!force_new && FocusProfileWindow(n)) return;
   CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, store_sp_);
   s->SetProfile(n);
   g_keep.push_back(s);
   s->Create();
+}
+bool Shell::HasMultipleProfiles() {
+  CefRefPtr<CefValue> pv = store_.Get("profiles");
+  const size_t total = 1 + (pv && pv->GetType() == VTYPE_LIST ? pv->GetList()->GetSize() : 0);
+  return total > 1;
 }
 bool Shell::ProfilesLeftToOpen() {
   CefRefPtr<CefValue> pv = store_.Get("profiles");
@@ -1337,7 +1392,7 @@ bool Shell::ProfilesLeftToOpen() {
   return total > 1 && total > OpenProfiles().size();
 }
 // A profile was chosen in the picker window: at start-up the first window is created in it, later a new window opens (windows of different profiles run side by side).
-void Shell::PickerDone(const std::string& profile) {
+void Shell::PickerDone(const std::string& profile, bool force_new) {
   CefRefPtr<CefWindow> pw = window_;
   // windows that followed the stored default keep their profile from now on
   for (Shell* x : g_shells) if (!x->picker_ && !x->profile_set_) x->SetProfile(x->ProfileName());
@@ -1346,13 +1401,51 @@ void Shell::PickerDone(const std::string& profile) {
   auto go = std::move(g_after_pick);
   g_after_pick = nullptr;
   if (go) go(profile);
-  else if (!FocusProfileWindow(profile)) {
+  else if (force_new || !FocusProfileWindow(profile)) {
     CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, store_sp_);
     s->SetProfile(profile);
     g_keep.push_back(s);
     s->Create();
   }
   CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> w) { if (w) w->Close(); }, pw));
+}
+void Shell::ShowOverlay(const std::string& kind, const std::string& html, int x, int y, int w, int h, const std::string& align, bool focus, const std::string& cls) {
+  if (!overlay_ctrl_ || !overlay_view_ || !root_) return;
+  ov_kind_ = kind;
+  ov_x_ = x;
+  ov_y_ = y;
+  ov_align_ = align;
+  overlay_open_ = true;
+  ResizeOverlay(w, h);
+  overlay_ctrl_->SetVisible(true);
+  overlay_view_->SetVisible(true);
+  EmitTo(overlay_view_, "overlayOpen", "{\"kind\":" + JsonEscape(kind) + ",\"html\":" + JsonEscape(html) + ",\"cls\":" + JsonEscape(cls) + "}");
+  if (focus) overlay_view_->RequestFocus();
+}
+void Shell::ResizeOverlay(int w, int h) {
+  if (!overlay_ctrl_ || !root_) return;
+  const CefRect rb = root_->GetBounds();
+  const CefRect cb = chrome_view_ ? chrome_view_->GetBounds() : CefRect(0, 0, rb.width, 90);
+  const int top_y = ov_y_ > 0 ? ov_y_ : (cb.y + cb.height);
+  const int max_w = std::max(240, rb.width - 16);
+  const int max_h = std::max(180, rb.height - top_y - 12);
+  ov_w_ = std::max(220, std::min(w > 0 ? w : 420, max_w));
+  ov_h_ = std::max(60, std::min(h > 0 ? h : 360, max_h));
+  int ox = ov_x_;
+  if (ov_align_ == "right") ox = std::max(8, rb.width - ov_w_ - 8);
+  else if (ov_align_ == "center") ox = std::max(8, (rb.width - ov_w_) / 2);
+  else ox = std::max(8, std::min(ov_x_, rb.width - ov_w_ - 8));
+  overlay_ctrl_->SetBounds(CefRect(ox, top_y, ov_w_, ov_h_));
+}
+void Shell::HideOverlay(bool notify_chrome) {
+  if (!overlay_open_) return;
+  overlay_open_ = false;
+  const std::string k = ov_kind_;
+  ov_kind_.clear();
+  if (overlay_ctrl_) overlay_ctrl_->SetVisible(false);
+  if (overlay_view_) overlay_view_->SetVisible(false);
+  EmitTo(overlay_view_, "overlayClear", "{}");
+  if (notify_chrome && chrome_view_) EmitTo(chrome_view_, "overlayClosed", "{\"kind\":" + JsonEscape(k) + "}");
 }
 void Shell::OpenPopupWindow(CefRefPtr<CefBrowserView> popup) {
   CefRefPtr<CefBrowser> b = popup->GetBrowser();

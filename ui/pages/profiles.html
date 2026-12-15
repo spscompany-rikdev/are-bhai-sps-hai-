@@ -29,7 +29,7 @@ html[data-anim=off] *{animation:none!important;transition:none!important}
 @keyframes sh{to{background-position:-200% 0}}
 </style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
 <img class="l" src="../assets/logo.png" alt="SPS Browser">
-<h1>Who is browsing?</h1><p class="sub">Each profile keeps its own logins, cookies and cache. Choose one to open it in its own window. Profiles that are already open are greyed out.</p>
+<h1>Who is browsing?</h1><p class="sub">Each profile keeps its own logins, cookies and cache. Choose one to open or focus its window.</p>
 <div class="grid" id="grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
 <div class="row" id="addrow" hidden><input id="nn" maxlength="24" placeholder="Profile name, for example Work" aria-label="New profile name"><button class="btn" id="mk">Add profile</button></div>
 <div class="msg" id="msg"></div>
@@ -43,18 +43,20 @@ function colorOf(n){var h=0;for(var i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))>
 function say(t,bad){var m=$("msg");m.textContent=t||"";m.className="msg"+(bad?" bad":"")}
 function draw(r){
   var act=r.active||"Default",op=r.open||[],pk=!!r.picker;
-  var h=(r.profiles||["Default"]).map(function(n,i){var busy=op.indexOf(n)>=0&&(pk||n!==act);var here=!pk&&n===act;
-    return'<div class="card'+(here?" act":"")+(busy?" busy":"")+'" role="button" tabindex="'+(busy?-1:0)+'" '+(busy?'aria-disabled="true" ':'')+'data-n="'+esc(n)+'" style="animation-delay:'+(i*50)+'ms"><div class="av" style="background:'+colorOf(n)+'">'+esc(n.charAt(0).toUpperCase())+'</div><div class="nm">'+esc(n)+'</div><div class="tag">'+(busy?"Already open":here?"In use":"Open")+'</div>'+(n==="Default"||busy?"":'<button class="x" data-d="'+esc(n)+'" title="Remove profile" aria-label="Remove profile '+esc(n)+'">'+icon("trash",15)+'</button>')+'</div>'}).join("");
+  var h=(r.profiles||["Default"]).map(function(n,i){var isOpen=op.indexOf(n)>=0;var here=!pk&&n===act;
+    return'<div class="card'+(here||isOpen?" act":"")+'" role="button" tabindex="0" data-n="'+esc(n)+'" style="animation-delay:'+(i*50)+'ms"><div class="av" style="background:'+colorOf(n)+'">'+esc(n.charAt(0).toUpperCase())+'</div><div class="nm">'+esc(n)+'</div><div class="tag">'+(here?"In use":isOpen?"Open · click to focus":"Open")+'</div>'+(isOpen?'<button class="ghost" data-nw="'+esc(n)+'" style="margin-top:8px;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);font-size:12px">New window</button>':'')+(n==="Default"||isOpen?"":'<button class="x" data-d="'+esc(n)+'" title="Remove profile" aria-label="Remove profile '+esc(n)+'">'+icon("trash",15)+'</button>')+'</div>'}).join("");
   h+='<div class="card add" role="button" tabindex="0" id="addc"><div class="av">'+icon("plus",30)+'</div><div class="nm">Add profile</div></div>';
   $("grid").innerHTML=h;
 }
 function load(){sps.send("profileList",{}).then(function(r){draw(r||{})})}
-function pick(n){sps.send("profileSwitch",{name:n}).then(function(){say("Opening \u201c"+n+"\u201d\u2026");load()})}
+function pick(n,forceNew){sps.send("profileSwitch",{name:n,forceNew:!!forceNew}).then(function(){say("Opening \u201c"+n+"\u201d\u2026");load()})}
 $("grid").addEventListener("click",function(e){
+  var nw=e.target.closest("[data-nw]");
+  if(nw){e.stopPropagation();pick(nw.dataset.nw,true);return}
   var d=e.target.closest("[data-d]");
   if(d){e.stopPropagation();var n=d.dataset.d;if(!confirm("Remove the profile \u201c"+n+"\u201d from the list? Its saved files stay on disk."))return;sps.send("profileDelete",{name:n}).then(function(r){say(r&&r.ok===false?r.message:"Profile removed.",r&&r.ok===false);load()});return}
   if(e.target.closest("#addc")){$("addrow").hidden=false;$("nn").focus();return}
-  var c=e.target.closest(".card[data-n]");if(c&&!c.classList.contains("busy"))pick(c.dataset.n)});
+  var c=e.target.closest(".card[data-n]");if(c)pick(c.dataset.n,false)});
 $("grid").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){var t=e.target;if(t.id==="addc"){$("addrow").hidden=false;$("nn").focus()}else if(t.dataset&&t.dataset.n){e.preventDefault();pick(t.dataset.n)}}});
 function make(){var n=$("nn").value.trim();if(!n)return;sps.send("profileCreate",{name:n}).then(function(r){if(r&&r.error){say("Use letters, numbers, space, - or _ (up to 24). A name that exists is refused.",true);return}$("nn").value="";$("addrow").hidden=true;say("Profile \u201c"+n+"\u201d added.");load()}).catch(function(){say("Use letters, numbers, space, - or _ (up to 24). A name that exists is refused.",true)})}
 $("mk").onclick=make;$("nn").addEventListener("keydown",function(e){if(e.key==="Enter")make()});

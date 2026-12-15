@@ -443,7 +443,7 @@ void Shell::EmitBar(const std::string& id, const std::string& kind, const std::s
 }
 
 void Shell::SetChromeHeight(int h) {
-  h = std::max(90, std::min(440, h));
+  h = std::max(44, std::min(220, h));
   if (h == chrome_h_ || !chrome_view_) return;
   chrome_h_ = h;
   chrome_view_->InvalidateLayout();
@@ -973,8 +973,8 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     const uint32_t id = static_cast<uint32_t>(m->GetInt("id"));
     auto it = std::find_if(downloads_.begin(), downloads_.end(), [&](const Dl& d) { return d.id == id; });
     if (it == downloads_.end()) return fail(404, "no such download");
-    if (cmd == "dlPause" && it->cb) it->cb->Pause();
-    else if (cmd == "dlResume" && it->cb) { it->held = false; it->queued = false; it->cb->Resume(); }
+    if (cmd == "dlPause" && it->cb) { it->state = "paused"; it->cb->Pause(); }
+    else if (cmd == "dlResume" && it->cb) { it->held = false; it->queued = false; it->state = "progress"; it->cb->Resume(); }
     else if (cmd == "dlCancel" && it->cb) it->cb->Cancel();
     else if (cmd == "dlOpen" && it->state == "done" && !it->path.empty()) {
       if (it->scan == "threat") return fail(403, "this file was flagged by the antivirus scan");
@@ -1118,9 +1118,10 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
   if (cmd == "profileSwitch") {
     const std::string n = Str(m, "name");
     if (n != "Default" && !SafeProfile(n)) return fail(400, "bad name");
-    if (picker_) { PickerDone(n); return ok(); }   // chosen in the profile picker window
+    const bool force_new = m->GetType("forceNew") == VTYPE_BOOL && m->GetBool("forceNew");
+    if (picker_) { PickerDone(n, force_new); return ok(); }   // chosen in the profile picker window
     // from a normal window: the profile opens in its own window (or comes forward when it is open already)
-    OpenProfileWindow(n);
+    OpenProfileWindow(n, force_new);
     return ok();
   }
 

@@ -547,12 +547,17 @@ void Shell::OnSettingChangedLocal(const std::string& key) {
   if (window_ && (key == "always_on_top" || key.empty())) window_->SetAlwaysOnTop(SettingBool("always_on_top"));
   if (key.rfind("sandbox_", 0) == 0 || key.empty()) StartSandboxMonitor();
   if (key == "adblock_cosmetic" || key == "adblock" || key.empty()) ReloadFilters();
-  PushState();
-  if (ui_ready_ && !gone_) {   // the toolbar, side bar and panel re-read the look (theme, accent, density, animations) without a restart
+  if (key.empty() || key == "vertical_tabs" || key == "sidebar_visible" || key == "show_status_bar" || key == "focus_mode" || key == "immersive_fullscreen" || key == "sidebar_width" || key == "split_view_enabled" || key == "custom_titlebar") {
+    ApplyLayout();
+  } else {
+    PushState();
+  }
+  if (ui_ready_ && !gone_) {   // the toolbar, side bar, overlay and panel re-read the look (theme, accent, density, animations) without a restart
     CefRefPtr<CefValue> sv = CefValue::Create();
     sv->SetDictionary(AllSettings());
     const std::string sj = CefWriteJSON(sv, JSON_WRITER_DEFAULT).ToString();
     EmitTo(chrome_view_, "settings", sj);
+    if (overlay_ready_) EmitTo(overlay_view_, "settings", sj);
     EmitTo(side_view_, "settings", sj);
     EmitTo(status_view_, "settings", sj);
     if (panel_open_ && panel_ready_) EmitTo(panel_view_, "settings", sj);

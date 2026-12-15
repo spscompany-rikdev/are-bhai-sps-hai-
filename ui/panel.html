@@ -3,14 +3,14 @@
 <link rel="stylesheet" href="assets/icons.css">
 <link rel="stylesheet" href="assets/anim.css">
 <style>
-html,body{background:var(--bar)}
+html,body{height:100%;overflow:hidden;background:var(--bar)}
 body{display:flex;flex-direction:column;border-left:1px solid var(--line)}
-header{height:52px;display:flex;align-items:center;gap:6px;padding:0 10px 0 16px;border-bottom:1px solid var(--line)}
+header{flex:none;height:52px;display:flex;align-items:center;gap:6px;padding:0 10px 0 16px;border-bottom:1px solid var(--line)}
 header h1{font-size:15px;font-weight:650;flex:1}
-nav{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav{flex:none;display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);overflow-x:auto}
 nav button{height:30px;padding:0 12px;border-radius:15px;color:var(--mut);white-space:nowrap;font-weight:550;display:flex;align-items:center;gap:6px}
 nav button:hover{background:var(--hover)}nav button.on{background:var(--acc-soft);color:var(--acc)}
-main{flex:1;overflow:auto;padding:14px 16px 20px;user-select:text}
+main{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:14px 16px 20px;user-select:text}
 h2{display:flex;align-items:center;gap:6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:18px 0 8px;font-weight:650}h2:first-child{margin-top:2px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:8px 0}
 .row{display:flex;align-items:center;gap:10px;min-height:38px;border-radius:8px;padding:0 8px;cursor:pointer}.row:hover{background:var(--hover)}

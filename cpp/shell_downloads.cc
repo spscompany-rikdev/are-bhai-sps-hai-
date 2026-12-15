@@ -151,16 +151,18 @@ void Shell::DownloadBegin(BigDl b) {
   if (dir.empty() || dir[0] == '~') dir = DownloadsDir();
   fs::create_directories(dir, ec);
   if (ec || !fs::is_directory(dir, ec)) dir = DownloadsDir();
-  for (char& c : dir) if (c == '\\') c = '/';
   // a name that is already taken gets " (1)", " (2)" ... so nothing is overwritten and no "replace?" box can freeze the window
   std::string leaf = dl.name;
   {
     std::string stem = leaf, ext;
     const size_t dot = leaf.rfind('.');
     if (dot != std::string::npos && dot > 0) { stem = leaf.substr(0, dot); ext = leaf.substr(dot); }
-    for (int n = 1; n < 1000 && platform::FileExists(dir + "/" + leaf); ++n) leaf = stem + " (" + std::to_string(n) + ")" + ext;
+    for (int n = 1; n < 1000 && platform::FileExists((fs::path(dir) / leaf).string()); ++n) leaf = stem + " (" + std::to_string(n) + ")" + ext;
   }
-  const std::string target = dir + "/" + leaf;
+  std::string target = (fs::path(dir) / leaf).make_preferred().string();
+#ifdef _WIN32
+  for (char& c : target) if (c == '/') c = '\\';
+#endif
   // the native Save-as box is only used when the user turned "Ask where to save" on; the default saves straight to the Downloads folder
   const bool retry = dl_retry_.count(b.dl.url) > 0;
   if (retry) { dl_retry_.erase(b.dl.url); LogEvent("download", HostOfUrl(b.dl.url), "retry with the Save-as box"); }
@@ -181,6 +183,7 @@ void Shell::ResumeQueued() {
 
 void Shell::UpdateWindowTitle() {
   if (!window_) return;
+  if (app_mode_ || picker_) { window_->SetTitle(app_name_.empty() ? "SPS Browser" : app_name_); return; }
   Tab* a = Active();
   std::string t = (a ? a->title : std::string()) + " - " + (window_name_.empty() ? std::string("SPS Browser") : window_name_ + " (SPS Browser)");
   if (dl_title_pct_ >= 0) t = "[" + std::to_string(dl_title_pct_) + "%] " + t;
@@ -216,15 +219,18 @@ std::string WhyInterrupted(int r) {
 }  // namespace
 
 void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb) {
-  bool ended = false;
+  bool ended = false, state_changed = false;
+  uint32_t drop_retry_id = 0;
   for (auto& d : downloads_) {
     if (d.id != item->GetId()) continue;
+    const std::string prev_state = d.state;
     d.cb = cb;
     d.percent = item->GetPercentComplete();
     d.bytes = item->GetReceivedBytes();
     d.total = item->GetTotalBytes();
     if (!item->GetFullPath().empty()) d.path = item->GetFullPath();
     d.state = item->IsComplete() ? "done" : item->IsCanceled() ? "canceled" : item->IsInterrupted() ? "failed" : item->IsPaused() ? "paused" : "progress";
+    if (d.state != prev_state) state_changed = true;
     if (d.state == "failed" && d.why.rfind("saving to", 0) == 0) {
       const int r = static_cast<int>(item->GetInterruptReason());
       const std::string target = d.why.substr(10);
@@ -232,8 +238,9 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
       LogError("download failed: " + d.why + " [" + target + "] " + d.url);
       const bool filey = r == 1 || r == 2 || r == 5 || r == 10 || r == 11 || r == 12;
       if (filey && !dl_retry_.count(d.url)) {
-        // the automatic save did not work: ask the system Save-as box once, so the user can pick a folder that works
+        // the automatic save did not work: ask the system Save-as box once and drop the duplicate failed card
         dl_retry_.insert(d.url);
+        drop_retry_id = d.id;
         if (Tab* a = Active()) if (auto b = BrowserOf(a)) { b->GetHost()->StartDownload(d.url); Notice("Choose where to save", d.name + " could not be saved automatically (" + d.why + ").", false); }
       }
     }
@@ -245,16 +252,20 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
       else { d.scan = d.trusted ? "trusted" : "off"; FinishDownload(d.id); }
     }
   }
+  if (drop_retry_id) {
+    downloads_.erase(std::remove_if(downloads_.begin(), downloads_.end(), [drop_retry_id](const Dl& d) { return d.id == drop_retry_id; }), downloads_.end());
+    ended = true;
+  }
   if (ended) ResumeQueued();
   // percent of the first running download in the window title
   int pct = -1;
   if (SettingBool("download_progress_in_title"))
     for (const Dl& d : downloads_) if (d.state == "progress" && !d.held && d.total > 0) { pct = d.percent; break; }
   if (pct != dl_title_pct_) { dl_title_pct_ = pct; UpdateWindowTitle(); }
-  // progress arrives many times a second: the list is only re-sent about 4 times a second (always at once when something ended)
+  // progress arrives many times a second: the list is only re-sent about 4 times a second (always at once on state change / end)
   static long long last_emit_ms = 0;
   const long long now_ms = NowMsD();
-  if (panel_open_ && panel_name_ == "downloads" && (ended || now_ms - last_emit_ms >= 250)) {
+  if ((ended || state_changed || now_ms - last_emit_ms >= 250) && ((panel_open_ && panel_name_ == "downloads") || overlay_open_)) {
     last_emit_ms = now_ms;
     std::ostringstream o;
     o << "[";
@@ -264,7 +275,8 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
         << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
     }
     o << "]";
-    EmitTo(panel_view_, "downloads", o.str());
+    if (panel_open_ && panel_name_ == "downloads") EmitTo(panel_view_, "downloads", o.str());
+    if (overlay_open_ && overlay_ready_) EmitTo(overlay_view_, "downloads", o.str());
   }
 }
 

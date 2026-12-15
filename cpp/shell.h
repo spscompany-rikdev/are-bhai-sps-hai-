@@ -17,6 +17,7 @@
 #include "include/wrapper/cef_message_router.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_browser_view.h"
+#include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_panel.h"
 #include "include/views/cef_window.h"
 #include "safety.h"
@@ -202,8 +203,15 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void SetProfile(const std::string& p) { profile_ = p == "Default" ? "" : p; profile_set_ = true; }
   std::string ProfileName();                             // "Default" or the profile of this window
   static std::vector<std::string> OpenProfiles();        // profiles that already have a window
-  void OpenProfileWindow(const std::string& name);       // that profile in its own window (forward when already open)
+  void OpenProfileWindow(const std::string& name, bool force_new = false);       // that profile in its own window (forward when already open)
   bool ProfilesLeftToOpen();                             // more than one profile exists and one of them has no window
+  bool HasMultipleProfiles();                            // more than one profile exists
+  CefRefPtr<CefBrowserView> overlay_view() { return overlay_view_; }
+  void SetOverlayController(CefRefPtr<CefOverlayController> c) { overlay_ctrl_ = c; if (overlay_ctrl_) overlay_ctrl_->SetVisible(false); }
+  void ShowOverlay(const std::string& kind, const std::string& html, int x, int y, int w, int h, const std::string& align, bool focus, const std::string& cls = "");
+  void ResizeOverlay(int w, int h);
+  void HideOverlay(bool notify_chrome = true);
+  bool OverlayOpen() const { return overlay_open_; }
   bool ShowInDropdown(const std::string& file_url, const std::string& title, const std::string& tab_url);   // false = open a tab instead
   bool force_tab_ = false;
   void OpenSearchTab(const std::string& text);
@@ -215,7 +223,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool IsPopupWinBrowser(CefRefPtr<CefBrowser> b) { return b && popup_wins_.count(b->GetIdentifier()) > 0; }
   void PopupBrowserClosed(CefRefPtr<CefBrowser> b);
   bool FocusProfileWindow(const std::string& name);      // brings the window of that profile forward; false when none        // shows the picker window, then runs |go| (creates the main window in the chosen profile)
-  void PickerDone(const std::string& profile);
+  void PickerDone(const std::string& profile, bool force_new = false);
   void AiHttpEmit(const std::string& json) { EmitTo(panel_view_, "aihttp", json); }   // answers of the local AI engine reach the panel here
   void OpenProfilePicker();                              // "Switch profile": the picker window again, a tab opens in the chosen profile
   void MoveTabToNewWindow(int id);
@@ -287,7 +295,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   int cdp_port_;
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> root_, body_, content_;
-  CefRefPtr<CefBrowserView> chrome_view_, panel_view_, side_view_, status_view_;
+  CefRefPtr<CefBrowserView> chrome_view_, overlay_view_, panel_view_, side_view_, status_view_;
+  CefRefPtr<CefOverlayController> overlay_ctrl_;
   CefRefPtr<CefBoxLayout> content_layout_;
   bool sidebar_open_ = false, html_fs_ = false, close_confirmed_ = false;
   int split_id_ = 0, pending_close_id_ = 0;
@@ -313,7 +322,9 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   int ext_rev_ = 0;     // grows whenever an extension is added from the native side (the toolbar re-reads its list)
   bool gone_ = false;   // OnWindowGone() ran
   int active_ = -1, next_id_ = 1, dev_id_ = 1000;
-  bool ui_ready_ = false, panel_ready_ = false, panel_open_ = false;
+  bool ui_ready_ = false, overlay_ready_ = false, overlay_open_ = false, panel_ready_ = false, panel_open_ = false;
+  int ov_x_ = 0, ov_y_ = 90, ov_w_ = 400, ov_h_ = 400;
+  std::string ov_align_ = "left", ov_kind_;
   std::string panel_name_, notice_, notice_tip_;
   bool notice_bad_ = false;
   // features
