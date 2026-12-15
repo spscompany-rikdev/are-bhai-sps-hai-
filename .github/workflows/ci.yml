@@ -8,7 +8,7 @@ jobs:
   rust-and-cpp-core:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Rust tests (safety core)
         run: cargo test --locked --manifest-path rust/sps_safety/Cargo.toml
@@ -36,7 +36,7 @@ jobs:
   python-helper:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: python python/test_agent.py
@@ -50,7 +50,7 @@ jobs:
   ui-preview:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
