@@ -109,7 +109,7 @@ CHOICES = {
  "startup_page": [["home", "New tab page"], ["last", "Continue where I left off"], ["homepage", "My home page"]],
  "tab_position": [["top", "Top"], ["left", "Left (vertical tabs)"]],
  "new_tab_page": [["speed_dial", "Speed dial"], ["blank", "Blank"], ["custom", "My own page (see Custom new tab HTML)"]],
- "theme": [["SPS Light", "SPS Light"], ["SPS Dark", "SPS Dark"], ["Midnight", "Midnight"], ["Forest", "Forest"], ["Sunset", "Sunset"], ["Ocean", "Ocean"], ["Rose", "Rose"]],
+ "theme": [["SPS Light", "SPS Light"], ["SPS Dark", "SPS Dark"], ["Midnight", "Midnight"], ["Forest", "Forest"], ["Sunset", "Sunset"], ["Ocean", "Ocean"], ["Rose", "Rose"], ["Violet", "Violet"], ["Graphite", "Graphite"], ["Mint", "Mint"], ["Gold", "Gold"], ["Paper", "Paper"], ["Custom", "My own theme (colours chosen in sps://controls#themes)"]],
  "screenshot_format": [["png", "PNG"], ["jpeg", "JPEG"]], "devtools_theme": [["dark", "Dark"], ["light", "Light"]], "devtools_dock": [["bottom", "Bottom"], ["right", "Right"], ["undocked", "Separate window"]],
  "newtab_news_region": [["US:en", "United States (English)"], ["GB:en", "United Kingdom (English)"], ["IN:en", "India (English)"], ["IN:hi", "India (Hindi)"], ["BD:bn", "Bangladesh (Bengali)"], ["CA:en", "Canada (English)"], ["AU:en", "Australia (English)"], ["DE:de", "Germany (German)"], ["FR:fr", "France (French)"], ["ES:es", "Spain (Spanish)"], ["BR:pt-419", "Brazil (Portuguese)"], ["JP:ja", "Japan (Japanese)"]], "newtab_news_topic": [["top", "Top stories"], ["world", "World"], ["nation", "Nation"], ["business", "Business"], ["technology", "Technology"], ["entertainment", "Entertainment"], ["sports", "Sports"], ["science", "Science"], ["health", "Health"]], "newtab_nature_style": [["forest", "Forest"], ["ocean", "Ocean"], ["mountains", "Mountains"], ["aurora", "Aurora"], ["sakura", "Sakura"], ["sunset", "Sunset"], ["desert", "Desert"], ["arctic", "Arctic"]], "update_channel": [["Stable", "Stable"], ["Beta", "Beta"]],
  "proxy_mode": [["system", "Use the system proxy"], ["direct", "No proxy"], ["manual", "Manual proxy"], ["tor", "Tor (needs Tor running on 127.0.0.1:9050)"]],
@@ -236,6 +236,8 @@ DESC.update({
  "performance_monitor": "Shows memory use over time on the task manager page (sps://tasks).",
  "task_manager_enabled": "Allows the task manager page: all tabs, their state, sleep and end buttons, memory and the error log.",
  "auto_restart_on_hang": "Reloads the front page when it does not answer for the time below.",
+ "pages_in_dropdown": "Open our own pages (themes, help, tools) as a drop-down under the toolbar instead of a new tab.",
+ "custom_titlebar": "Put the window buttons (minimise, maximise, close) in the tab strip like Chrome. Turn off to get the normal Windows title bar again.",
  "memory_watchdog": "When the browser (with its AI engine) uses too much memory for this computer, it restarts itself and brings the same tabs back, in the same profile.",
  "memory_watchdog_limit_mb": "Memory limit in MB. 0 = automatic, worked out from the RAM of this computer.",
  "hang_timeout_seconds": "Seconds a page may stay silent before it counts as hung (5 to 600).",
@@ -271,7 +273,8 @@ LABEL["extensions_auto_update"] = "Update store extensions automatically"
 LIVE |= {"profile_picker_on_start"}
 DESC["profile_picker_on_start"] = "When you have more than one profile, show the profile cards first when the browser starts (like Chrome); the browser then opens in the profile you pick."
 LABEL["profile_picker_on_start"] = "Show the profile picker at start"
-RESTART |= {"safe_graphics"}
+RESTART |= {"safe_graphics", "custom_titlebar"}
+LIVE |= {"pages_in_dropdown"}
 DESC["safe_graphics"] = "Draws pages with the processor and switches the graphics card off. Use it when windows turn black or flicker after a driver problem. Needs a restart."
 LABEL["safe_graphics"] = "Safe graphics mode (no GPU)"
 LIVE |= {"language"}

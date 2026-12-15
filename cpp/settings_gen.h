@@ -181,7 +181,7 @@ static const SettingDef kSettingDefs[] = {
   {"window_corner_radius", kInt, 0, 24, "", false, 10.0, ""},
   {"dark_mode", kBool, 0, 100000, "", false, 0, ""},
   {"follow_system_dark_mode", kBool, 0, 100000, "", true, 0, ""},
-  {"theme", kStr, 0, 100000, "SPS Light|SPS Dark|Midnight|Forest|Sunset|Ocean|Rose", false, 0, "SPS Light"},
+  {"theme", kStr, 0, 100000, "SPS Light|SPS Dark|Midnight|Forest|Sunset|Ocean|Rose|Violet|Graphite|Mint|Gold|Paper|Custom", false, 0, "SPS Light"},
   {"accent_color", kStr, 0, 100000, "", false, 0, "#1a73e8"},
   {"custom_theme", kJson, 0, 100000, "", false, 0, "{}"},
   {"compact_mode", kBool, 0, 100000, "", false, 0, ""},
@@ -202,6 +202,8 @@ static const SettingDef kSettingDefs[] = {
   {"smooth_tab_switch", kBool, 0, 100000, "", true, 0, ""},
   {"flags_reduce_ui_animations", kBool, 0, 100000, "", false, 0, ""},
   {"flags_smooth_scrolling", kBool, 0, 100000, "", true, 0, ""},
+  {"custom_titlebar", kBool, 0, 100000, "", true, 0, ""},
+  {"pages_in_dropdown", kBool, 0, 100000, "", true, 0, ""},
   {"vertical_tabs", kBool, 0, 100000, "", false, 0, ""},
   {"tab_position", kStr, 0, 100000, "top|left", false, 0, "top"},
   {"sidebar_visible", kBool, 0, 100000, "", true, 0, ""},
@@ -396,5 +398,5 @@ static const SettingDef kSettingDefs[] = {
   {"auto_refresh_interval", kInt, 0, 100000, "", false, 60.0, ""},
   {"vpn_conf", kStr, 0, 100000, "", false, 0, ""},
 };
-static const int kSettingDefCount = 391;
+static const int kSettingDefCount = 393;
 }  // namespace sps

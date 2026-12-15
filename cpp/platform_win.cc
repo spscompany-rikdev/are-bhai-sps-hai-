@@ -263,6 +263,20 @@ bool ReadFileText(const std::string& path, size_t max_bytes, std::string* out) {
   fclose(f);
   return true;
 }
+bool SetClipboardText(const std::string& utf8) {
+  const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
+  if (n <= 0 || !OpenClipboard(nullptr)) return false;
+  EmptyClipboard();
+  HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, static_cast<SIZE_T>(n) * sizeof(wchar_t));
+  bool ok = false;
+  if (h) {
+    wchar_t* p = static_cast<wchar_t*>(GlobalLock(h));
+    if (p) { MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, p, n); GlobalUnlock(h); ok = SetClipboardData(CF_UNICODETEXT, h) != nullptr; }
+    if (!ok) GlobalFree(h);
+  }
+  CloseClipboard();
+  return ok;
+}
 int TotalRamMb() { MEMORYSTATUSEX m{}; m.dwLength = sizeof m; return GlobalMemoryStatusEx(&m) ? static_cast<int>(m.ullTotalPhys / (1024 * 1024)) : 0; }
 int AvailRamMb() { MEMORYSTATUSEX m{}; m.dwLength = sizeof m; return GlobalMemoryStatusEx(&m) ? static_cast<int>(m.ullAvailPhys / (1024 * 1024)) : 0; }
 int CpuCount() { SYSTEM_INFO si{}; GetSystemInfo(&si); return (std::max)(1, static_cast<int>(si.dwNumberOfProcessors)); }

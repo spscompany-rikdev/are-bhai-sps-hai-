@@ -24,11 +24,44 @@
     var rad = Number(s.window_corner_radius); if (rad >= 0 && rad <= 24) doc.style.setProperty("--r", rad + "px");
     doc.setAttribute("data-icons", s.icon_style === "filled" ? "filled" : "outline");
     var dens = s.ui_density || "normal"; doc.setAttribute("data-density", dens);
+    w.__spsTheme = s.theme || "";
     theme(s);
   }
   /* custom_theme: {"surface":"#rrggbb","bar":"#rrggbb","text":"#rrggbb","accent":"#rrggbb"} replaces those colours of any theme */
-  var CT = { surface: "--surface", bar: "--bar", text: "--fg", muted: "--mut", line: "--line", accent: "--acc" };
+  var CT = { surface: "--surface", bar: "--bar", text: "--fg", muted: "--mut", line: "--line", accent: "--acc", frame: "--frame", card: "--card" };
+  /* complete palettes of the theme store (frame = window edge, bar = toolbar, surface = page background, card = boxes) */
+  var PAL = {
+    "Midnight": { dark: 1, frame: "#0b1020", bar: "#121a30", surface: "#0e1426", card: "#17203a", acc: "#7aa2ff" },
+    "Forest": { dark: 1, frame: "#0f1a14", bar: "#16261d", surface: "#122018", card: "#1b2f23", acc: "#5fd08a" },
+    "Violet": { dark: 1, frame: "#14102a", bar: "#1d1840", surface: "#181436", card: "#241e4d", acc: "#8b7bff" },
+    "Graphite": { dark: 1, frame: "#16181c", bar: "#202328", surface: "#1b1d22", card: "#272a31", acc: "#94a3b8" },
+    "Sunset": { frame: "#f8e8dc", bar: "#fff7f1", surface: "#fdf0e6", card: "#fffaf6", acc: "#e0561f" },
+    "Ocean": { frame: "#dcecf6", bar: "#f4fafe", surface: "#e8f3fa", card: "#fafdff", acc: "#0a7bbd" },
+    "Rose": { frame: "#f7e4ea", bar: "#fff6f8", surface: "#fbedf1", card: "#fffafb", acc: "#c2185b" },
+    "Mint": { frame: "#d9f3ee", bar: "#f2fcfa", surface: "#e5f6f3", card: "#fbfffe", acc: "#0f9d8a" },
+    "Gold": { frame: "#f3e9d2", bar: "#fffaf0", surface: "#f8f0dc", card: "#fffdf7", acc: "#b7791f" },
+    "Paper": { frame: "#ece8df", bar: "#faf7f0", surface: "#f4f0e6", card: "#fffdf8", acc: "#5b6b7a" }
+  };
+  function hex(c) { var m = /^#([0-9a-f]{6})$/i.exec(String(c || "")); if (!m) return null; var n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+  function lum(c) { var x = hex(c); return x ? (0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2]) / 255 : 1; }
+  function mix(a, b, t) { var x = hex(a), y = hex(b); if (!x || !y) return a; var o = [0, 1, 2].map(function (i) { return Math.round(x[i] * (1 - t) + y[i] * t); }); return "#" + o.map(function (v) { return ("0" + v.toString(16)).slice(-2); }).join(""); }
+  var PAL_VARS = ["--frame", "--bar", "--surface", "--card", "--fg", "--mut", "--line", "--acc", "--acc-soft", "--acc-fg"];
+  function palette(name, ct) {
+    var p = null;
+    if (name === "Custom") {
+      ct = ct && typeof ct === "object" ? ct : {};
+      var sf = hex(ct.surface) ? ct.surface : "#f1f3f8", dk = ct.dark === undefined ? lum(sf) < 0.5 : !!ct.dark;
+      p = { dark: dk, surface: sf, bar: hex(ct.bar) ? ct.bar : mix(sf, dk ? "#ffffff" : "#ffffff", dk ? 0.06 : 0.6), frame: hex(ct.frame) ? ct.frame : mix(sf, dk ? "#000000" : "#000000", 0.08),
+        card: hex(ct.card) ? ct.card : mix(sf, dk ? "#ffffff" : "#ffffff", dk ? 0.1 : 0.7), acc: hex(ct.accent) ? ct.accent : "#3f6fd6", fg: hex(ct.text) ? ct.text : (dk ? "#eceef2" : "#1b1d22") };
+    } else if (PAL[name]) p = Object.assign({}, PAL[name]);
+    if (!p) return null;
+    if (!p.fg) p.fg = p.dark ? "#eceef2" : "#1b1d22";
+    p.mut = p.mut || mix(p.fg, p.surface, 0.42);
+    p.line = p.line || (p.dark ? "rgba(255,255,255,.10)" : "rgba(40,50,80,.12)");
+    return p;
+  }
   function customTheme(ct) {
+    if (w.__spsTheme === "Custom" || PAL[w.__spsTheme]) return;   // a named or custom theme is a whole palette (see palette()), not a patch
     Object.keys(CT).forEach(function (k) { if (k !== "accent") doc.style.removeProperty(CT[k]); });   // accent is owned by theme() (accent_color), which already cleared it
     if (!ct || typeof ct !== "object") return;
     Object.keys(CT).forEach(function (k) { if (/^#[0-9a-f]{6}$/i.test(String(ct[k] || ""))) doc.style.setProperty(CT[k], ct[k]); });
@@ -37,13 +70,23 @@
   var DARK_THEMES = { "SPS Dark": 1, Midnight: 1, Forest: 1 };
   function theme(s) {
     var th = s.theme || "SPS Light", scheme = "";
-    if (b(s.dark_mode, false)) scheme = "dark";
+    var pal = palette(th, s.custom_theme);
+    PAL_VARS.forEach(function (v) { doc.style.removeProperty(v); });
+    if (pal) {
+      scheme = pal.dark ? "dark" : "light";
+      var a = hex(pal.acc) || [63, 111, 214];
+      var set = function (k, v) { doc.style.setProperty(k, v); };
+      set("--frame", pal.frame); set("--bar", pal.bar); set("--surface", pal.surface); set("--card", pal.card); set("--fg", pal.fg); set("--mut", pal.mut); set("--line", pal.line);
+      set("--acc", pal.acc); set("--acc-soft", "rgba(" + a.join(",") + ",.16)"); set("--acc-fg", lum(pal.acc) > .6 ? "#0b1220" : "#fff");
+    }
+    else if (b(s.dark_mode, false)) scheme = "dark";
     else if (b(s.follow_system_dark_mode, true) && (th === "SPS Light" || th === "SPS Dark")) scheme = "";
     else scheme = DARK_THEMES[th] ? "dark" : "light";
     if (scheme) doc.setAttribute("data-scheme", scheme); else doc.removeAttribute("data-scheme");
     if (th && th !== "SPS Light" && th !== "SPS Dark") doc.setAttribute("data-theme", th); else doc.removeAttribute("data-theme");
     var ac = String(s.accent_color || ""), m = /^#([0-9a-f]{6})$/i.exec(ac);
-    if (m && ac.toLowerCase() !== "#1a73e8") {
+    if (pal) { /* the palette carries its own accent */ }
+    else if (m && ac.toLowerCase() !== "#1a73e8") {
       var n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, bl = n & 255;
       doc.style.setProperty("--acc", ac); doc.style.setProperty("--acc-soft", "rgba(" + r + "," + g + "," + bl + ",.15)");
       doc.style.setProperty("--acc-fg", (0.2126 * r + 0.7152 * g + 0.0722 * bl) / 255 > .6 ? "#0b1220" : "#fff");
@@ -89,7 +132,7 @@
       t.appendChild(s); setTimeout(function () { s.remove(); }, 700 / (parseFloat(getComputedStyle(doc).getPropertyValue("--as")) || 1));
     }, true);
   }
-  w.SPSAnim = { apply: apply, enterNew: enterNew, leaveGhosts: leaveGhosts, ripple: ripple };
+  w.SPSAnim = { palette: palette, palettes: PAL, apply: apply, enterNew: enterNew, leaveGhosts: leaveGhosts, ripple: ripple };
   ripple(document);
   // initial settings (in the design preview there is no bridge: defaults apply)
   apply({});

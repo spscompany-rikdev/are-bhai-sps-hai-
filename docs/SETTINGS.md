@@ -1,4 +1,4 @@
-# Settings (391)
+# Settings (393)
 
 Status: **live** works at once · **restart** works after a restart · **guard** page protection injected at document start (next page load) · **ui** browser UI behaviour · **saved** stored, not enforced yet
 
@@ -321,6 +321,8 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 
 | Setting | Key | Default | Status |
 |---|---|---|---|
+| Custom titlebar | `custom_titlebar` | `true` | restart |
+| Pages in dropdown | `pages_in_dropdown` | `true` | live |
 | Vertical tabs | `vertical_tabs` | `false` | live |
 | Tab position | `tab_position` | `top` | live |
 | Sidebar visible | `sidebar_visible` | `true` | live |

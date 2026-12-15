@@ -162,7 +162,10 @@ void Shell::DownloadBegin(BigDl b) {
   }
   const std::string target = dir + "/" + leaf;
   // the native Save-as box is only used when the user turned "Ask where to save" on; the default saves straight to the Downloads folder
-  b.cb->Continue(target, Setting("ask_download_location", false));
+  const bool retry = dl_retry_.count(b.dl.url) > 0;
+  if (retry) { dl_retry_.erase(b.dl.url); LogEvent("download", HostOfUrl(b.dl.url), "retry with the Save-as box"); }
+  b.cb->Continue(retry ? std::string() : target, retry || Setting("ask_download_location", false));
+  for (Dl& x : downloads_) if (x.id == dl.id) x.why = "saving to " + target;
   ShowPanel(panel_open_ ? panel_name_ : "downloads");
 }
 
@@ -184,6 +187,34 @@ void Shell::UpdateWindowTitle() {
   window_->SetTitle(t);
 }
 
+
+namespace {
+// Chromium's interrupt reason as words the user can act on.
+std::string WhyInterrupted(int r) {
+  switch (r) {
+    case 1: return "the file could not be written";
+    case 2: return "no permission to write in the Downloads folder";
+    case 3: return "the disk is full";
+    case 5: return "the file name is too long";
+    case 6: return "the file is too large for this disk";
+    case 7: return "the file was flagged as unsafe";
+    case 10: return "temporary file error";
+    case 11: return "blocked by a security rule";
+    case 12: return "the security check failed";
+    case 13: return "the file is shorter than announced";
+    case 14: return "the file changed while downloading";
+    case 15: return "the file would overwrite its own source";
+    case 40: return "cancelled";
+    case 41: return "the browser was closing";
+    case 50: return "the browser crashed";
+    default: break;
+  }
+  if (r >= 20 && r < 30) return "network problem (error " + std::to_string(r) + ")";
+  if (r >= 30 && r < 40) return "the server refused or lost the file (error " + std::to_string(r) + ")";
+  return "error " + std::to_string(r);
+}
+}  // namespace
+
 void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb) {
   bool ended = false;
   for (auto& d : downloads_) {
@@ -194,6 +225,18 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
     d.total = item->GetTotalBytes();
     if (!item->GetFullPath().empty()) d.path = item->GetFullPath();
     d.state = item->IsComplete() ? "done" : item->IsCanceled() ? "canceled" : item->IsInterrupted() ? "failed" : item->IsPaused() ? "paused" : "progress";
+    if (d.state == "failed" && d.why.rfind("saving to", 0) == 0) {
+      const int r = static_cast<int>(item->GetInterruptReason());
+      const std::string target = d.why.substr(10);
+      d.why = WhyInterrupted(r);
+      LogError("download failed: " + d.why + " [" + target + "] " + d.url);
+      const bool filey = r == 1 || r == 2 || r == 5 || r == 10 || r == 11 || r == 12;
+      if (filey && !dl_retry_.count(d.url)) {
+        // the automatic save did not work: ask the system Save-as box once, so the user can pick a folder that works
+        dl_retry_.insert(d.url);
+        if (Tab* a = Active()) if (auto b = BrowserOf(a)) { b->GetHost()->StartDownload(d.url); Notice("Choose where to save", d.name + " could not be saved automatically (" + d.why + ").", false); }
+      }
+    }
     if (d.queued && !d.held && d.state == "progress") { d.held = true; cb->Pause(); }   // over the limit: wait for a free slot
     if (d.held && (d.state == "paused" || d.state == "progress")) d.state = "paused";
     if (d.state != "progress" && d.state != "paused") { d.cb = nullptr; if (d.held) d.held = false; ended = true; }
@@ -218,7 +261,7 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
     for (size_t i = 0; i < downloads_.size(); ++i) {
       const Dl& d = downloads_[i];
       o << (i ? "," : "") << "{\"id\":" << d.id << ",\"name\":" << JsonEscape(d.name) << ",\"url\":" << JsonEscape(d.url) << ",\"state\":" << JsonEscape(d.state) << ",\"percent\":" << d.percent
-        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
+        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
     }
     o << "]";
     EmitTo(panel_view_, "downloads", o.str());

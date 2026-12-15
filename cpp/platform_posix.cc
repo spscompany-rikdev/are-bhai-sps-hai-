@@ -157,6 +157,30 @@ bool ReadFileText(const std::string& path, size_t max_bytes, std::string* out) {
   fclose(f);
   return true;
 }
+bool SetClipboardText(const std::string& utf8) {
+  // best effort: macOS pbcopy, Wayland wl-copy, X11 xclip / xsel (a program path is never taken from the text itself)
+  static const char* kTools[][4] = {{"pbcopy", nullptr, nullptr, nullptr}, {"wl-copy", nullptr, nullptr, nullptr}, {"xclip", "-selection", "clipboard", nullptr}, {"xsel", "--clipboard", "--input", nullptr}};
+  for (const auto& t : kTools) {
+    int fd[2];
+    if (pipe(fd) != 0) return false;
+    const pid_t pid = fork();
+    if (pid == 0) {
+      dup2(fd[0], 0); close(fd[0]); close(fd[1]);
+      const int nul = open("/dev/null", O_WRONLY); if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
+      const char* argv[5] = {t[0], t[1], t[2], t[3], nullptr};
+      execvp(t[0], const_cast<char* const*>(argv));
+      _exit(127);
+    }
+    close(fd[0]);
+    if (pid < 0) { close(fd[1]); continue; }
+    const ssize_t w = write(fd[1], utf8.data(), utf8.size());
+    close(fd[1]);
+    int st = 0;
+    waitpid(pid, &st, 0);
+    if (w >= 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0) return true;
+  }
+  return false;
+}
 int TotalRamMb() {
 #if defined(__APPLE__)
   unsigned long long b = 0; size_t n = sizeof b;

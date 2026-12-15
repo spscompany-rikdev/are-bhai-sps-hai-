@@ -154,7 +154,7 @@ void App::OnContextInitialized() {
   if (!app_url.empty()) { shell_->SetAppMode(cl->GetSwitchValue("app-name").ToString(), false); targets.clear(); }
   if (app_url.empty() && targets.empty() && shell_->PreparePicker()) {   // several profiles: a small picker window first, like Chrome
     CefRefPtr<Shell> main = shell_;
-    shell_->StartPickerThen([main]() { main->Create(); });
+    shell_->StartPickerThen([main](const std::string& p) { main->SetProfile(p); main->Create(); });
     return;
   }
   shell_->Create();
@@ -173,7 +173,11 @@ bool App::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> cl, const CefStr
   const std::string sw = cl->GetSwitchValue("url").ToString();
   if (!sw.empty()) { shell_->OpenFromOs(sw); any = true; }
   for (const CefString& a : args) { shell_->OpenFromOs(a.ToString()); any = true; }
-  if (!any) shell_->OpenFromOs("");   // plain second start: just bring the window forward
+  if (!any) {
+    // plain second start: with several profiles a picker lists the ones that are not open yet (like Chrome); otherwise the window comes forward
+    if (shell_->ProfilesLeftToOpen()) shell_->OpenProfilePicker();
+    else shell_->OpenFromOs("");
+  }
   return true;
 }
 
@@ -232,12 +236,14 @@ function btnOf(e){var p=e.composedPath?e.composedPath():[];for(var i=0;i<p.lengt
   if((t==='keydown'||t==='keyup')&&e.key!=='Enter'&&e.key!==' ')return;var b=btnOf(e);if(!b)return;
   e.preventDefault();e.stopImmediatePropagation();e.stopPropagation();
   if(t==='click'||t==='keydown'){if(window.__spsStoreCmd)window.__spsStoreCmd('store:toggle')}},true)});
-function paint(){if(inst===null||!document.body)return;var want=inst?'Remove from Chrome':'Add to Chrome';
-  [].forEach.call(document.querySelectorAll('button,a,[role=button]'),function(el){var t=txt(el);if(!WORDS.test(t)||t===want)return;
-    var leaf=el;while(leaf.children.length===1)leaf=leaf.children[0];if(leaf.children.length===0)leaf.textContent=want;
-    el.removeAttribute('disabled');el.removeAttribute('aria-disabled')})}
+function all(root,out,d){if(d>12)return;var els=root.querySelectorAll('*');for(var i=0;i<els.length;i++){out.push(els[i]);if(els[i].shadowRoot)all(els[i].shadowRoot,out,d+1)}}
+function paint(){if(!document.body)return;var els=[];all(document,els,0);
+  var want=inst===null?null:(inst?'Remove from Chrome':'Add to Chrome');
+  els.forEach(function(el){var tg=el.tagName;
+    if(want&&(tg==='BUTTON'||tg==='A'||(el.getAttribute&&el.getAttribute('role')==='button'))){var t=txt(el);if(WORDS.test(t)&&t!==want){var leaf=el;while(leaf.children.length===1)leaf=leaf.children[0];if(leaf.children.length===0)leaf.textContent=want;else{var ws=[],tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);while(tw.nextNode())ws.push(tw.currentNode);ws.forEach(function(n){if(WORDS.test(n.nodeValue||''))n.nodeValue=want})}el.removeAttribute('disabled');el.removeAttribute('aria-disabled')}}
+    if(el.children.length===0){var x=(el.textContent||'').trim();if(x.length<160&&/switch to chrome to install/i.test(x)){var c=el,k=0;while(c.parentElement&&k++<4&&(c.parentElement.textContent||'').length<260)c=c.parentElement;c.style.display='none'}}})}
 function later(){clearTimeout(tm);tm=setTimeout(paint,60)}
-window.__spsStore=function(v){inst=!!v;paint()};
+window.__spsStore=function(v){inst=!!v;paint()};setInterval(paint,900);
 function start(){try{new MutationObserver(later).observe(document.documentElement,{childList:true,subtree:true,characterData:true})}catch(e){}if(window.__spsStoreCmd)window.__spsStoreCmd('store:ready');var last=location.href;setInterval(function(){if(location.href!==last){last=location.href;inst=null;if(window.__spsStoreCmd)window.__spsStoreCmd('store:ready')}},700)}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start()})();)JS";
 }  // namespace
@@ -305,7 +311,7 @@ void FillSettings(CefSettings& s, const std::string& data_dir, int cdp_port) {
   s.persist_session_cookies = true;
   CefString(&s.root_cache_path) = data_dir;
   CefString(&s.cache_path) = data_dir + "/Default";
-  CefString(&s.user_agent_product) = "SPSBrowser/" SPS_VERSION;
+  // user_agent_product is NOT set: it would replace the "Chrome/<version>" token of the user agent, and Google (sign-in) and many sites then treat the browser as an unknown embedded app
   CefString(&s.resources_dir_path) = "";
   CefString(&s.log_file) = data_dir + "/debug.log";   // %LOCALAPPDATA%\\SPS Browser\\debug.log: first place to look when something does not start
   s.log_severity = LOGSEVERITY_WARNING;

@@ -481,11 +481,52 @@ bool Shell::HandleExtrasCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
     return ok("{}");
   }
   // ---------------------------------------------------------------- help, about, welcome tour
+  if (cmd == "openInTab") {   // "Open in a tab" of a drop-down page
+    force_tab_ = true;
+    OpenInternal(StrOf(m, "url"));
+    force_tab_ = false;
+    return ok("{\"ok\":true}");
+  }
+  if (cmd == "newtabWallpaper") {   // the new tab page picks its background: one of our pictures ("wp:planets/3.svg", "wp:photos/birds/2.jpg"), the saved own picture, a https address, or empty
+    const std::string v = StrOf(m, "value");
+    static const std::regex kBundled("^wp:(photos/)?[a-z]{3,12}/[0-9]{1,2}\\.(svg|jpg)$");
+    const bool mine = v.rfind("file:///", 0) == 0 && v.find("/wallpapers/bg_") != std::string::npos && v.find("..") == std::string::npos && v.size() < 600;
+    const bool web = v.rfind("https://", 0) == 0 && v.size() < 1000 && v.find_first_of(" \"')") == std::string::npos;
+    if (!(v.empty() || std::regex_match(v, kBundled) || mine || web)) return ok("{\"ok\":false}");
+    store_.Dict("settings")->SetString("new_tab_wallpaper", v);
+    store_.Save();
+    return ok("{\"ok\":true}");
+  }
+  if (cmd == "wallpaperSave") {   // a picture chosen on this computer for the new tab page: decoded here and kept in the profile folder
+    std::string data = StrOf(m, "data");
+    const size_t comma = data.find(',');
+    if (data.rfind("data:image/", 0) != 0 || comma == std::string::npos) return ok("{\"ok\":false,\"message\":\"That is not a picture.\"}");
+    CefRefPtr<CefBinaryValue> bin = CefBase64Decode(data.substr(comma + 1));
+    if (!bin || bin->GetSize() < 16 || bin->GetSize() > (12u << 20)) return ok("{\"ok\":false,\"message\":\"The picture is empty or too large.\"}");
+    std::vector<unsigned char> buf(bin->GetSize());
+    bin->GetData(buf.data(), buf.size(), 0);
+    const bool jpg = buf[0] == 0xFF && buf[1] == 0xD8, png = buf[0] == 0x89 && buf[1] == 'P' && buf[2] == 'N' && buf[3] == 'G';
+    if (!jpg && !png) return ok("{\"ok\":false,\"message\":\"Only JPG and PNG pictures can be used.\"}");
+    const std::string dir = data_dir_ + "/wallpapers";
+    std::error_code ec;
+    fs::create_directories(fs::path(dir), ec);
+    for (const auto& e : fs::directory_iterator(fs::path(dir), ec)) { std::error_code e2; if (e.path().filename().string().rfind("bg_", 0) == 0) fs::remove(e.path(), e2); }
+    const std::string name = "bg_" + std::to_string(static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count())) + (png ? ".png" : ".jpg");
+    std::ofstream f(fs::path(dir) / fs::path(std::u8string(name.begin(), name.end())), std::ios::binary | std::ios::trunc);
+    if (!f) return ok("{\"ok\":false,\"message\":\"The picture could not be saved.\"}");
+    f.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+    f.close();
+    return ok("{\"ok\":true,\"url\":" + JsonEscape(platform::FileUrl(dir + "/" + name)) + "}");
+  }
   if (cmd == "openPage") {   // a page of ours opens another one ("sps://support", "sps://legal#terms")
     std::string name = StrOf(m, "name");
     internal::Route r;
     if (name.empty() || !internal::Parse("sps://" + name, &r)) return ok("{\"ok\":false}");
     Tab* cur = ById(active_);
+    if (chrome_view_ && SettingBool("pages_in_dropdown") && !(cur && cur->priv) && r.entry->kind == internal::Kind::kPage) {   // shown as a drop-down under the toolbar
+      EmitTo(chrome_view_, "dropPage", "{\"url\":" + JsonEscape(internal::PageFileUrl(ui_prefix_, *r.entry, r.fragment)) + ",\"title\":" + JsonEscape(r.entry->title) + ",\"tab\":" + JsonEscape("sps://" + name) + "}");
+      return ok("{\"ok\":true}");
+    }
     OpenTab("sps://" + name, true, cur && cur->priv);
     return ok("{\"ok\":true}");
   }

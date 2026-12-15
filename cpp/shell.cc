@@ -94,6 +94,7 @@ class UiViewDel : public CefBrowserViewDelegate {
   CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(w_ < 0 ? shell_->SideWidth() : w_, chrome_ ? shell_->chrome_height() : h_); }
   bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup, bool is_devtools) override {
     if (is_devtools) return false;
+    if (shell_->next_popup_.window) { shell_->next_popup_.window = false; shell_->OpenPopupWindow(popup); return true; }   // sign-in window
     const int id = shell_->OpenTabWithView(popup, !shell_->SettingBool("open_links_in_background"));  // target=_blank / window.open becomes a tab
     shell_->InheritFromOpener(id, opener);   // a link opened from a private tab is a private tab too
     return true;
@@ -104,6 +105,27 @@ class UiViewDel : public CefBrowserViewDelegate {
   int w_, h_;
   bool chrome_;
   IMPLEMENT_REFCOUNTING(UiViewDel);
+};
+
+// A sign-in pop-up ("Continue with Google"): a small window of its own whose page keeps window.opener, so the login can hand its result back.
+class PopupWinDel : public CefWindowDelegate {
+ public:
+  PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h) : shell_(s), view_(v), w_(w), h_(h) {}
+  void OnWindowCreated(CefRefPtr<CefWindow> w) override {
+    w->AddChildView(view_);
+    w->SetTitle("Sign in - SPS Browser");
+    w->CenterWindow(CefSize(w_, h_));
+    w->Show();
+    w->Activate();
+  }
+  CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(w_, h_); }
+  bool CanClose(CefRefPtr<CefWindow>) override { return true; }
+  cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+ private:
+  CefRefPtr<Shell> shell_;
+  CefRefPtr<CefBrowserView> view_;
+  int w_, h_;
+  IMPLEMENT_REFCOUNTING(PopupWinDel);
 };
 
 class WindowDel : public CefWindowDelegate {
@@ -134,6 +156,7 @@ class WindowDel : public CefWindowDelegate {
   bool OnAccelerator(CefRefPtr<CefWindow>, int id) override { shell_->Command(id); return true; }
   void OnWindowDestroyed(CefRefPtr<CefWindow>) override { shell_->OnWindowGone(); }
   bool CanClose(CefRefPtr<CefWindow>) override { return shell_->CanCloseAll(); }
+  bool IsFrameless(CefRefPtr<CefWindow>) override { return shell_->Frameless(); }
   CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return CefRect(80, 60, 1360, 860); }
   cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
  private:
@@ -154,7 +177,7 @@ class DevObserver : public CefDevToolsMessageObserver {
 };
 
 class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler, public CefRequestHandler, public CefDownloadHandler,
-               public CefLifeSpanHandler, public CefFindHandler, public CefPermissionHandler, public CefResourceRequestHandler, public CefJSDialogHandler, public CefAudioHandler {
+               public CefLifeSpanHandler, public CefFindHandler, public CefPermissionHandler, public CefResourceRequestHandler, public CefJSDialogHandler, public CefAudioHandler, public CefDragHandler, public CefContextMenuHandler {
  public:
   explicit Client(CefRefPtr<Shell> s) : shell_(s) {}
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -164,8 +187,97 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefAudioHandler> GetAudioHandler() override { return this; }
+  CefRefPtr<CefDragHandler> GetDragHandler() override { return this; }
+  // ---- right-click menu (like Chrome: page, link, image, selection, text field) ----
+  enum { kCmLinkTab = MENU_ID_USER_FIRST + 1, kCmLinkWin, kCmLinkPriv, kCmLinkCopy, kCmLinkSave, kCmImgTab, kCmImgCopyUrl, kCmImgSave, kCmSearchSel, kCmSource, kCmInspect, kCmSavePage, kCmCopyPageUrl, kCmMediaUrl, kCmMediaSave };
+  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
+  void OnBeforeContextMenu(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame>, CefRefPtr<CefContextMenuParams> p, CefRefPtr<CefMenuModel> m) override {
+    m->Clear();
+    if (!shell_->ByBrowser(b)) return;   // our own bars and panels: no browser menu
+    const int f = p->GetTypeFlags();
+    const bool link = f & CM_TYPEFLAG_LINK, sel = f & CM_TYPEFLAG_SELECTION, edit = f & CM_TYPEFLAG_EDITABLE, media = f & CM_TYPEFLAG_MEDIA;
+    const bool image = media && p->GetMediaType() == CM_MEDIATYPE_IMAGE;
+    const bool av = media && (p->GetMediaType() == CM_MEDIATYPE_VIDEO || p->GetMediaType() == CM_MEDIATYPE_AUDIO);
+    std::string seltxt = p->GetSelectionText().ToString();
+    if (seltxt.size() > 40) seltxt = seltxt.substr(0, 37) + "...";
+    if (edit) {
+      const int ef = p->GetEditStateFlags();
+      m->AddItem(MENU_ID_UNDO, "Undo"); m->SetEnabled(MENU_ID_UNDO, ef & CM_EDITFLAG_CAN_UNDO);
+      m->AddItem(MENU_ID_REDO, "Redo"); m->SetEnabled(MENU_ID_REDO, ef & CM_EDITFLAG_CAN_REDO);
+      m->AddSeparator();
+      m->AddItem(MENU_ID_CUT, "Cut"); m->SetEnabled(MENU_ID_CUT, ef & CM_EDITFLAG_CAN_CUT);
+      m->AddItem(MENU_ID_COPY, "Copy"); m->SetEnabled(MENU_ID_COPY, ef & CM_EDITFLAG_CAN_COPY);
+      m->AddItem(MENU_ID_PASTE, "Paste"); m->SetEnabled(MENU_ID_PASTE, ef & CM_EDITFLAG_CAN_PASTE);
+      m->AddItem(MENU_ID_DELETE, "Delete"); m->SetEnabled(MENU_ID_DELETE, ef & CM_EDITFLAG_CAN_DELETE);
+      m->AddSeparator();
+      m->AddItem(MENU_ID_SELECT_ALL, "Select all");
+      if (sel) { m->AddSeparator(); m->AddItem(kCmSearchSel, "Search the web for \"" + seltxt + "\""); }
+    } else {
+      if (link) {
+        m->AddItem(kCmLinkTab, "Open link in new tab");
+        m->AddItem(kCmLinkWin, "Open link in new window");
+        m->AddItem(kCmLinkPriv, "Open link in private tab");
+        m->AddSeparator();
+        m->AddItem(kCmLinkSave, "Save link as...");
+        m->AddItem(kCmLinkCopy, "Copy link address");
+        m->AddSeparator();
+      }
+      if (image) {
+        m->AddItem(kCmImgTab, "Open image in new tab");
+        m->AddItem(kCmImgSave, "Save image as...");
+        m->AddItem(kCmImgCopyUrl, "Copy image address");
+        m->AddSeparator();
+      }
+      if (av) {
+        m->AddItem(kCmMediaSave, "Save video/audio as...");
+        m->AddItem(kCmMediaUrl, "Copy video/audio address");
+        m->AddSeparator();
+      }
+      if (sel) {
+        m->AddItem(MENU_ID_COPY, "Copy");
+        m->AddItem(kCmSearchSel, "Search the web for \"" + seltxt + "\"");
+        m->AddSeparator();
+      }
+      if (!link && !image && !av && !sel) {
+        m->AddItem(MENU_ID_BACK, "Back"); m->SetEnabled(MENU_ID_BACK, b->CanGoBack());
+        m->AddItem(MENU_ID_FORWARD, "Forward"); m->SetEnabled(MENU_ID_FORWARD, b->CanGoForward());
+        m->AddItem(MENU_ID_RELOAD, "Reload");
+        m->AddSeparator();
+        m->AddItem(kCmSavePage, "Save page as...");
+        m->AddItem(MENU_ID_PRINT, "Print...");
+        m->AddItem(kCmCopyPageUrl, "Copy page address");
+        m->AddSeparator();
+        m->AddItem(MENU_ID_SELECT_ALL, "Select all");
+        m->AddSeparator();
+      }
+      m->AddItem(kCmSource, "View page source");
+    }
+    m->AddItem(kCmInspect, "Inspect");
+  }
+  bool OnContextMenuCommand(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame>, CefRefPtr<CefContextMenuParams> p, int id, EventFlags) override {
+    Shell::Tab* t = shell_->ByBrowser(b);
+    const bool priv = t && t->priv;
+    switch (id) {
+      case kCmLinkTab: shell_->OpenTab(p->GetLinkUrl().ToString(), true, priv); return true;
+      case kCmLinkWin: shell_->NewWindow(p->GetLinkUrl().ToString()); return true;
+      case kCmLinkPriv: shell_->OpenTab(p->GetLinkUrl().ToString(), true, true); return true;
+      case kCmLinkCopy: platform::SetClipboardText(p->GetUnfilteredLinkUrl().ToString()); return true;
+      case kCmLinkSave: b->GetHost()->StartDownload(p->GetLinkUrl()); return true;
+      case kCmImgTab: shell_->OpenTab(p->GetSourceUrl().ToString(), true, priv); return true;
+      case kCmImgCopyUrl: case kCmMediaUrl: platform::SetClipboardText(p->GetSourceUrl().ToString()); return true;
+      case kCmImgSave: case kCmMediaSave: b->GetHost()->StartDownload(p->GetSourceUrl()); return true;
+      case kCmSearchSel: shell_->OpenSearchTab(p->GetSelectionText().ToString()); return true;
+      case kCmSavePage: b->GetHost()->StartDownload(p->GetPageUrl()); return true;
+      case kCmCopyPageUrl: platform::SetClipboardText(p->GetPageUrl().ToString()); return true;
+      case kCmSource: shell_->OpenTab("view-source:" + p->GetPageUrl().ToString(), true, priv); return true;
+      case kCmInspect: shell_->InspectAt(b, p->GetXCoord(), p->GetYCoord()); return true;
+      default: return false;   // Back, Forward, Reload, Print, Cut, Copy, Paste ...: the engine does them
+    }
+  }
+  // the tab strip of the toolbar view is the window's title bar (-webkit-app-region: drag in chrome.html)
+  void OnDraggableRegionsChanged(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame>, const std::vector<CefDraggableRegion>& regions) override { shell_->SetDragRegions(b, regions); }
   // audio indicator: which tab is making sound
-  bool GetAudioParameters(CefRefPtr<CefBrowser>, CefAudioParameters&) override { return true; }
+  bool GetAudioParameters(CefRefPtr<CefBrowser>, CefAudioParameters&) override { return false; }   // false = the sound plays normally (true would capture it and play nothing)
   void OnAudioStreamStarted(CefRefPtr<CefBrowser> b, const CefAudioParameters&, int) override { shell_->SetAudible(b, true); }
   void OnAudioStreamPacket(CefRefPtr<CefBrowser>, const float**, int, int64_t) override {}
   void OnAudioStreamStopped(CefRefPtr<CefBrowser> b) override { shell_->SetAudible(b, false); }
@@ -256,8 +368,8 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   }
   // A tab was closed (not the window): without this, the default (false) makes CEF send a close request to the whole window as soon as the tab is
   // ready to close - possibly seconds later, after the guard in CanCloseAll has expired - and the browser closes, freezes and crashes with every tab inside.
-  bool DoClose(CefRefPtr<CefBrowser>) override { return !shell_->WindowCloseRequested(); }
-  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
+  bool DoClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsPopupWinBrowser(b)) return false; return !shell_->WindowCloseRequested(); }
+  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsPopupWinBrowser(b)) shell_->PopupBrowserClosed(b); if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
 
   void OnAddressChange(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, const CefString& url) override {
     if (!f->IsMain()) return;
@@ -372,8 +484,8 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
     return handled;
   }
   void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb) override { shell_->OnDownloadChanged(item, cb); }
-  bool OnBeforePopup(CefRefPtr<CefBrowser> pb, CefRefPtr<CefFrame> pframe, int, const CefString& target_url, const CefString&, cef_window_open_disposition_t, bool gesture,
-                     const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>& extra,
+  bool OnBeforePopup(CefRefPtr<CefBrowser> pb, CefRefPtr<CefFrame> pframe, int, const CefString& target_url, const CefString&, cef_window_open_disposition_t disp, bool gesture,
+                     const CefPopupFeatures& feat, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>& extra,
                      bool*) override {
     { Shell::Tab* opener = shell_->ByBrowser(pb); extra = shell_->ExtraInfoFor("", opener && opener->priv); }
     if (Shell::Tab* pt = shell_->ByBrowser(pb)) {
@@ -390,7 +502,22 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
             (tu.empty() || tu == "about:blank")) return true;
       }
     }
-    return !gesture && shell_->Setting("block_popups", true);  // pop-up blocker: only user-initiated windows open
+    const bool blocked = !gesture && shell_->Setting("block_popups", true);  // pop-up blocker: only user-initiated windows open
+    if (!blocked) {
+      // a window.open() with a size, or a known sign-in address, is a login pop-up: it gets its own window
+      std::string tl = target_url.ToString();
+      for (char& ch : tl) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      static const char* kAuth[] = {"accounts.google.com/", "login.microsoftonline.com/", "login.live.com/", "appleid.apple.com/auth", "github.com/login/oauth", "facebook.com/dialog/oauth", "facebook.com/v", "discord.com/oauth2", "discord.com/api/oauth2", "api.twitter.com/oauth", "twitter.com/i/oauth", "x.com/i/oauth", "id.twitch.tv/oauth2", "slack.com/oauth", "auth0.com/authorize", "/oauth2/authorize", "/oauth/authorize"};
+      bool auth = false;
+      for (const char* k : kAuth) if (tl.find(k) != std::string::npos) { auth = true; break; }
+      const bool sized = disp == CEF_WOD_NEW_POPUP || feat.widthSet || feat.heightSet;
+      if ((sized || auth) && IsWeb(tl)) {
+        shell_->next_popup_.window = true;
+        shell_->next_popup_.w = feat.widthSet && feat.width >= 360 && feat.width <= 1100 ? feat.width : 500;
+        shell_->next_popup_.h = feat.heightSet && feat.height >= 400 && feat.height <= 1000 ? feat.height : 700;
+      }
+    }
+    return blocked;
   }
 
  private:
@@ -403,7 +530,7 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
 
 // ───────────────────────── Shell ─────────────────────────
 namespace {
-std::function<void()> g_after_pick;      // what to do once a profile was picked at start-up
+std::function<void(const std::string&)> g_after_pick;      // what to do once a profile was picked at start-up
 std::vector<Shell*> g_shells;               // every open window (UI thread only)
 
 std::vector<CefRefPtr<Shell>> g_keep;       // owns the extra windows
@@ -652,7 +779,7 @@ int Shell::OpenTab(const std::string& url, bool activate, bool priv) {
   if (!Setting("load_images", true)) bs.image_loading = STATE_DISABLED;
   if (!blank && !Setting("javascript", true)) bs.javascript = STATE_DISABLED;  // our own new-tab page needs scripts
   CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-  const std::string profile = priv ? "" : (st->HasKey("profile") ? st->GetString("profile").ToString() : "");
+  const std::string profile = priv ? "" : (profile_set_ ? profile_ : (st->HasKey("profile") ? st->GetString("profile").ToString() : ""));
   auto ctx = ContextFor(priv, profile);
   auto view = CefBrowserView::CreateBrowserView(client_, blank ? ui_prefix_ + "newtab.html" : url, bs, blank ? nullptr : ExtraInfoFor(url, priv), ctx, new UiViewDel(this, 0, 0));
   const int id = OpenTabWithView(view, activate);
@@ -916,11 +1043,12 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   const bool newtab = from_tab && from_tab->internal == "newtab" && frame && frame->GetURL().ToString().rfind(ui_prefix_ + "newtab.html", 0) == 0;
   if (newtab && !trusted && !page_cmd) {
     // The new-tab page may only ask for its own data, edit its tiles, and use the same search helpers as the address bar (from the tab that is showing it).
-    static const char* kNewTabCmds[] = {"newtabData", "newtabPin", "newtabUnpin", "newtabHide", "newtabCustom", "newtabOpen", "newtabWeatherCity", "newsFeed", "suggest", "weather", "omniKeywords", "navigate", "panel", "openSettings"};
+    static const char* kNewTabCmds[] = {"newtabWallpaper", "wallpaperSave", "newtabData", "newtabPin", "newtabUnpin", "newtabHide", "newtabCustom", "newtabOpen", "newtabWeatherCity", "newsFeed", "suggest", "weather", "omniKeywords", "navigate", "panel", "openSettings"};
     bool listed = false;
     for (const char* c : kNewTabCmds) if (cmd == c) listed = true;
     if (!listed) { cb->Failure(403, "not allowed"); return true; }
     if (cmd == "newtabData" || cmd == "newtabPin" || cmd == "newtabUnpin" || cmd == "newtabHide" || cmd == "newtabOpen" || cmd == "newtabWeatherCity" || cmd == "newsFeed") return NewTabCommand(cmd, m, from_tab, cb);
+    if (cmd == "newtabWallpaper" || cmd == "wallpaperSave") return HandleExtrasCommand(cmd, m, cb, false);
     if (cmd == "newtabCustom") { cb->Success("{\"html\":" + JsonEscape(from_tab->priv ? "" : CustomNewTabHtml()) + "}"); return true; }
     if (cmd == "omniKeywords") { cb->Success(from_tab->priv ? "[]" : OmniKeywordsJson()); return true; }
     if (cmd == "suggest") return OmniSuggest(Str(m, "q"), from_tab->priv, cb);
@@ -1143,7 +1271,7 @@ bool Shell::CanCloseAll() {
 std::vector<Shell*> Shell::ShellsOpen() { return g_shells; }
 
 void Shell::OnWindowGone() {
-  if (picker_ && g_after_pick) { auto go = std::move(g_after_pick); g_after_pick = nullptr; go(); }   // the picker was closed without a choice: start with the profile that was in use
+  if (picker_ && g_after_pick) { auto go = std::move(g_after_pick); g_after_pick = nullptr; go(ProfileName()); }   // the picker was closed without a choice: start with the profile that was in use
   gone_ = true;   // callbacks that still arrive while the tabs close must not touch the UI or the store
   { std::ofstream tr(data_dir_ + "/crash_trace.txt", std::ios::app); tr << "window closed (" << g_shells.size() << " window(s) open before)\n"; }
   if (g_shells.size() > 1 && !app_mode_) RememberClosedWindow();
@@ -1167,9 +1295,9 @@ bool Shell::PreparePicker() {
   CefRefPtr<CefValue> pv = store_.Get("profiles");
   CefRefPtr<CefValue> wv = store_.Get("watchdog_restart");
   if (wv && wv->GetType() == VTYPE_BOOL && wv->GetBool()) return false;   // restarted by the memory watchdog: straight back into the same profile
-  return pv && pv->GetType() == VTYPE_LIST && pv->GetList()->GetSize() > 0 && Setting("profile_picker_on_start", true) && start_url_.empty();
+  return Setting("profile_picker_on_start", true) && start_url_.empty();
 }
-void Shell::StartPickerThen(std::function<void()> go) {
+void Shell::StartPickerThen(std::function<void(const std::string&)> go) {
   g_after_pick = std::move(go);
   CefRefPtr<Shell> s = new Shell("sps://profiles", app_version_, exe_dir_, data_dir_, 0, store_sp_);
   s->SetAppMode("Choose a profile - SPS Browser", false);
@@ -1177,15 +1305,104 @@ void Shell::StartPickerThen(std::function<void()> go) {
   g_keep.push_back(s);
   s->Create();
 }
-void Shell::PickerDone() {   // a profile was chosen in the picker window
+std::string Shell::ProfileName() {
+  std::string p = profile_set_ ? profile_ : (store_.Dict("settings")->HasKey("profile") ? store_.Dict("settings")->GetString("profile").ToString() : std::string());
+  return p.empty() ? "Default" : p;
+}
+std::vector<std::string> Shell::OpenProfiles() {
+  std::vector<std::string> out;
+  for (Shell* x : g_shells) if (!x->picker_ && !x->app_mode_ && x->window_) {
+    const std::string n = x->ProfileName();
+    if (std::find(out.begin(), out.end(), n) == out.end()) out.push_back(n);
+  }
+  return out;
+}
+bool Shell::FocusProfileWindow(const std::string& name) {
+  for (Shell* x : g_shells) if (!x->picker_ && !x->app_mode_ && x->window_ && x->ProfileName() == name) { x->window_->Show(); x->window_->Activate(); return true; }
+  return false;
+}
+void Shell::OpenProfileWindow(const std::string& n) {
+  for (Shell* x : g_shells) if (!x->picker_ && !x->profile_set_) x->SetProfile(x->ProfileName());
+  store_.Dict("settings")->SetString("profile", n == "Default" ? "" : n);
+  store_.Save();
+  if (FocusProfileWindow(n)) return;
+  CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  s->SetProfile(n);
+  g_keep.push_back(s);
+  s->Create();
+}
+bool Shell::ProfilesLeftToOpen() {
+  CefRefPtr<CefValue> pv = store_.Get("profiles");
+  const size_t total = 1 + (pv && pv->GetType() == VTYPE_LIST ? pv->GetList()->GetSize() : 0);
+  return total > 1 && total > OpenProfiles().size();
+}
+// A profile was chosen in the picker window: at start-up the first window is created in it, later a new window opens (windows of different profiles run side by side).
+void Shell::PickerDone(const std::string& profile) {
+  CefRefPtr<CefWindow> pw = window_;
+  // windows that followed the stored default keep their profile from now on
+  for (Shell* x : g_shells) if (!x->picker_ && !x->profile_set_) x->SetProfile(x->ProfileName());
+  store_.Dict("settings")->SetString("profile", profile == "Default" ? "" : profile);
+  store_.Save();
   auto go = std::move(g_after_pick);
   g_after_pick = nullptr;
-  if (go) go();   // start-up: create the main window now
-  else for (Shell* x : g_shells) if (!x->picker_) { x->OpenTab(""); if (x->window_) { x->window_->Show(); x->window_->Activate(); } break; }
-  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> w) { if (w) w->Close(); }, window_));
+  if (go) go(profile);
+  else if (!FocusProfileWindow(profile)) {
+    CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, store_sp_);
+    s->SetProfile(profile);
+    g_keep.push_back(s);
+    s->Create();
+  }
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> w) { if (w) w->Close(); }, pw));
+}
+void Shell::OpenPopupWindow(CefRefPtr<CefBrowserView> popup) {
+  CefRefPtr<CefBrowser> b = popup->GetBrowser();
+  CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(new PopupWinDel(this, popup, next_popup_.w, next_popup_.h));
+  if (b) popup_wins_[b->GetIdentifier()] = w;
+}
+void Shell::PopupBrowserClosed(CefRefPtr<CefBrowser> b) {
+  auto it = popup_wins_.find(b->GetIdentifier());
+  if (it == popup_wins_.end()) return;
+  CefRefPtr<CefWindow> w = it->second;
+  popup_wins_.erase(it);
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> x) { if (x) x->Close(); }, w));
+}
+bool Shell::Frameless() {
+#if defined(__APPLE__)
+  return false;
+#else
+  return !app_mode_ && !picker_ && SettingBool("custom_titlebar");
+#endif
+}
+void Shell::SetDragRegions(CefRefPtr<CefBrowser> b, const std::vector<CefDraggableRegion>& regions) {
+  if (!window_ || !chrome_view_ || !b) return;
+  auto cb = chrome_view_->GetBrowser();
+  if (!cb || !cb->IsSame(b)) return;
+  const CefRect r = chrome_view_->GetBounds();
+  std::vector<CefDraggableRegion> out;
+  for (CefDraggableRegion d : regions) { d.bounds.x += r.x; d.bounds.y += r.y; out.push_back(d); }
+  window_->SetDraggableRegions(out);
+}
+std::string Shell::WindowCtl(const std::string& op) {
+  if (window_) {
+    if (op == "min") window_->Minimize();
+    else if (op == "max") { if (window_->IsMaximized()) window_->Restore(); else window_->Maximize(); }
+    else if (op == "close") window_->Close();
+  }
+  return std::string("{\"ok\":true,\"frameless\":") + (Frameless() ? "true" : "false") + ",\"max\":" + (window_ && window_->IsMaximized() ? "true" : "false") + "}";
+}
+void Shell::OpenSearchTab(const std::string& text) {
+  CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
+  const std::string engine = st->HasKey("search_engine") ? st->GetString("search_engine").ToString() : "https://duckduckgo.com/?q=";
+  Tab* t = Active();
+  OpenTab(engine + CefURIEncode(text, false).ToString(), true, t && t->priv);
+}
+void Shell::InspectAt(CefRefPtr<CefBrowser> b, int x, int y) {
+  if (!b) return;
+  ApplyDevToolsLook(b);
+  b->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint(x, y));
 }
 void Shell::OpenProfilePicker() {
-  for (Shell* x : g_shells) if (x->picker_) return;   // already open
+  for (Shell* x : g_shells) if (x->picker_) { if (x->window_) { x->window_->Show(); x->window_->Activate(); } return; }
   g_after_pick = nullptr;
   CefRefPtr<Shell> s = new Shell("sps://profiles", app_version_, exe_dir_, data_dir_, 0, store_sp_);
   s->SetAppMode("Choose a profile - SPS Browser", false);
@@ -1196,6 +1413,7 @@ void Shell::OpenProfilePicker() {
 
 void Shell::NewWindow(const std::string& url) {
   CefRefPtr<Shell> s = new Shell(url, app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  s->SetProfile(ProfileName());
   g_keep.push_back(s);
   s->Create();
 }

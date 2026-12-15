@@ -69,6 +69,14 @@ html[data-anim=off] .nc:hover,html[data-anim=off] .nc:active,html[data-anim=off]
 .nc.sk{pointer-events:none}.sk i{display:block;height:11px;border-radius:6px;background:var(--hover)}
 html[data-anim=on] .sk i{animation:shim 1.3s ease-in-out infinite alternate}@keyframes shim{from{opacity:.45}to{opacity:1}}
 .nmsg{color:var(--mut);font-size:13px;padding:10px 6px}.nmsg button{border:0;background:none;color:var(--acc);cursor:pointer;font:inherit;padding:0 4px;text-decoration:underline}
+.wpp{position:fixed;right:16px;bottom:58px;z-index:30;width:min(520px,calc(100vw - 32px));max-height:min(620px,calc(100vh - 90px));display:flex;flex-direction:column;border-radius:18px;background:var(--bar);color:var(--fg);border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.35);overflow:hidden}.wpp[hidden]{display:none}
+.wpp h3{margin:0;padding:14px 16px 6px;font-size:15px}.wpp .tb{display:flex;gap:6px;padding:6px 12px;overflow-x:auto;flex:none;scrollbar-width:thin}
+.wpp .tb button{flex:none;height:30px;padding:0 12px;border-radius:15px;border:1px solid var(--line);background:none;color:var(--fg);cursor:pointer;font:13px var(--font)}.wpp .tb button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-fg,#fff)}
+.wpp .gr{overflow-y:auto;padding:8px 12px 12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;scrollbar-width:thin}
+.wpp .gr button{padding:0;border:2px solid transparent;border-radius:12px;overflow:hidden;cursor:pointer;background:var(--hover);aspect-ratio:16/10;position:relative}.wpp .gr button.on{border-color:var(--acc)}
+.wpp .gr img{width:100%;height:100%;object-fit:cover;display:block}.wpp .gr span{position:absolute;left:0;right:0;bottom:0;padding:10px 6px 4px;font-size:11px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.6));text-align:left}
+.wpp .ft{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex:none}.wpp .ft button{height:34px;padding:0 14px;border-radius:17px;border:1px solid var(--line);background:none;color:var(--fg);cursor:pointer;font:13px var(--font)}.wpp .ft .pri{background:var(--acc);border-color:var(--acc);color:var(--acc-fg,#fff)}.wpp .ft .sp{flex:1;border:0}
+.wpp .msg{padding:0 16px 6px;font-size:12px;color:var(--mut);min-height:16px}
 .cust{position:fixed;bottom:14px;right:16px;z-index:2;height:34px;display:inline-flex;align-items:center;gap:7px;padding:0 13px 0 10px;border-radius:17px;border:1px solid var(--line);background:color-mix(in srgb,var(--bar) 80%,transparent);color:var(--mut);font:12.5px var(--font);cursor:pointer;transition:color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease)}
 .cust:hover{color:var(--fg);border-color:var(--acc)}
 .pv{margin-top:18px;max-width:520px;color:var(--mut);font-size:13.5px;line-height:1.5}.pv b{color:var(--fg)}
@@ -102,8 +110,9 @@ html[data-anim=on] .rise{animation:rise var(--d-slow) var(--ease) both;animation
 </div>
 <div id="wx" class="wx" hidden></div>
 <button class="cust" id="cust" title="Customize this page"></button>
+<div class="wpp" id="wpp" hidden></div>
 <div class="modal" id="modal"><form class="card" id="mf" autocomplete="off"><h2>Add shortcut</h2><label for="mn">Name</label><input id="mn" maxlength="40" placeholder="My site"><label for="mu">Address</label><input id="mu" maxlength="500" placeholder="example.com"><div class="err" id="me"></div><div class="btns"><button type="button" id="mc">Cancel</button><button type="submit" class="go">Add</button></div></form></div>
-<script src="assets/icons.js"></script><script src="assets/bridge.js"></script><script src="assets/anim.js"></script><script src="assets/omnibox.js"></script><script src="assets/fav.js"></script>
+<script src="assets/wallpapers/catalog.js"></script><script src="assets/wallpapers/photos.js"></script><script src="assets/icons.js"></script><script src="assets/bridge.js"></script><script src="assets/anim.js"></script><script src="assets/omnibox.js"></script><script src="assets/fav.js"></script>
 <script>
 var $ = function (i) { return document.getElementById(i); };
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -153,7 +162,8 @@ $("mf").addEventListener("submit", function (e) {
 function applyLook() {
   var bg = $("bg"), wp = String(S.new_tab_wallpaper || ""), body = document.body;
   bg.className = "bg soft"; bg.style.background = ""; bg.style.backgroundImage = ""; body.classList.remove("photo");
-  if (/^https:\/\/[^\s"')]+$/.test(wp)) { bg.className = "bg pic"; bg.style.backgroundImage = 'url("' + wp + '")'; body.classList.add("photo"); }
+  var wurl = /^wp:(photos\/)?[a-z]{3,12}\/[0-9]{1,2}\.(svg|jpg)$/.test(wp) ? "assets/wallpapers/" + wp.slice(3) : (/^(https:\/\/|file:\/\/\/)[^\s"')]+$/.test(wp) ? wp : "");
+  if (wurl) { bg.className = "bg pic"; bg.style.backgroundImage = 'url("' + wurl + '")'; body.classList.add("photo"); }
   else if (!S.newtab_classic_white && S.newtab_nature_bg) {
     var g = NATURES[S.newtab_nature_style] || NATURES.forest;
     bg.className = "bg nature"; bg.style.background = "radial-gradient(ellipse at 70% 30%," + g[3] + "55 0%,transparent 60%),linear-gradient(" + g[0] + "," + g[1] + " 0%," + g[2] + " 50%," + g[3] + " 100%)";
@@ -246,7 +256,42 @@ $("f").addEventListener("submit", function (e) { e.preventDefault(); var v = $("
 $("q").addEventListener("input", function () { $("f").classList.toggle("has", !!this.value); });
 $("clr").addEventListener("click", function () { $("q").value = ""; $("f").classList.remove("has"); if (box) box.close(); $("q").focus(); });
 $("prot").addEventListener("click", function () { sps.send("panel", { name: "privacy" }); });
-$("cust").addEventListener("click", function () { sps.send("openSettings", { page: "newtab" }); });
+var WPC = ((window.SPS_PHOTOS || [])[0] || { id: "planets" }).id;
+function wpDraw() {
+  var cats = (window.SPS_PHOTOS || []).concat(window.SPS_WALLPAPERS || []), cur = String(S.new_tab_wallpaper || ""), p = $("wpp");
+  var c = cats.filter(function (x) { return x.id === WPC; })[0] || cats[0] || { items: [] };
+  p.innerHTML = "<h3>Customize this page</h3><div class=tb>" + cats.map(function (x) { return "<button data-c=" + x.id + (x.id === c.id ? " class=on" : "") + ">" + esc(x.title) + "</button>"; }).join("") + "</div><div class=msg id=wpm></div><div class=gr>" +
+    c.items.map(function (it) { var v = "wp:" + c.id + "/" + it[0]; return "<button data-w=\"" + v + "\" title=\"" + esc(it[1]) + "\" class=\"" + (cur === v ? "on" : "") + "\"><img loading=lazy alt=\"\" src=\"assets/wallpapers/" + c.id + "/" + it[0] + "\"><span>" + esc(it[1]) + "</span></button>"; }).join("") +
+    "</div><div class=ft><button class=pri id=wpu>Upload from this computer</button><button id=wpd>Default</button><span class=sp></span><button id=wps>More settings</button><button id=wpx>Close</button></div><input type=file id=wpf accept=\"image/png,image/jpeg\" hidden>";
+}
+function wpSet(v) { S.new_tab_wallpaper = v; applyLook(); return sps.send("newtabWallpaper", { value: v }); }
+function wpMsg(t) { var e = $("wpm"); if (e) e.textContent = t || ""; }
+$("cust").addEventListener("click", function () { var p = $("wpp"); p.hidden = !p.hidden; if (!p.hidden) wpDraw(); });
+document.addEventListener("click", function (e) { var p = $("wpp"); if (!p.hidden && !p.contains(e.target) && !$("cust").contains(e.target)) p.hidden = true; });
+$("wpp").addEventListener("click", function (e) {
+  var t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.c) { WPC = t.dataset.c; wpDraw(); return; }
+  if (t.dataset.w) { wpSet(t.dataset.w).then(wpDraw); return; }
+  if (t.id === "wpd") { wpSet("").then(wpDraw); return; }
+  if (t.id === "wpx") { $("wpp").hidden = true; return; }
+  if (t.id === "wps") { sps.send("openSettings", { page: "newtab" }); return; }
+  if (t.id === "wpu") { $("wpf").click(); }
+});
+$("wpp").addEventListener("change", function (e) {
+  if (e.target.id !== "wpf" || !e.target.files || !e.target.files[0]) return;
+  var f = e.target.files[0]; wpMsg("Preparing the picture…");
+  var im = new Image(), u = URL.createObjectURL(f);
+  im.onload = function () {
+    var k = Math.min(1, 2560 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+    sps.send("wallpaperSave", { data: c.toDataURL("image/jpeg", 0.88) }).then(function (r) {
+      if (!r || !r.ok) { wpMsg((r && r.message) || "The picture could not be used."); return; }
+      wpSet(r.url).then(function () { wpDraw(); wpMsg("Your picture is the background now."); });
+    });
+  };
+  im.onerror = function () { wpMsg("That file is not a picture the browser can read."); };
+  im.src = u;
+});
 // typing anywhere on the page goes to the search box
 document.addEventListener("keydown", function (e) {
   if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || $("modal").classList.contains("on")) return;

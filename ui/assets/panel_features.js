@@ -24,7 +24,7 @@ function drawDownloads(L){
   dlSig=sig;
   var h=L.length?'<button class="ghost" id="dlclr" style="margin-bottom:8px">Clear finished</button>':'<div class="mut">No downloads yet. Files you download appear here. Programs (.exe, .msi…) get a warning first.</div>';
   L.slice().reverse().forEach(function(d){
-    var st=d.state==="progress"?d.percent+"%"+(d.total>0?" · "+fmtBytes(d.bytes)+" of "+fmtBytes(d.total):""):d.state==="paused"?"Paused":d.state==="done"?"Done":d.state==="failed"?"Failed":"Cancelled";
+    var st=d.state==="progress"?d.percent+"%"+(d.total>0?" · "+fmtBytes(d.bytes)+" of "+fmtBytes(d.total):""):d.state==="paused"?"Paused":d.state==="done"?"Done":d.state==="failed"?"Failed"+(d.why?" · "+d.why:""):"Cancelled";
     var btn=function(a,i,t){return'<button class="btn-i" data-dl="'+a+'" data-id="'+d.id+'" title="'+t+'">'+icon(i,16)+'</button>'};
     var acts=d.state==="progress"?btn("dlPause","pause","Pause")+btn("dlCancel","close","Cancel"):d.state==="paused"?btn("dlResume","play","Resume")+btn("dlCancel","close","Cancel"):d.state==="done"?btn("dlOpen","external","Open")+btn("dlShow","folder","Show in folder")+btn("dlDelete","trash","Delete file")+btn("dlRemove","close","Remove from list"):btn("dlRemove","close","Remove from list");
     h+='<div class="card" style="padding:10px 12px"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">'+esc(d.name)+'</span>'+acts+'</div>'+

@@ -232,6 +232,47 @@ std::string ResolveMsg(const std::string& dir, const std::string& value, const s
   }
   return "";
 }
+// every __MSG_x__ inside a page becomes its text
+std::string LocalizeAll(const std::string& dir, std::string html, const std::string& locale) {
+  size_t at = 0;
+  int guard = 0;
+  while ((at = html.find("__MSG_", at)) != std::string::npos && ++guard < 400) {
+    const size_t e = html.find("__", at + 6);
+    if (e == std::string::npos || e - at > 80) { at += 6; continue; }
+    const std::string tok = html.substr(at, e + 2 - at);
+    const std::string r = ResolveMsg(dir, tok, locale);
+    if (r.empty()) { at = e + 2; continue; }
+    html.replace(at, tok.size(), r);
+    at += r.size();
+  }
+  return html;
+}
+// the toolbar icon of an extension: the biggest square png up to 64 px named in the manifest (action icon first)
+std::string ExtIconPath(const std::string& dir, CefRefPtr<CefDictionaryValue> man) {
+  int best = 0;
+  std::string pick;
+  auto scan = [&](CefRefPtr<CefValue> v) {
+    if (!v) return;
+    if (v->GetType() == VTYPE_STRING) { if (!best) { pick = v->GetString(); best = 1; } return; }
+    if (v->GetType() != VTYPE_DICTIONARY) return;
+    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
+    CefDictionaryValue::KeyList keys;
+    d->GetKeys(keys);
+    for (const auto& k : keys) {
+      const int n = std::atoi(k.ToString().c_str());
+      if (n <= 0 || d->GetType(k) != VTYPE_STRING) continue;
+      const int score = n <= 64 ? n : 1;
+      if (score > best) { best = score; pick = d->GetString(k); }
+    }
+  };
+  for (const char* k : {"action", "browser_action", "page_action"})
+    if (man->HasKey(k) && man->GetType(k) == VTYPE_DICTIONARY && man->GetDictionary(k)->HasKey("default_icon")) { scan(man->GetDictionary(k)->GetValue("default_icon")); break; }
+  if (pick.empty() && man->HasKey("icons")) { best = 0; scan(man->GetValue("icons")); }
+  if (pick.empty() || !ext::SafeRelativePath(pick)) return "";
+  while (!pick.empty() && pick[0] == '/') pick.erase(0, 1);
+  std::error_code e2;
+  return fs::is_regular_file(dir + "/" + pick, e2) ? dir + "/" + pick : "";
+}
 // "example.com", "*github.com*", "https://*.example.com/*", "example.com/docs/*" or "*"  ->  Chrome match patterns
 std::vector<std::string> NormalizeMatches(const std::string& input) {
   std::vector<std::string> out;
@@ -577,6 +618,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     if (html.empty()) return ok(Msg("The extension's page could not be read.", false));
     std::string locale = "en";
     if (man->HasKey("default_locale") && man->GetType("default_locale") == VTYPE_STRING) locale = man->GetString("default_locale");
+    html = LocalizeAll(dir, html, locale);
     std::string msgs = ReadAll(dir + "/_locales/" + locale + "/messages.json", 1u << 20);
     if (msgs.empty()) msgs = "{}";
     CefRefPtr<CefValue> chk = CefParseJSON(msgs, JSON_PARSER_RFC);
@@ -597,7 +639,8 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     const std::string wrap = (slash == std::string::npos ? "" : page.substr(0, slash + 1)) + "__sps_page.html";
     std::ofstream(dir + "/" + wrap, std::ios::binary | std::ios::trunc) << html;
     std::string name = id;
-    if (man->HasKey("name") && man->GetType("name") == VTYPE_STRING) name = man->GetString("name");
+    if (man->HasKey("name") && man->GetType("name") == VTYPE_STRING) name = ResolveMsg(dir, man->GetString("name"), locale);
+    if (name.empty() || name.rfind("__MSG_", 0) == 0) name = id;
     return ok("{\"ok\":true,\"url\":" + JsonEscape(FileUrlOf(dir + "/" + wrap) + query) + ",\"name\":" + JsonEscape(name) + "}");
   }
   if (cmd == "extStorage") {   // chrome.storage of the extension pages: one small JSON file per extension (and area)
@@ -642,7 +685,22 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     return ok("null");
   }
   if (cmd == "extList") {
-    CefRefPtr<CefListValue> l = ListOf(store_.Get("extensions"));
+    CefRefPtr<CefListValue> l = ListOf(store_.Get("extensions"))->Copy();
+    for (size_t i = 0; i < l->GetSize(); ++i) {   // the real icon of each extension, and a readable name when an old install kept the __MSG_ placeholder
+      CefRefPtr<CefDictionaryValue> e = l->GetDictionary(i);
+      const std::string xid = e->GetString("id");
+      if (xid.empty() || xid.find_first_of("/\\.") != std::string::npos) continue;
+      const std::string xd = data_dir_ + "/extensions/" + xid;
+      CefRefPtr<CefValue> xm = CefParseJSON(ReadAll(xd + "/manifest.json", 1u << 20), JSON_PARSER_ALLOW_TRAILING_COMMAS);
+      if (!xm || xm->GetType() != VTYPE_DICTIONARY) continue;
+      CefRefPtr<CefDictionaryValue> md = xm->GetDictionary();
+      const std::string ip = ExtIconPath(xd, md);
+      if (!ip.empty()) e->SetString("icon", FileUrlOf(ip));
+      if (e->GetString("name").ToString().rfind("__MSG_", 0) == 0 && md->HasKey("default_locale")) {
+        const std::string r = ResolveMsg(xd, e->GetString("name"), md->GetString("default_locale"));
+        if (!r.empty()) e->SetString("name", r);
+      }
+    }
     CefRefPtr<CefValue> v = CefValue::Create();
     v->SetList(l);
     return ok("{\"list\":" + JsonOf(v) + ",\"dev\":" + (SettingBool("extension_dev_mode") ? "true" : "false") + ",\"enabled\":" + (SettingBool("extensions_enabled") ? "true" : "false") + ",\"store\":" + (SettingBool("extensions_allow_store") ? "true" : "false") + ",\"unpacked\":" + (SettingBool("extensions_allow_unpacked") ? "true" : "false") + "}");

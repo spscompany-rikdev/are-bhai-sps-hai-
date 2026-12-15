@@ -53,7 +53,14 @@ bool ValidColor(const std::string& c) { static const char* ok[] = {"blue", "red"
 }  // namespace
 
 // ───────────────────────── settings page ─────────────────────────
+bool Shell::ShowInDropdown(const std::string& file_url, const std::string& title, const std::string& tab_url) {
+  Tab* cur = ById(active_);
+  if (force_tab_ || !chrome_view_ || !ui_ready_ || app_mode_ || !cur || cur->priv || !SettingBool("pages_in_dropdown")) return false;
+  EmitTo(chrome_view_, "dropPage", "{\"url\":" + JsonEscape(file_url) + ",\"title\":" + JsonEscape(title) + ",\"tab\":" + JsonEscape(tab_url) + "}");
+  return true;
+}
 void Shell::OpenSettingsTab(const std::string& page) {
+  if (ShowInDropdown(ui_prefix_ + "settings.html" + (page.empty() ? "" : "#" + page), "Settings", "sps://settings" + (page.empty() ? std::string() : "#" + page))) return;
   for (auto& t : tabs_) if (t.internal == "settings") { ActivateTab(t.id); if (auto b = BrowserOf(&t)) b->GetMainFrame()->LoadURL(ui_prefix_ + "settings.html" + (page.empty() ? "" : "#" + page)); return; }
   OpenTab(ui_prefix_ + "settings.html" + (page.empty() ? "" : "#" + page), true, false);
 }
@@ -77,6 +84,7 @@ void Shell::OpenInternal(const std::string& sps_url) {
           return;
         }
       }
+      if (ShowInDropdown(target, e.title, sps_url)) return;   // everything opens as a drop-down; only sign-in style pop-ups get a window
       if (e.name == std::string("notes") && r.fragment == "quick" && Setting("quick_notes_floating", false)) { NewWindow(target); return; }   // a small notes window of its own
       OpenTab(target, true, false);
       return;

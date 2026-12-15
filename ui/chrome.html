@@ -3,6 +3,13 @@
 <link rel="stylesheet" href="assets/icons.css">
 <link rel="stylesheet" href="assets/anim.css"><link rel="stylesheet" href="assets/fav.css">
 <style>
+/* custom title bar: the tab strip is the title bar, window buttons sit at its right end (like Chrome) */
+.wc{display:none;margin-left:auto;align-self:flex-start;flex:none}body.fl .wc.on{display:flex}
+#tabs .wc{margin:-6px -8px 0 auto;height:34px}
+.wcb{flex:none;width:46px;min-width:46px;padding:0;border:0;background:none;cursor:default;height:34px;display:grid;place-items:center;border-radius:0;color:var(--fg);-webkit-app-region:no-drag}.wcb:hover{background:var(--hover)}.wcb.wcx:hover{background:#e81123;color:#fff}
+#bar .wc{height:48px;margin:0 -8px 0 4px;align-self:stretch}#bar .wc .wcb{height:48px}
+body.fl #tabs{-webkit-app-region:drag}body.fl #tabs .tab,body.fl #tabs button,body.fl #tabs .wc{-webkit-app-region:no-drag}
+body.fl.vert #bar,body.fl.tabbot #bar{-webkit-app-region:drag}body.fl #bar>*{-webkit-app-region:no-drag}body.fl #bar>.sep{-webkit-app-region:drag}
 #tabs{height:42px;display:flex;align-items:flex-end;gap:2px;padding:6px 8px 0 8px}
 .tab{position:relative;flex:0 1 220px;min-width:46px;height:36px;border-radius:10px 10px 0 0;display:flex;align-items:center;gap:8px;padding:0 6px 0 11px;color:var(--mut);transition:background .12s}
 .tab:hover{background:var(--hover)}
@@ -86,6 +93,7 @@ body.tabbot{display:flex;flex-direction:column}body.tabbot #tabs{order:1}body.ta
 .sw{width:34px;height:20px;border-radius:10px;border:0;background:var(--line);position:relative;cursor:pointer;margin-left:4px;transition:background var(--d-fast) var(--ease)}.sw i{position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform var(--d-fast) var(--ease)}.sw.on{background:var(--acc)}.sw.on i{transform:translateX(14px)}
 html[data-anim=off] .xi,html[data-anim=off] .sw,html[data-anim=off] .sw i{transition:none}
 #drop .xadd{color:var(--acc);font-weight:600}
+.xic{width:20px;height:20px;object-fit:contain;border-radius:4px}.xpm{display:flex;justify-content:flex-end;padding:6px 10px;border-top:1px solid var(--line)}.xmb{border:0;background:none;color:var(--mut);cursor:pointer;font:inherit;font-size:12px;border-radius:6px;padding:3px 8px}.xmb:hover{background:var(--hover)}
 .xb{width:30px;height:30px;border-radius:8px;border:0;display:grid;place-items:center;background:none;cursor:pointer;transition:background var(--d-fast) var(--ease),transform var(--d-fast) var(--ease)}.xb:hover{background:var(--hover)}.xb:active{background:var(--press);transform:scale(.94)}.xb.off{opacity:.45}
 .tab .aud{flex:none;display:flex;align-items:flex-end;gap:2px;height:14px;color:var(--acc)}.tab .aud i{display:block;width:2px;background:currentColor;border-radius:1px;height:6px}
 .tab .aud.wave i{animation:wv .9s ease-in-out infinite}.tab .aud.wave i:nth-child(2){animation-delay:.15s}.tab .aud.wave i:nth-child(3){animation-delay:.3s}
@@ -118,11 +126,12 @@ html[data-anim=off] .tab .aud.wave i{animation:none;height:9px}
   <button class="btn-i" id="p-lab" title="SPS Lab tools" data-i="wrench"></button>
   <button class="btn-i" id="b-quick" title="Quick panel" data-i="bolt"></button>
   <button class="btn-i" id="b-easy" title="Easy access" data-i="sliders"></button>
+  <button class="btn-i" id="b-tabs" title="Tabs: horizontal or vertical" aria-label="Switch between horizontal and vertical tabs"></button>
   <div id="exts"></div>
   <div class="sep"></div>
   <button class="btn-i" id="p-prof" title="Profile" style="width:34px"><span id="profav" style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--font);color:#fff;background:#1a73e8">S</span></button>
   <button class="btn-i morph" id="p-menu" title="Menu"><span data-i="dots" data-s="18"></span><span class="mlogo"></span></button>
-  <div id="progress"></div>
+  <div class="wc" id="wc2"></div><div id="progress"></div>
 </div>
 <div id="bmbar"></div>
 <div id="pv"></div>
@@ -139,6 +148,17 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;
 function hueOf(s){var n=0;for(var i=0;i<s.length;i++)n=(n*31+s.charCodeAt(i))>>>0;return n}
 function hostOf(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return""}}
 $("tabs").addEventListener("error",function(e){var i=e.target;if(i&&i.tagName==="IMG"&&i.dataset&&i.dataset.h!==undefined){var sp=document.createElement("span");sp.innerHTML=(window.SPS_UI||{}).emojiFav!==false&&i.dataset.h?SPSFav.html(i.dataset.h,16):icon("globe",14);i.replaceWith(sp)}},true);
+var FL=false,WMAX=false;
+function wcHtml(){var s='stroke=currentColor fill=none stroke-width=1 shape-rendering=crispEdges';
+  return'<button class=wcb data-w=min title=Minimize aria-label=Minimize><svg width=10 height=10 viewBox="0 0 10 10" '+s+'><path d="M0 5.5h10"/></svg></button>'+
+  '<button class=wcb data-w=max title="'+(WMAX?'Restore':'Maximize')+'" aria-label="Maximize"><svg width=10 height=10 viewBox="0 0 10 10" '+s+'>'+(WMAX?'<path d="M2.5 2.5v-2h7v7h-2M.5 2.5h7v7h-7z"/>':'<rect x=".5" y=".5" width="9" height="9"/>')+'</svg></button>'+
+  '<button class="wcb wcx" data-w=close title=Close aria-label=Close><svg width=10 height=10 viewBox="0 0 10 10" '+s+'><path d="M0 0l10 10M10 0L0 10"/></svg></button>'}
+function wcFill(){var U=window.SPS_UI||{},bar=FL&&(U.vertical||U.tabPos==="bottom");var w=$("wc2");w.className="wc"+(bar?" on":"");w.innerHTML=bar?wcHtml():"";document.body.classList.toggle("fl",FL)}
+function wcState(r){if(!r)return;var f=!!r.frameless,m=!!r.max;if(f!==FL||m!==WMAX){FL=f;WMAX=m;wcFill();drawTabs()}}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".wcb");if(!b)return;send("winCtl",{op:b.dataset.w}).then(wcState)});
+window.addEventListener("resize",function(){clearTimeout(wcState.t);wcState.t=setTimeout(function(){send("winCtl",{op:"state"}).then(wcState)},120)});
+setTimeout(function(){send("winCtl",{op:"state"}).then(wcState)},200);
+$("b-tabs").addEventListener("click",function(){var U=window.SPS_UI||{};if(!U.vertical)send("setSetting",{key:"sidebar_visible",value:true});send("setSetting",{key:"vertical_tabs",value:!U.vertical})});
 function drawTabs(){
   var U=window.SPS_UI||{};
   var prevEls=[].slice.call($("tabs").querySelectorAll(".tab:not(.leave)"));
@@ -153,6 +173,7 @@ function drawTabs(){
   });
   if(U.tabCount!==false)h+='<button id="tcount" title="Search open tabs">'+S.tabs.length+'</button>';
   h+='<button id="newtab" title="New tab (Ctrl+T)">'+icon('plus',16)+'</button>';
+  h+='<div class="wc'+(FL&&!U.vertical&&U.tabPos!=="bottom"?' on':'')+'" id="wc1">'+wcHtml()+'</div>';
   $("tabs").innerHTML=h;markSel();  SPSAnim.enterNew($("tabs"),".tab","data-id");SPSAnim.leaveGhosts($("tabs"),".tab","data-id",prevEls);
 }
 /* ---- height: the chrome view grows for find bar / notification bar / menus (C++ clamps 90..440) ---- */
@@ -163,12 +184,15 @@ var dropKind="";
 try{if(window.ResizeObserver)new ResizeObserver(function(){reportHeight()}).observe($("drop"))}catch(e){}
 function closeDrop(){clearInterval(easyT);dropKind="";$("drop").className="";$("drop").innerHTML="";reportHeight()}
 function openDrop(kind,html){dropKind=kind;$("drop").innerHTML='<button class="dx" id="dropx" aria-label="Close" title="Close (Esc)">\u00d7</button><div class="dc">'+html+"</div>";$("dropx").addEventListener("click",function(e){e.stopPropagation();closeDrop()});$("drop").scrollTop=0;$("drop").scrollLeft=0;$("drop").className="on";reportHeight()}
-window.addEventListener("blur",function(){if(dropKind&&dropKind!=="palette"&&dropKind!=="extpop")closeDrop()});
+window.addEventListener("blur",function(){if(dropKind&&dropKind!=="palette"&&dropKind!=="extpop"&&dropKind!=="page"&&dropKind!=="menu")closeDrop()});
 /* an extension's own page (its toolbar pop-up) is shown inside the drop-down; the chrome.* calls it makes arrive here */
 function openExtPop(x,page){send("extPopup",{id:x.id,page:page||""}).then(function(r){
   if(!r||!r.ok){if(r&&r.none&&!page){xDrop([x]);return}xToast(r||{ok:false,message:"This extension has no page to show."});return}
-  openDrop("extpop","<span class=xph>"+esc(r.name||x.name||"")+"</span><div class=xpw><iframe id=xpf class=xpf src=\""+esc(r.url)+"\"></iframe></div>");$("drop").classList.add("xp");reportHeight()})}
-window.addEventListener("message",function(e){
+  openDrop("extpop","<span class=xph>"+esc(r.name||x.name||"")+"</span><div class=xpw><iframe id=xpf class=xpf src=\""+esc(r.url)+"\"></iframe></div><div class=xpm><button class=xmb data-a=xmore data-id=\""+esc(x.id)+"\">Manage</button></div>");$("drop").classList.add("xp");reportHeight()})}
+/* our own pages (settings, themes, help, ...) open as a drop-down panel under the toolbar instead of a tab */
+sps.on("dropPage",function(r){if(!r||!r.url)return;
+  openDrop("page","<span class=xph>"+esc(r.title||"")+"</span><div class=xpw style=\"width:min(880px,calc(100vw - 24px))\"><iframe class=xpf style=\"width:100%;height:520px\" src=\""+esc(r.url)+"\"></iframe></div><div class=xpm><button class=xmb data-a=pgtab data-u=\""+esc(r.tab||"")+"\">Open in a tab</button><button class=xmb data-a=pgx>Close</button></div>");$("drop").classList.add("xp");reportHeight()});
+window.addEventListener("message",function(e){if(e.data&&e.data.spsmenu==="close"&&dropKind==="menu"){closeDrop();return}
   var f=$("xpf"),d=e.data;if(!f||e.source!==f.contentWindow||!d||d.sps!==1)return;
   var rep=function(v){try{f.contentWindow.postMessage({spsr:1,n:d.n,v:v},"*")}catch(x){}},a=d.args||{},id=d.id;
   if(d.op==="stGet")sps.send("extStorage",{id:id,op:"get",area:a.area,keys:a.keys}).then(rep,function(){rep({})});
@@ -289,7 +313,11 @@ $("back").onclick=function(){send("back")};$("fwd").onclick=function(){send("for
 $("reload").onclick=function(){send(S.nav.loading?"stop":"reload")};$("home").onclick=function(){send("home")};
 $("chip").onclick=function(){send("panel",{name:"trust"})};
 $("shield").onclick=function(){send("panel",{name:"privacy"})};$("p-dl").onclick=function(){send("panel",{name:S.panel==="downloads"?"":"downloads"})};
-["menu","trust","ai","lab"].forEach(function(n){$("p-"+n).onclick=function(){send("panel",{name:S.panel===n?"":n})}});
+/* the 3-dot menu is a drop-down under the toolbar (scrolls inside), not a side panel */
+$("p-menu").onclick=function(){if(dropKind==="menu"){closeDrop();return}
+  openDrop("menu","<div class=xpw style=\"width:min(430px,calc(100vw - 24px));margin-left:auto\"><iframe class=xpf style=\"width:100%;height:540px\" src=\"panel.html\"></iframe></div>");$("drop").classList.add("xp");reportHeight()};
+document.addEventListener("mousedown",function(e){if(dropKind==="menu"&&!e.target.closest("#drop")&&!e.target.closest("#p-menu"))closeDrop()});
+["trust","ai","lab"].forEach(function(n){$("p-"+n).onclick=function(){send("panel",{name:S.panel===n?"":n})}});
 $("star").onclick=function(){send("bookmark")};
 /* ---- address bar: suggestions, instant answers, emoji, shortcut list, voice, smart paste ---- */
 var omniList=[],omniSel=-1,omniSeq=0,omniTimer=0,omniWx=null,omniData={h:[],b:[],k:[]};
@@ -363,7 +391,8 @@ function applyFlags(){
   document.body.classList.toggle("vert",!!U.vertical);
   document.body.classList.toggle("tabbot",U.tabPos==="bottom"&&!U.vertical);
   $("exts").style.display=U.exts===false?"none":"flex";
-  ["p-dl","p-trust","p-ai","p-lab","b-quick","b-easy"].forEach(function(id){$(id).style.display=HID.indexOf(id)>=0?"none":""});
+  $("b-tabs").innerHTML=icon(U.vertical?"tabsh":"sidebar",18);wcFill();
+  ["p-dl","p-trust","p-ai","p-lab","b-quick","b-easy","b-tabs"].forEach(function(id){$(id).style.display=HID.indexOf(id)>=0?"none":""});
   drawTabs();drawBm();drawExts();reportHeight();
 }
 window.addEventListener("spsui",applyFlags);
@@ -387,13 +416,14 @@ $("bmbar").addEventListener("click",function(e){
 $("bmbar").addEventListener("auxclick",function(e){var b=e.target.closest(".bm");if(b&&b.dataset.u&&e.button===1){e.preventDefault();send("openUrl",{url:b.dataset.u,bg:true})}});
 function loadBm(){store.get("bookmarks",[]).then(function(v){BM=Array.isArray(v)?v:[];drawBm()}).catch(function(){})}
 var bmT=0;sps.on("state",(function(prev){return function(s){if(prev)prev(s);clearTimeout(bmT);bmT=setTimeout(loadBm,250)}})(sps.handlers.state));
-function xBtn(x){return'<button class="xb'+(x.enabled?'':' off')+'" data-x="'+esc(x.id)+'" title="'+esc(x.name)+'" aria-label="'+esc(x.name)+'">'+SPSFav.letter(x.name||"?",20)+'</button>'}
+function xIco(x,n){return x.icon?'<img class="xic" width="'+n+'" height="'+n+'" alt="" src="'+esc(x.icon)+'" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{innerHTML:SPSFav.letter(this.dataset.n,'+n+')}))" data-n="'+esc(x.name||"?")+'">':SPSFav.letter(x.name||"?",n)}
+function xBtn(x){return'<button class="xb'+(x.enabled?'':' off')+'" data-x="'+esc(x.id)+'" title="'+esc(x.name)+'" aria-label="'+esc(x.name)+'">'+xIco(x,20)+'</button>'}
 /* The extensions area: every pinned extension has its own button; with two or more extensions that are not pinned they all live behind ONE puzzle button (with a count). */
 function drawExts(){
   var U=window.SPS_UI||{},pin=U.pinned||[],box=$("exts");
   if(U.exts===false){box.innerHTML="";return}
   var shown=U.extOverflow===false?EXT.slice():EXT.filter(function(x){return pin.indexOf(x.id)>=0});
-  if(!pin.length&&EXT.length===1)shown=EXT.slice();
+  if(EXT.length===1&&U.extOverflow!==false)shown=EXT.slice();   /* one extension: its own icon; two or more: ONE puzzle button with a list */
   var multi=EXT.length>1&&U.extOverflow!==false;
   box.innerHTML=shown.map(xBtn).join("")+'<span class="xw"><button class="btn-i" id="xall" title="Extensions" aria-label="Extensions" data-i="puzzle"></button>'+(multi?'<span class="xn">'+EXT.length+'</span>':'')+'</span>';
   fillIcons(box);
@@ -407,7 +437,7 @@ function xDrop(list){
   h+=list.length?list.map(function(x){
     var on=!!x.enabled,pinned=pin.indexOf(x.id)>=0,run=x.custom&&x.run==="click"&&on;
     var b=function(a,ic,t,extra){return'<button class="xi'+(extra||'')+'" data-a="'+a+'" data-id="'+esc(x.id)+'" title="'+t+'" aria-label="'+t+'">'+(ic?icon(ic,15):'')+'</button>'};
-    return'<div class="it xr'+(on?'':' off')+'" style="cursor:default">'+SPSFav.letter(x.name||"?",24)+
+    return'<div class="it xr'+(on?'':' off')+'" data-a="xopen" data-id="'+esc(x.id)+'" style="cursor:pointer">'+xIco(x,24)+
       '<span class="xt"><b>'+esc(x.name)+'</b><small>'+esc(x.version||"")+(x.custom?' · written here':(x.source==="store"?' · Web Store':''))+(on?'':' · off')+'</small>'+
       (x.description?'<em>'+esc(x.description)+'</em>':'')+(x.note?'<em class="warn">'+esc(x.note)+'</em>':'')+'</span>'+
       '<span class="xa">'+(run?b("xrun","play","Run on this page"):'')+(U.extOverflow===false?'':b("xpin","pin",pinned?"Unpin from the toolbar":"Pin to the toolbar",pinned?' on':''))+(x.custom?b("xedit","edit","Edit"):'')+b("xdel","trash","Remove")+
@@ -463,6 +493,10 @@ $("drop").addEventListener("click",function(e){
   if(dropKind==="lock"){if(a.dataset.a==="lockoff"){closeDrop();sps.send("lockdownOff",{})}return}
   if(dropKind==="cbh"){var ca=a.dataset.a;if(ca==="cbc"){CBH=[];closeDrop();return}if(ca==="cbu"){var cv=CBH[+a.dataset.n];if(cv){try{navigator.clipboard.writeText(cv)}catch(er){}CBLAST=cv;closeDrop();send("notice",{text:"Copied again",tip:"",bad:false})}return}if(ca==="cbx"){CBH.splice(+a.dataset.n,1);showClipHistory();return}return}
   if(dropKind==="bmf"&&a.dataset.a==="bmo"){closeDrop();send("navigate",{text:a.dataset.u});return}
+  if(dropKind==="page"&&a.dataset.a==="pgx"){closeDrop();return}
+  if(dropKind==="page"&&a.dataset.a==="pgtab"){var pu=a.dataset.u;closeDrop();if(pu)send("openInTab",{url:pu});return}
+  if(dropKind==="extpop"&&a.dataset.a==="xmore"){e.preventDefault();var xm=EXT.filter(function(y){return y.id===a.dataset.id})[0];closeDrop();if(xm)xDrop([xm]);return}
+  if(dropKind==="ext"&&a.dataset.a==="xopen"){e.preventDefault();var xo2=EXT.filter(function(y){return y.id===a.dataset.id})[0];closeDrop();if(xo2){if(xo2.enabled!==false&&!xo2.custom)openExtPop(xo2);else xDrop([xo2])}return}
   if(dropKind==="ext"){e.preventDefault();var id=a.dataset.id,U=window.SPS_UI||{},pin=(U.pinned||[]).slice(),act=a.dataset.a;
     if(act==="xtog")send("extToggle",{id:id,enabled:a.dataset.on!=="1"}).then(function(){loadExt();closeDrop()});
     else if(act==="xpin"){var i=pin.indexOf(id);if(i>=0)pin.splice(i,1);else pin.push(id);send("setSetting",{key:"pinned_extensions",value:pin}).then(function(){closeDrop()})}

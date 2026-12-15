@@ -128,6 +128,10 @@ if(user&&!user.value)set(user,U);if(!pw.value)set(pw,P)})()JS";
 }  // namespace
 
 // ───────────────────────── contexts / profiles ─────────────────────────
+std::map<std::string, CefRefPtr<CefRequestContext>>& Shell::GlobalContexts() {
+  static std::map<std::string, CefRefPtr<CefRequestContext>> m;
+  return m;
+}
 CefRefPtr<CefRequestContext> Shell::ContextFor(bool priv, const std::string& profile) {
   if (!priv && profile.empty()) return nullptr;  // global (Default profile)
   const std::string key = priv ? "private" : "p:" + profile;
@@ -1094,8 +1098,8 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     CefRefPtr<CefValue> v = store_.Get("profiles");
     std::string o = "[\"Default\"";
     if (v && v->GetType() == VTYPE_LIST) for (size_t i = 0; i < v->GetList()->GetSize(); ++i) o += "," + JsonEscape(v->GetList()->GetString(i));
-    CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-    return ok("{\"profiles\":" + o + "],\"active\":" + JsonEscape(st->HasKey("profile") && !st->GetString("profile").empty() ? st->GetString("profile").ToString() : "Default") + "}");
+    auto OpenList = []() { std::string r = "["; bool f = true; for (const std::string& n : Shell::OpenProfiles()) { r += (f ? "" : ",") + JsonEscape(n); f = false; } return r + "]"; };
+    return ok("{\"profiles\":" + o + "],\"active\":" + JsonEscape(ProfileName()) + ",\"open\":" + OpenList() + ",\"picker\":" + (picker_ ? "true" : "false") + "}");
   }
   if (cmd == "profileCreate") {
     const std::string n = Str(m, "name");
@@ -1109,14 +1113,14 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     store_.Set("profiles", nv);
     return ok();
   }
+  if (cmd == "winCtl") return ok(WindowCtl(Str(m, "op")));
   if (cmd == "openProfilePicker") { OpenProfilePicker(); return ok(); }
   if (cmd == "profileSwitch") {
     const std::string n = Str(m, "name");
     if (n != "Default" && !SafeProfile(n)) return fail(400, "bad name");
-    store_.Dict("settings")->SetString("profile", n == "Default" ? "" : n);
-    store_.Save();
-    if (picker_) { PickerDone(); return ok(); }   // chosen in the profile picker window
-    OpenTab("");  // a fresh tab in that profile (each profile has its own cookies, logins and cache)
+    if (picker_) { PickerDone(n); return ok(); }   // chosen in the profile picker window
+    // from a normal window: the profile opens in its own window (or comes forward when it is open already)
+    OpenProfileWindow(n);
     return ok();
   }
 

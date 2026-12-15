@@ -51,7 +51,7 @@ CATS = [  # id, title, [(sub title, [keys])]
  ("appearance", "Appearance and animations", [
   ("Theme", ["dark_mode", "follow_system_dark_mode", "theme", "accent_color", "custom_theme", "compact_mode", "font_size", "default_font_size", "min_font_size", "standard_font", "serif_font", "sans_serif_font", "fixed_font", "zoom_factor", "page_zoom_step", "per_site_zoom"]),
   ("Animations", ["animations", "reduce_motion", "dropdown_windows", "smooth_scroll", "smooth_tab_switch", "reduce_motion", "flags_reduce_ui_animations", "flags_smooth_scrolling"]),
-  ("Window", ["vertical_tabs", "tab_position", "sidebar_visible", "sidebar_width", "sidebar_bookmarks_tree", "show_bookmarks_bar", "show_status_bar", "show_tab_count", "immersive_fullscreen", "toolbar_customizable", "extensions_toolbar_visible", "ext_toolbar_overflow", "focus_mode", "split_view_enabled", "touch_mode"]),
+  ("Window", ["custom_titlebar", "pages_in_dropdown", "vertical_tabs", "tab_position", "sidebar_visible", "sidebar_width", "sidebar_bookmarks_tree", "show_bookmarks_bar", "show_status_bar", "show_tab_count", "immersive_fullscreen", "toolbar_customizable", "extensions_toolbar_visible", "ext_toolbar_overflow", "focus_mode", "split_view_enabled", "touch_mode"]),
  ]),
  ("tabs", "Tabs and navigation", [
   ("Tabs", ["enable_tab_groups", "tab_grouping_auto", "tab_emoji_favicon", "tab_tooltip_full_url", "tab_preview_hover", "double_click_tab_close", "middle_click_new_tab", "scroll_tabs_with_wheel", "tab_audio_indicator", "tab_audio_waveform", "color_per_tab", "open_links_in_background", "open_bookmarks_in_background", "confirm_before_close", "confirm_on_form_close", "confirm_bulk_tab_actions", "close_duplicate_keep_active", "bulk_reload_skips_about_pages", "tab_sort_ignores_prefix_icons", "copy_tabs_include_incognito", "clipboard_multi_url_open_limit", "markdown_export_include_titles", "auto_bookmark_folder_prefix"]),
@@ -106,7 +106,7 @@ for pk, (grp, dv) in py.items():
     settings[k] = {"key": k, "py": pk, "def": dv, "kind": kind_of(dv), "ver": {"DEFAULT_SETTINGS": "v28", "_V29_EXTRA": "v29", "_V32_EXTRA": "v32", "_V33_EXTRA": "v33", "_V34_EXTRA": "v34"}.get(grp, "")}
 # settings only the CEF edition has
 CEF_DEFAULT_OVERRIDE = {"download_path": "", "newtab_show_weather_widget": True, "newtab_classic_white": True, "https_only": True, "search_engine": "https://duckduckgo.com/?q="}   # stronger / URL-valued defaults than the Python browser
-CEF_ONLY = {"memory_watchdog": True, "memory_watchdog_limit_mb": 0, "ask_download_location": False, "https_only": True, "block_double_extension_downloads": True, "agent_enabled": False, "ai_url": "http://127.0.0.1:11434/v1", "ai_model": "llama3.2",
+CEF_ONLY = {"custom_titlebar": True, "pages_in_dropdown": True, "memory_watchdog": True, "memory_watchdog_limit_mb": 0, "ask_download_location": False, "https_only": True, "block_double_extension_downloads": True, "agent_enabled": False, "ai_url": "http://127.0.0.1:11434/v1", "ai_model": "llama3.2",
             "proxy_mode": "system", "proxy_server": "", "tab_sleep_minutes": 15, "secure_dns": False, "adblock": True, "dns_over_https_url": "https://cloudflare-dns.com/dns-query",
             "sandbox_level": "high", "sandbox_file_monitor": True, "sandbox_scrub_env": True, "sandbox_temp_jail": True, "sandbox_ask_new_programs": True, "sandbox_job_limits": True,
             "sandbox_linux_bwrap": True, "sandbox_net_isolation": False, "sandbox_block_child_processes": True,

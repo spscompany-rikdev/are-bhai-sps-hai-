@@ -45,7 +45,7 @@ document.addEventListener("click",function(){toastOff()},true);document.addEvent
 function toastOff(){var e=$("toast");if(e){e.classList.remove("on");e.style.display="none";clearTimeout(toast.t)}}
 var TABS=[["menu","Menu","dots"],["privacy","Privacy","shield"],["downloads","Downloads","download"],["passwords","Passwords","key"],["history","History","history"],["bookmarks","Bookmarks","bookmark"],["reading","Reading list","book"],["more","More","layers"],["trust","Trust","lock"],["ai","AI","spark"],["lab","Lab","wrench"],["auto","Automate","zap"],["settings","Settings","sliders"]];
 var cur="menu",STATE={},SET={},LAB=null;
-$("close").onclick=function(){send("panel",{name:""})};
+$("close").onclick=function(){if(window.parent!==window){parent.postMessage({spsmenu:"close"},"*");return}send("panel",{name:""})};
 function nav(){$("nav").innerHTML=TABS.map(function(t){return'<button data-p="'+t[0]+'" class="'+(t[0]===cur?'on':'')+'">'+icon(t[2],15)+t[1]+'</button>'}).join("")}
 $("nav").onclick=function(e){var b=e.target.closest("button");if(b)show(b.dataset.p)};
 sps.on("panel",function(n){if(n)show(n)});

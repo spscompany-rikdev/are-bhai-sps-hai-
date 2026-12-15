@@ -4,7 +4,6 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")  # same C runtime as CEF (/MT) and the Rust library (crt-static)
-  add_compile_definitions(NOMINMAX)
 endif()
 
 set(SPS_VERSION "0.1.0" CACHE STRING "SPS Browser version")

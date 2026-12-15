@@ -24,6 +24,7 @@ bool OsProtect(const std::string& plain, std::string* wrapped);
 bool OsUnprotect(const std::string& wrapped, std::string* plain);
 bool OpenInOtherBrowser(const std::string& url);   // Chrome, Edge, Brave, Chromium or Firefox if one is installed (false if none)
 bool ReadFileText(const std::string& utf8_path, size_t max_bytes, std::string* out);   // whole file (false when missing or bigger than max_bytes)
+bool SetClipboardText(const std::string& utf8);   // puts text on the system clipboard (false when the OS gives no way)
 int TotalRamMb();                               // RAM of this computer in MB (0 when unknown)
 int AvailRamMb();                               // RAM that is free for programs right now, in MB (0 when unknown)
 int CpuCount();                                 // logical processors (at least 1)

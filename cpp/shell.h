@@ -198,8 +198,24 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb, Tab* t);
   void NewWindow(const std::string& url);
   bool PreparePicker();                                  // loads the store; true when the profile picker window must come first
-  void StartPickerThen(std::function<void()> go);        // shows the picker window, then runs |go| (creates the main window in the chosen profile)
-  void PickerDone();
+  void StartPickerThen(std::function<void(const std::string&)> go);
+  void SetProfile(const std::string& p) { profile_ = p == "Default" ? "" : p; profile_set_ = true; }
+  std::string ProfileName();                             // "Default" or the profile of this window
+  static std::vector<std::string> OpenProfiles();        // profiles that already have a window
+  void OpenProfileWindow(const std::string& name);       // that profile in its own window (forward when already open)
+  bool ProfilesLeftToOpen();                             // more than one profile exists and one of them has no window
+  bool ShowInDropdown(const std::string& file_url, const std::string& title, const std::string& tab_url);   // false = open a tab instead
+  bool force_tab_ = false;
+  void OpenSearchTab(const std::string& text);
+  void InspectAt(CefRefPtr<CefBrowser> b, int x, int y);   // DevTools, with that element selected
+  bool Frameless();                                      // custom title bar: the tab strip carries the window buttons
+  void SetDragRegions(CefRefPtr<CefBrowser> b, const std::vector<CefDraggableRegion>& regions);
+  std::string WindowCtl(const std::string& op);
+  void OpenPopupWindow(CefRefPtr<CefBrowserView> popup);
+  bool IsPopupWinBrowser(CefRefPtr<CefBrowser> b) { return b && popup_wins_.count(b->GetIdentifier()) > 0; }
+  void PopupBrowserClosed(CefRefPtr<CefBrowser> b);
+  bool FocusProfileWindow(const std::string& name);      // brings the window of that profile forward; false when none        // shows the picker window, then runs |go| (creates the main window in the chosen profile)
+  void PickerDone(const std::string& profile);
   void AiHttpEmit(const std::string& json) { EmitTo(panel_view_, "aihttp", json); }   // answers of the local AI engine reach the panel here
   void OpenProfilePicker();                              // "Switch profile": the picker window again, a tab opens in the chosen profile
   void MoveTabToNewWindow(int id);
@@ -283,6 +299,13 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string agent_error_;
   std::vector<Tab> tabs_;
   std::map<int, DevCb> dev_pending_;
+  // sign-in pop-ups (OAuth) open as their own small window, like in Chrome
+ public:
+  struct NextPopup { bool window = false; int w = 520, h = 680; } next_popup_;
+ private:
+  std::map<int, CefRefPtr<CefWindow>> popup_wins_;   // browser id -> its window
+  std::string profile_;                   // profile of this window (empty = Default); profile_set_ false = follow the stored default
+  bool profile_set_ = false;
   bool picker_ = false;                   // this window is the small "Who is using SPS Browser?" window
   long long window_close_until_ms_ = 0;   // set while the whole window is being closed (see Client::DoClose)
   long long no_window_close_until_ms_ = 0;   // closing a tab must never close the window (see DetachAndClose)
@@ -295,8 +318,10 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool notice_bad_ = false;
   // features
  public:
-  struct Dl { uint32_t id = 0; std::string name, url, path, state = "progress"; int percent = 0; long long bytes = 0, total = 0; CefRefPtr<CefDownloadItemCallback> cb; std::string scan; bool trusted = false, held = false, queued = false; std::string verdict; };
+  struct Dl { uint32_t id = 0; std::string name, url, path, state = "progress"; int percent = 0; long long bytes = 0, total = 0; CefRefPtr<CefDownloadItemCallback> cb; std::string scan; bool trusted = false, held = false, queued = false; std::string verdict, why; };
   std::vector<Dl> downloads_;
+  std::set<std::string> dl_retry_;               // urls retried once through the native Save-as box after a failed automatic save
+  std::string target_for_;
   // shell_downloads.cc
   struct BigDl { CefRefPtr<CefBeforeDownloadCallback> cb; Dl dl; std::string path; bool ask = false; };
   void DownloadBegin(BigDl b);                    // limits, location, queue; called once the download is allowed
@@ -358,7 +383,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool pw_pending_ = false;
   struct PendingPerm { std::string origin, label; bool media = false, priv = false; std::function<void(bool)> decide; } pending_perm_;
   bool perm_pending_ = false;
-  std::map<std::string, CefRefPtr<CefRequestContext>> contexts_;
+  static std::map<std::string, CefRefPtr<CefRequestContext>>& GlobalContexts();
+  std::map<std::string, CefRefPtr<CefRequestContext>>& contexts_ = GlobalContexts();   // one context per profile for the whole process, shared by every window
   std::vector<std::string> closed_urls_;
   std::vector<std::pair<std::string, std::string>> closed_info_;   // (title, url) of the same closed tabs, for the Recently closed list
   std::map<std::string, bool> bank_cache_;

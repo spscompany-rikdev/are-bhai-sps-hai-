@@ -65,3 +65,21 @@
 - Windows build fix: `std::max` in platform_win.cc collided with the `max` macro of windows.h on MSVC (C2589); now `(std::max)` and `NOMINMAX` is defined for every Windows target in CMakeLists.txt.
 - AI: the engine (llama-server) can now be fetched from inside the browser (`aiInstallEngine`, official llama.cpp release; asks once); AI logo is the browser logo; install_ai.py also knows the older "avx2" Windows asset name.
 - Web Store button: own `__spsStoreCmd` bridge so it works even when the page guard is off.
+
+## v46
+- Downloads: a failed download now says why ("Failed · no permission to write in the Downloads folder" ...), the reason is written to the error log, and when the automatic save fails for a file reason the system Save-as box opens once so the user can pick a folder that works.
+- Profiles: every window has its own profile (several profiles at the same time). Starting the exe again shows the picker with the profiles that are already open greyed out; choosing one opens a new window in that profile (the first keeps running). Menu "Switch profile" does the same. One request context per profile for the whole process.
+- Extensions: popup page text `__MSG_x__` is substituted (name, HTML); real extension icon in the toolbar and lists (from manifest icons); one extension = its own icon, two or more = ONE puzzle button with a list (click a row to open its popup); "Manage" footer in the popup.
+- Chrome Web Store: the page button label ("Add to Chrome"/"Remove from Chrome") is now rewritten through shadow DOM too, polled every 0.9 s; the "Switch to Chrome" banner is hidden.
+- Sign-in: window.open() with a size, and known OAuth addresses (Google, Microsoft, GitHub, Facebook, Discord, ...) open in their own small window (opener kept). The user agent no longer loses its "Chrome/<version>" token (user_agent_product removed), which is what made Google show "this browser may not be secure".
+- Themes: the setting `theme` only allowed 7 names, so Violet/Graphite/Mint/Gold/Paper were rejected; all are allowed now plus "Custom". Every theme is a full palette (anim.js), the Theme store shows real previews, and "Make your own theme" has 6 colour pickers, live preview, dark flag, copy/paste theme code.
+
+## v47 (includes v46)
+- Title bar like Chrome: the tab strip is the title bar and carries minimise / maximise / close (setting `custom_titlebar`, restart needed; standard Windows title bar when off). With vertical tabs or tabs at the bottom the buttons move to the end of the toolbar.
+- Toolbar button to switch between horizontal and vertical tabs.
+- Our own pages (themes, help, tools ...) open as a drop-down under the toolbar (setting `pages_in_dropdown`), with "Open in a tab".
+- New-tab background picker: categories, 80 built-in pictures (planets, birds, mountains, ocean, galaxy, forest, desert, city, aurora, abstract), "Upload from this computer" (saved in the profile folder), Default; the build downloads public-domain photos (tools/fetch_wallpapers.py, credits in docs/WALLPAPER_CREDITS.md).
+- Profile picker is shown at every start, also with a single profile (setting profile_picker_on_start).
+- The 3-dot menu is a drop-down (panel.html in a scrolling frame under the toolbar). Settings and all our sps:// pages now open as drop-downs too (`pages_in_dropdown`); "Open in a tab" still available. Only sign-in pop-ups, the profile picker and DevTools get windows.
+- No sound on YouTube: the audio handler captured every stream and played nothing (GetAudioParameters returned true). Now false, sound plays; the tab sound indicator no longer updates.
+- Right-click menu like Chrome (page / link / image / video / selection / text field) with Inspect opening DevTools on the clicked element, View page source, copy link, save as, search the selection. `platform::SetClipboardText`.
