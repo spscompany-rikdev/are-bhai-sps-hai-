@@ -45,7 +45,7 @@ function opts(){var o={paper:$("paper").value,paper_w:+$("pw").value,paper_h:+$(
  if($("dest").value!=="pdf")o.printer=$("dest").value==="default"?"":$("dest").value;return o}
 function say(s,bad){$("fr").classList.add("hide");$("msg").classList.remove("hide");$("msg").textContent=s;if(bad)$("msg").style.color="#ffb4b4"}
 function preview(){clearTimeout(t);t=setTimeout(function(){say("Loading preview…");var o=opts();send("printPreview",o).then(function(r){if(r&&r.ok&&r.url){$("fr").src=r.url+"#toolbar=0&navpanes=0";$("fr").classList.remove("hide");$("msg").classList.add("hide")}else say(r&&r.message||"No preview",true)}).catch(function(e){say(e.message,true)})},350)}
-function sync(){var pdf=$("dest").value==="pdf";$("go").textContent="Save PDF";$("rowcopies").classList.toggle("hide",pdf);$("rowcolor").classList.toggle("hide",pdf);$("rowduplex").classList.toggle("hide",pdf);
+function sync(){var pdf=$("dest").value==="pdf";$("go").textContent=pdf?"Save PDF":"Print";$("printBtn").classList.toggle("hide",!pdf);$("rowcopies").classList.toggle("hide",pdf);$("rowcolor").classList.toggle("hide",pdf);$("rowduplex").classList.toggle("hide",pdf);
  $("pages").classList.toggle("hide",$("pgsel").value!=="range");$("rowcp").classList.toggle("hide",$("paper").value!=="custom");$("rowcm").classList.toggle("hide",$("mar").value!=="custom");$("scale").classList.toggle("hide",$("scsel").value!=="c");
  $("rowarea").classList.toggle("hide",!info.area&&false);$("usearea").disabled=!info.area;
  if(info.area){var ap=info.area.split(",");$("areatip").textContent=ap.length===4?ap[2]+"×"+ap[3]+" px":"Selected";}else{$("areatip").textContent=""}
@@ -55,7 +55,7 @@ function sync(){var pdf=$("dest").value==="pdf";$("go").textContent="Save PDF";$
 $("cancel").onclick=function(){send("printClose")};
 $("sys").onclick=function(){send("printSystem")};
 $("pick").onclick=function(){send("printArea")};
-$("go").onclick=function(){$("go").disabled=true;send("printSave",opts()).then(function(r){$("go").disabled=false;if(r&&r.ok){$("tip").textContent=r.message||("Saved: "+r.path);setTimeout(function(){send("printClose")},900)}else $("tip").textContent=(r&&r.message)||"Failed"}).catch(function(e){$("go").disabled=false;$("tip").textContent=e.message})};
+$("go").onclick=function(){var pdf=$("dest").value==="pdf";$("go").disabled=true;send(pdf?"printSave":"printDevice",opts()).then(function(r){$("go").disabled=false;if(r&&r.ok){$("tip").textContent=r.message||("Saved: "+r.path);if(pdf)setTimeout(function(){send("printClose")},900)}else $("tip").textContent=(r&&r.message)||"Failed"}).catch(function(e){$("go").disabled=false;$("tip").textContent=e.message})};
 $("printBtn").onclick=function(){$("printBtn").disabled=true;send("printDevice",opts()).then(function(r){$("printBtn").disabled=false;if(r&&r.ok){$("tip").textContent=r.message||"Sent to printer"}else $("tip").textContent=(r&&r.message)||"Failed"}).catch(function(e){$("printBtn").disabled=false;$("tip").textContent=e.message})};
 sps.on("printArea",function(a){info.area=a||"";$("usearea").checked=!!info.area;sync();preview()});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")send("printClose");if(e.key==="Enter"&&e.target.tagName!=="TEXTAREA"&&!e.target.matches("button"))$("go").click()});
