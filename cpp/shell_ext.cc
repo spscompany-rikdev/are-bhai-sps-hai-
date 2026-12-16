@@ -78,9 +78,24 @@ const char* kPopupShim = R"SHIM((function () {
     runtime: {
       id: ID, getManifest: function () { return MAN; }, getURL: function (p) { return BASE + String(p || '').replace(/^\//, ''); },
       get lastError() { return lastErr; },
-      sendMessage: function () { var a = [].slice.call(arguments), f = typeof a[a.length - 1] === 'function' ? a.pop() : null; return cb(call('msg', { m: a[a.length > 1 && typeof a[0] === 'string' ? 1 : 0] }), f); },
+      sendMessage: function () {
+        var a = [].slice.call(arguments), f = typeof a[a.length - 1] === 'function' ? a.pop() : null;
+        var m = a[a.length > 1 && typeof a[0] === 'string' ? 1 : 0];
+        if (window.__spsBgBus) {
+          return cb(new Promise(function (res) {
+            var done = false, r = function (v) { if (!done) { done = true; res(v); } };
+            try { window.__spsBgBus.dispatch(m, { id: ID, url: location.href }, r); } catch (e) { r(undefined); }
+            setTimeout(function () { r(undefined); }, 400);
+          }), f);
+        }
+        return cb(call('msg', { m: m }), f);
+      },
       onMessage: ev(), onConnect: ev(), onInstalled: ev(), onStartup: ev(), onMessageExternal: ev(),
-      connect: function () { return { postMessage: function () { }, disconnect: function () { }, onMessage: ev(), onDisconnect: ev(), name: '' }; },
+      connect: function (info) {
+        var port = { postMessage: function (m) { if (window.__spsBgBus) window.__spsBgBus.portMsg(port, m); }, disconnect: function () { port.onDisconnect._fire(port); }, onMessage: ev(), onDisconnect: ev(), name: (info && info.name) || '' };
+        if (window.__spsBgBus) setTimeout(function () { window.__spsBgBus.connect(port); }, 0);
+        return port;
+      },
       openOptionsPage: function (f) { return cb(call('options'), f); }, getPlatformInfo: function (f) { return cb(Promise.resolve({ os: 'win', arch: 'x86-64' }), f); },
       setUninstallURL: noop, reload: function () { location.reload(); }, getContexts: function (o, f) { if (typeof o === 'function') { f = o; } return cb(Promise.resolve([]), f); }
     },
@@ -99,7 +114,10 @@ const char* kPopupShim = R"SHIM((function () {
     permissions: { contains: function (p, f) { return cb(Promise.resolve(true), f); }, request: function (p, f) { return cb(Promise.resolve(true), f); }, getAll: function (f) { return cb(Promise.resolve({ permissions: [], origins: [] }), f); }, onAdded: ev(), onRemoved: ev() },
     scripting: { executeScript: function () { return Promise.resolve([]); }, insertCSS: noop, removeCSS: noop },
     extension: { getURL: function (p) { return BASE + String(p || '').replace(/^\//, ''); }, getBackgroundPage: function (f) { return cb(Promise.resolve(null), f); }, isAllowedIncognitoAccess: function (f) { return cb(Promise.resolve(false), f); } },
-    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); }, getSessionRules: function (f) { return cb(Promise.resolve([]), f); }, isRegexSupported: function (r, f) { return cb(Promise.resolve({ isSupported: true }), f); } },
+    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, updateSessionRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); }, getSessionRules: function (f) { return cb(Promise.resolve([]), f); }, isRegexSupported: function (r, f) { return cb(Promise.resolve({ isSupported: true }), f); }, MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES: 30000, RuleActionType: { BLOCK: 'block', ALLOW: 'allow', REDIRECT: 'redirect', MODIFY_HEADERS: 'modifyHeaders', UPGRADE_SCHEME: 'upgradeScheme' }, ResourceType: { MAIN_FRAME: 'main_frame', SUB_FRAME: 'sub_frame', SCRIPT: 'script', IMAGE: 'image', XMLHTTPREQUEST: 'xmlhttprequest', OTHER: 'other' } },
+    downloads: { search: function (q, f) { return cb(Promise.resolve([]), f); }, download: function (o, f) { return cb(Promise.resolve(1), f); }, onChanged: ev() },
+    bookmarks: { getTree: function (f) { return cb(Promise.resolve([]), f); }, getRecent: function (n, f) { return cb(Promise.resolve([]), f); } },
+    history: { search: function (q, f) { return cb(Promise.resolve([]), f); } },
     webNavigation: { onCommitted: ev(), onCompleted: ev(), onBeforeNavigate: ev(), getAllFrames: function (o, f) { return cb(Promise.resolve([]), f); } },
     webRequest: { onBeforeRequest: ev(), onCompleted: ev(), onErrorOccurred: ev(), onHeadersReceived: ev(), onBeforeSendHeaders: ev() },
     alarms: { create: noop, clear: noop, get: noop, getAll: function (f) { return cb(Promise.resolve([]), f); }, onAlarm: ev() },
@@ -130,10 +148,10 @@ const char* kPopupShim = R"SHIM((function () {
         var opts = (MAN.options_ui && MAN.options_ui.page) || MAN.options_page || '';
         b.style.cssText = 'margin:0;padding:18px;font:13.5px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:#f8fafc;color:#0f172a';
         b.innerHTML = '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px">' +
-          '<div style="font-weight:700;font-size:15px;margin-bottom:4px">' + String(MAN.name || ID).replace(/</g, '&lt;') + '</div>' +
+          '<div style="font-weight:700;font-size:15px;margin-bottom:4px">' + String((/^__MSG_(.+)__$/.test(MAN.name || '') ? msg(RegExp.$1) : '') || MAN.name || ID).replace(/</g, '&lt;') + '</div>' +
           '<div style="font-size:12px;color:#64748b;margin-bottom:10px">v' + String(MAN.version || '1.0').replace(/</g, '&lt;') + '</div>' +
-          '<div style="font-size:13px;color:#334155;margin-bottom:12px">' + (MAN.description ? String(MAN.description).replace(/</g, '&lt;') + '<br><br>' : '') +
-          'This extension popup requires a background service worker (Manifest V3) which SPS Browser isolates for security. Content scripts and ad/tracker rules remain active.</div>' +
+          '<div style="font-size:13px;color:#334155;margin-bottom:12px">' + (function () { var d = MAN.description || ''; if (/^__MSG_(.+)__$/.test(d)) d = msg(RegExp.$1) || d; return d ? String(d).replace(/</g, '&lt;') + '<br><br>' : ''; })() +
+          'Extension background rules and content scripts are active in SPS Browser.</div>' +
           (errs.length ? '<div style="font-size:11.5px;color:#b91c1c;background:#fef2f2;padding:8px;border-radius:8px;margin-bottom:12px">' + String(errs[0]).replace(/</g, '&lt;') + '</div>' : '') +
           '<div style="display:flex;gap:8px">' +
           (opts ? '<button id="__sps_opt" style="padding:7px 12px;border-radius:8px;border:0;background:#1a73e8;color:#fff;font-weight:600;cursor:pointer">Open Options</button>' : '') +
@@ -665,9 +683,47 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     std::string shim = kPopupShim;
     auto put = [&](const char* k, const std::string& v) { const size_t at = shim.find(k); if (at != std::string::npos) shim.replace(at, strlen(k), v); };
     put("@ID@", JsonEscape(id));
-    put("@MAN@", CefWriteJSON(mv, JSON_WRITER_DEFAULT).ToString());
+    {
+      CefRefPtr<CefDictionaryValue> lm = man->Copy(false);
+      if (lm->HasKey("name") && lm->GetType("name") == VTYPE_STRING) {
+        std::string rn = lm->GetString("name").ToString();
+        if (rn.rfind("__MSG_", 0) == 0) { std::string r = ResolveMsg(dir, rn, locale); if (!r.empty()) lm->SetString("name", r); }
+      }
+      if (lm->HasKey("description") && lm->GetType("description") == VTYPE_STRING) {
+        std::string rd = lm->GetString("description").ToString();
+        if (rd.rfind("__MSG_", 0) == 0) { std::string r = ResolveMsg(dir, rd, locale); if (!r.empty()) lm->SetString("description", r); }
+      }
+      CefRefPtr<CefValue> lmv = CefValue::Create();
+      lmv->SetDictionary(lm);
+      put("@MAN@", CefWriteJSON(lmv, JSON_WRITER_DEFAULT).ToString());
+    }
     put("@MSG@", msgs);
     put("@BASE@", JsonEscape(root_base));
+    std::vector<std::string> bg_scripts;
+    if (man->HasKey("background") && man->GetType("background") == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> bg = man->GetDictionary("background");
+      if (bg->HasKey("service_worker") && bg->GetType("service_worker") == VTYPE_STRING) {
+        std::string sw = bg->GetString("service_worker").ToString();
+        if (ext::SafeRelativePath(sw)) bg_scripts.push_back(sw);
+      } else if (bg->HasKey("scripts") && bg->GetType("scripts") == VTYPE_LIST) {
+        CefRefPtr<CefListValue> bl = bg->GetList("scripts");
+        for (size_t i = 0; i < bl->GetSize(); ++i) {
+          std::string sc = bl->GetString(i).ToString();
+          if (ext::SafeRelativePath(sc)) bg_scripts.push_back(sc);
+        }
+      }
+    }
+    if (!bg_scripts.empty()) {
+      std::string bgh = "<!doctype html><html><head><meta charset=utf-8><script src=\"__sps_shim.js\"></script>"
+                        "<script>window.self=window;window.importScripts=function(){};"
+                        "if(window.parent&&window.parent!==window){window.chrome=window.parent.chrome;window.browser=window.parent.browser;"
+                        "window.parent.__spsBgBus={dispatch:function(m,snd,cb){chrome.runtime.onMessage._l.forEach(function(fn){try{fn(m,snd,cb)}catch(e){}})},connect:function(p){chrome.runtime.onConnect._l.forEach(function(fn){try{fn(p)}catch(e){}})},portMsg:function(p,m){p.onMessage._fire(m)}};}"
+                        "</script>";
+      for (const std::string& sc : bg_scripts) bgh += "<script src=\"" + sc + "\"></script>";
+      bgh += "<script>try{chrome.runtime.onInstalled._fire({reason:'install'});chrome.runtime.onStartup._fire()}catch(e){}</script></head><body></body></html>";
+      std::ofstream(dir + "/__sps_bg.html", std::ios::binary | std::ios::trunc) << bgh;
+      shim += "\n;(function(){try{var f=document.createElement('iframe');f.src='" + root_base + "__sps_bg.html';f.style.cssText='display:none;width:0;height:0;border:0';(document.documentElement||document.head).appendChild(f)}catch(e){}})();\n";
+    }
     std::ofstream(dir + "/__sps_shim.js", std::ios::binary | std::ios::trunc) << shim;
     // Strip restrictive <meta http-equiv="Content-Security-Policy"> tags that can block local shim/assets on file://
     {

@@ -340,7 +340,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool notice_bad_ = false;
   // features
  public:
-  struct Dl { uint32_t id = 0; std::string name, url, path, state = "progress"; int percent = 0; long long bytes = 0, total = 0; CefRefPtr<CefDownloadItemCallback> cb; std::string scan; bool trusted = false, held = false, queued = false; std::string verdict, why; };
+  struct Dl { uint32_t id = 0; std::string name, url, path, state = "progress"; int percent = 0; long long bytes = 0, total = 0, prev_bytes = 0, prev_ms = 0, speed_bps = 0, eta_sec = -1; CefRefPtr<CefDownloadItemCallback> cb; std::string scan; bool trusted = false, held = false, queued = false; std::string verdict, why; };
   std::vector<Dl> downloads_;
   std::set<std::string> dl_retry_;               // urls retried once through the native Save-as box after a failed automatic save
   std::string target_for_;

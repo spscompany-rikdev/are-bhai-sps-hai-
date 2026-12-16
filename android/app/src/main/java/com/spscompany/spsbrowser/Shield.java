@@ -9,8 +9,8 @@ final class Shield {
 
     private static final String[] PARAMS = {
             "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id", "fbclid", "gclid", "dclid", "gbraid", "wbraid",
-            "msclkid", "yclid", "mc_eid", "igshid", "_hsenc", "_hsmi", "mkt_tok", "vero_id", "twclid", "ttclid", "li_fat_id",
-            "oly_anon_id", "oly_enc_id", "ref_src", "ref_url"};
+            "msclkid", "yclid", "mc_eid", "mc_cid", "igshid", "_hsenc", "_hsmi", "mkt_tok", "vero_id", "twclid", "ttclid", "li_fat_id",
+            "oly_anon_id", "oly_enc_id", "ref_src", "ref_url", "_ga", "_gl", "irclickid", "s_kwcid", "wickedid", "si"};
 
     private static boolean isTracking(String name) {
         String n = name.toLowerCase(Locale.ROOT);
@@ -67,5 +67,31 @@ final class Shield {
     static boolean isThirdParty(String pageHost, String reqHost) {
         if (pageHost == null || reqHost == null) return true;
         return !site(pageHost).equals(site(reqHost));
+    }
+
+    private static final String[] CNAME_SUBS = {
+            "metrics.", "smetrics.", "telemetry.", "pixel.", "pixels.", "beacon.", "beacons.",
+            "analytics.", "adservice.", "trk.", "collect.", "omtrdc.", "eulerian.", "pardot.", "marketo.", "clicktrack."
+    };
+
+    /** Detects first-party CNAME-cloaked tracker/telemetry subdomains. */
+    static boolean isTrackerSubdomain(String reqHost, String pageHost) {
+        if (reqHost == null || reqHost.isEmpty()) return false;
+        String r = reqHost.toLowerCase(Locale.ROOT);
+        if (pageHost != null && r.equals(pageHost.toLowerCase(Locale.ROOT))) return false;
+        for (String p : CNAME_SUBS) if (r.startsWith(p)) return true;
+        return false;
+    }
+
+    private static final String[] BEACON_PATHS = {
+            "/collect?", "/gtag/js", "/gtm.js", "/fbevents.js", "/analytics.js", "/tr?id=", "/pixel?", "/beacon?"
+    };
+
+    /** Detects common third-party tracking beacon / telemetry script URLs. */
+    static boolean isTrackingBeaconUrl(String url) {
+        if (url == null) return false;
+        String u = url.toLowerCase(Locale.ROOT);
+        for (String bp : BEACON_PATHS) if (u.contains(bp)) return true;
+        return false;
     }
 }

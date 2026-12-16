@@ -94,7 +94,7 @@ final class SyncE2EE {
         box.setPadding(UI.dp(act, 16), UI.dp(act, 10), UI.dp(act, 16), UI.dp(act, 16));
         box.addView(UI.text(act, "Zero-Server E2EE Sync", 17, UI.TEXT, true));
         box.addView(UI.text(act, "PBKDF2-SHA256 (310k) + AES-256-GCM · PC <-> Android", 12, UI.TEXT2, false));
-        box.addView(UI.text(act, "EXPERIMENTAL: Provided as-is. Browser owner is not responsible for any data loss, crypto, or lost passphrase.", 11.5f, UI.DANGER, false));
+        box.addView(UI.text(act, "EXPERIMENTAL: Provided as-is. SPS Company is not responsible for any data loss, crypto, or lost passphrase.", 11.5f, UI.DANGER, false));
         box.addView(UI.space(act, 1, 10));
 
         EditText passBox = UI.field(act, "Sync passphrase (min 8 chars)", true);

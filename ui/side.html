@@ -3,7 +3,8 @@
 <style>
 html,body{margin:0;height:100%}
 body{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;font-size:13px}
-body.fly{box-shadow:4px 0 20px rgba(0,0,0,.18)}
+body.fly{box-shadow:4px 0 24px rgba(0,0,0,.22);transform:translateX(-18px);opacity:0;transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .2s ease}
+body.fly.fly-open{transform:translateX(0);opacity:1}
 header{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
 header b{flex:1}
 .btn-i.on{background:var(--acc-soft);color:var(--acc)}
@@ -30,7 +31,8 @@ body.rail .row .aud{position:absolute;right:3px;bottom:3px;width:10px;height:10p
 <div class="list" id="l"></div>
 <script src="assets/icons.js"></script><script src="assets/bridge.js"></script><script src="assets/anim.js"></script>
 <script>
-var $=function(i){return document.getElementById(i)},S={tabs:[],groups:{},vertPinned:false},BM=[],open={},IS_FLY=location.hash==="#fly",leaveT=0;
+fillIcons();
+var $=function(i){return document.getElementById(i)},S={tabs:[],groups:{},vertPinned:false},BM=[],open={},IS_FLY=location.hash==="#fly",hoverT=0,leaveT=0;
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function draw(){
   var U=window.SPS_UI||{},h="",rail=!!(U.vertical&&!S.vertPinned&&!IS_FLY);
@@ -67,10 +69,12 @@ $("nt").onclick=function(){sps.send("newTab")};
 $("pin").onclick=function(){sps.send("sidePin")};
 $("cl").onclick=function(){var U=window.SPS_UI||{};if(U.vertical)sps.send("setSetting",{key:"vertical_tabs",value:false});else sps.send("sidebarToggle")};
 if(!IS_FLY){
-  document.addEventListener("mouseenter",function(){var U=window.SPS_UI||{};if(U.vertical&&!S.vertPinned)sps.send("sideHover",{on:true})});
+  document.addEventListener("mouseenter",function(){var U=window.SPS_UI||{};if(U.vertical&&!S.vertPinned){clearTimeout(hoverT);hoverT=setTimeout(function(){sps.send("sideHover",{on:true})},180)}});
+  document.addEventListener("mouseleave",function(){clearTimeout(hoverT)});
 }else{
-  document.addEventListener("mouseenter",function(){clearTimeout(leaveT)});
-  document.addEventListener("mouseleave",function(){clearTimeout(leaveT);leaveT=setTimeout(function(){sps.send("sideHover",{on:false})},180)});
+  sps.on("sideFly",function(on){if(on){requestAnimationFrame(function(){document.body.classList.add("fly-open")})}else{document.body.classList.remove("fly-open")}});
+  document.addEventListener("mouseenter",function(){clearTimeout(leaveT);document.body.classList.add("fly-open")});
+  document.addEventListener("mouseleave",function(){clearTimeout(leaveT);leaveT=setTimeout(function(){document.body.classList.remove("fly-open");setTimeout(function(){sps.send("sideHover",{on:false})},180)},220)});
 }
 sps.on("state",function(s){S=s;draw();clearTimeout(window._b);window._b=setTimeout(function(){store.get("bookmarks",[]).then(function(v){BM=Array.isArray(v)?v:[];draw()})},200)});
 window.addEventListener("spsui",draw);

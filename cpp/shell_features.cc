@@ -965,7 +965,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     for (size_t i = 0; i < downloads_.size(); ++i) {
       const Dl& d = downloads_[i];
       o << (i ? "," : "") << "{\"id\":" << d.id << ",\"name\":" << JsonEscape(d.name) << ",\"url\":" << JsonEscape(d.url) << ",\"state\":" << JsonEscape(d.state) << ",\"percent\":" << d.percent
-        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << "}";
+        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"speedBps\":" << d.speed_bps << ",\"etaSec\":" << d.eta_sec << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
     }
     return ok(o.str() + "]");
   }

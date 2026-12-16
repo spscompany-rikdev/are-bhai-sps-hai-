@@ -158,6 +158,7 @@ std::string Shell::SupportInfoJson() {
       if (!candidate.empty()) break;
     }
   }
+  if (candidate.empty()) candidate = "https://docs.google.com/forms/d/e/1FAIpQLSdaE6lOwXHdDy3WJ5_ZjK0QdLt79omPyTG__wISWb9J9C8eeg/viewform?usp=header";
   const std::string form = SupportFormJson(candidate);  // Rust: only Google Forms links survive, empty strings otherwise
   const std::string errors = TailLines(data_dir_ + "/error_log.txt", 14);
   std::string o = "{\"version\":" + JsonEscape(app_version_) + ",\"os\":" + JsonEscape(OsLabel()) + ",\"engine\":" + JsonEscape(EngineText()) +
@@ -232,7 +233,7 @@ var o=document.createElement('div');o.id='__sps_pick';o.style.cssText='position:
 var tip=document.createElement('div');tip.textContent='Drag to choose the area to print - Esc cancels';tip.style.cssText='position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#111;padding:8px 14px;border-radius:8px';o.appendChild(tip);
 var box=document.createElement('div');box.style.cssText='position:absolute;border:2px solid #4c8dff;background:rgba(76,141,255,.15);display:none';o.appendChild(box);
 var x0=0,y0=0,drag=false;function done(){o.remove();document.removeEventListener('keydown',key,true)}
-function key(e){if(e.key==='Escape'){e.preventDefault();done()}}document.addEventListener('keydown',key,true);
+function key(e){if(e.key==='Escape'){e.preventDefault();done();if(window.__spsCmd)window.__spsCmd('areaCancel')}}document.addEventListener('keydown',key,true);
 o.addEventListener('mousedown',function(e){drag=true;x0=e.clientX;y0=e.clientY;box.style.display='block';e.preventDefault()});
 o.addEventListener('mousemove',function(e){if(!drag)return;var x=Math.min(x0,e.clientX),y=Math.min(y0,e.clientY);box.style.left=x+'px';box.style.top=y+'px';box.style.width=Math.abs(e.clientX-x0)+'px';box.style.height=Math.abs(e.clientY-y0)+'px'});
 o.addEventListener('mouseup',function(e){if(!drag)return;drag=false;var x=Math.min(x0,e.clientX),y=Math.min(y0,e.clientY),w=Math.abs(e.clientX-x0),h=Math.abs(e.clientY-y0);done();
@@ -677,10 +678,14 @@ bool Shell::HandleToolsCommand(const std::string& cmd, CefRefPtr<CefDictionaryVa
     return ok();
   }
   if (cmd == "printArea") {  // choose a rectangle on the page, then the print page opens with it
-    Tab* t = active;
+    Tab* t = (active && active->internal == "print" && print_source_ > 0) ? ById(print_source_) : active;
     if (!t || !IsWebUrl(t->url)) return ok(Msg("Open a web page first.", false));
     print_source_ = t->id;
-    if (auto b = BrowserOf(t)) b->GetMainFrame()->ExecuteJavaScript(kAreaPicker, "sps://area.js", 0);
+    if (active && active->internal == "print") ActivateTab(t->id);
+    if (auto b = BrowserOf(t)) {
+      b->GetHost()->SetFocus(true);
+      b->GetMainFrame()->ExecuteJavaScript(kAreaPicker, "sps://area.js", 0);
+    }
     return ok();
   }
   if (cmd == "printClose") {

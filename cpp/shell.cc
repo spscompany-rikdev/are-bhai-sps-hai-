@@ -324,6 +324,10 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
     if (!t || !t->internal.empty()) return RV_CONTINUE;
     if (!IsWeb(url) && url.rfind("ws", 0) != 0) return RV_CONTINUE;
     const std::string top = HostOf(t->url);
+    if ((req->GetResourceType() == RT_PING || req->GetResourceType() == RT_CSP_REPORT) && shell_->AdBlockEnabledFor(top) && shell_->SiteMode(top, "adblock") != "off") {
+      shell_->CountBlocked(b, url);
+      return RV_CANCEL;
+    }
     std::string reason;
     // lockdown + per-site switches + strict ABP/uBO engine (Rust)
     if (shell_->FilterRequest(url, top, req->GetResourceType(), false, t->priv, &reason) != Shell::RequestVerdict::kAllow) { shell_->CountBlocked(b, url); return RV_CANCEL; }
@@ -383,7 +387,7 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   }
   // A tab was closed (not the window): without this, the default (false) makes CEF send a close request to the whole window as soon as the tab is
   // ready to close - possibly seconds later, after the guard in CanCloseAll has expired - and the browser closes, freezes and crashes with every tab inside.
-  bool DoClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsDevToolsBrowser(b) || shell_->IsPopupWinBrowser(b)) return false; return !shell_->WindowCloseRequested(); }
+  bool DoClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsDevToolsBrowser(b) || shell_->IsPopupWinBrowser(b) || !shell_->ByBrowser(b)) return false; return !shell_->WindowCloseRequested(); }
   void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsDevToolsBrowser(b)) shell_->DevToolsClosed(b); if (shell_->IsPopupWinBrowser(b)) shell_->PopupBrowserClosed(b); if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
 
   void OnAddressChange(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, const CefString& url) override {
@@ -1291,7 +1295,7 @@ void Shell::Command(int cmd) {
           if (devtools_view_) CloseDevToolsPanel();
           devtools_tab_id_ = t->id;
           ApplyDevToolsLook(b);
-          b->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
+          b->GetHost()->ShowDevTools(CefWindowInfo(), client_, CefBrowserSettings(), CefPoint());
         }
       }
       break;
@@ -1504,7 +1508,9 @@ void Shell::ShowSideFlyout(bool on) {
     ResizeSideFlyout();
     side_fly_ctrl_->SetVisible(true);
     side_fly_view_->SetVisible(true);
+    EmitTo(side_fly_view_, "sideFly", "true");
   } else {
+    EmitTo(side_fly_view_, "sideFly", "false");
     side_fly_ctrl_->SetVisible(false);
     side_fly_view_->SetVisible(false);
   }
@@ -1566,7 +1572,7 @@ void Shell::InspectAt(CefRefPtr<CefBrowser> b, int x, int y) {
   if (devtools_view_ && devtools_tab_id_ != tid) CloseDevToolsPanel();
   devtools_tab_id_ = tid;
   ApplyDevToolsLook(b);
-  b->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint(x, y));
+  b->GetHost()->ShowDevTools(CefWindowInfo(), client_, CefBrowserSettings(), CefPoint(x, y));
   if (devtools_view_) {
     if (devtools_panel_) devtools_panel_->SetVisible(true);
     ApplyLayout();

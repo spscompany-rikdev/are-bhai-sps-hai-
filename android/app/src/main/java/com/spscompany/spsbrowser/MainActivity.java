@@ -90,6 +90,26 @@ public class MainActivity extends Activity implements Host {
             "https://www.bing.com/search", "https://search.brave.com/search", "https://www.ecosia.org/search"};
     private static final int[] TEXT_SIZES = {100, 115, 130, 150, 85};
     private static final String NEWTAB_BASE = "https://sps.newtab/";
+    private static final String SUPPORT_FORM_URL =
+            "https://docs.google.com/forms/d/e/1FAIpQLSdaE6lOwXHdDy3WJ5_ZjK0QdLt79omPyTG__wISWb9J9C8eeg/viewform?usp=header";
+    private static final String[][] NT_WALLPAPERS = {
+            {"Default Gradient", ""},
+            {"Yosemite Valley", "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1080&q=80"},
+            {"Alpine Peaks", "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1080&q=80"},
+            {"Mountain Lake", "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1080&q=80"},
+            {"Misty Highlands", "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1080&q=80"},
+            {"Forest Waterfall", "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=1080&q=80"},
+            {"Tropical Shore", "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1080&q=80"},
+            {"Northern Lights", "https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=1080&q=80"},
+            {"Milky Way", "https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?auto=format&fit=crop&w=1080&q=80"},
+            {"Golden Sunset", "https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?auto=format&fit=crop&w=1080&q=80"},
+            {"Metropolis Skyline", "https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=1080&q=80"},
+            {"Neon Night", "https://images.unsplash.com/photo-1514565131-fce0801e5785?auto=format&fit=crop&w=1080&q=80"},
+            {"Tokyo Lights", "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=1080&q=80"},
+            {"Sunlit Woods", "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1080&q=80"},
+            {"Spring Meadow", "https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=1080&q=80"},
+            {"Autumn Leaves", "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1080&q=80"}
+    };
     private static final String DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
     private static final int FILE_CHOOSER = 4711;
@@ -593,6 +613,12 @@ public class MainActivity extends Activity implements Host {
                     view.loadUrl(u.buildUpon().scheme("https").build().toString());
                     return true;
                 }
+                if ("sps.newtab".equalsIgnoreCase(u.getHost())) {
+                    String p = u.getPath();
+                    if ("/wallpaper".equals(p)) { runOnUiThread(MainActivity.this::chooseWallpaper); return true; }
+                    if ("/support".equals(p)) { runOnUiThread(MainActivity.this::showSupport); return true; }
+                    if ("/legal".equals(p)) { runOnUiThread(MainActivity.this::showLegalChooser); return true; }
+                }
                 if (scheme.equals("https") || scheme.equals("about") || scheme.equals("data")) return false;
                 try {                                              // mailto:, tel:, intent: ... -> hand to the system, never run in the page
                     startActivity(new Intent(Intent.ACTION_VIEW, u));
@@ -613,10 +639,15 @@ public class MainActivity extends Activity implements Host {
                     // 204 = "done, nothing to send": the player does not wait or retry (an error would make the video start slower)
                     return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new java.util.HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
                 }
-                if (adBlock && !request.isForMainFrame() && !shieldOff.contains(pageHost) && isBlockedHost(reqHost)
-                        && Shield.isThirdParty(pageHost, reqHost)) {
-                    blockedCount.incrementAndGet();
-                    return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                if (adBlock && !request.isForMainFrame() && !shieldOff.contains(pageHost)) {
+                    String reqUrlStr = request.getUrl().toString();
+                    boolean blockHost = isBlockedHost(reqHost) && Shield.isThirdParty(pageHost, reqHost);
+                    boolean blockCname = Shield.isTrackerSubdomain(reqHost, pageHost);
+                    boolean blockBeacon = Shield.isThirdParty(pageHost, reqHost) && Shield.isTrackingBeaconUrl(reqUrlStr);
+                    if (blockHost || blockCname || blockBeacon) {
+                        blockedCount.incrementAndGet();
+                        return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new java.util.HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+                    }
                 }
                 return null;
             }
@@ -624,11 +655,13 @@ public class MainActivity extends Activity implements Host {
             @Override
             public void onPageCommitVisible(WebView view, String url) {
                 injectYoutubeShield(view, url);
+                injectFingerprintDefense(view, url);
             }
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 injectYoutubeShield(view, url);
+                injectFingerprintDefense(view, url);
                 tab.url = url == null ? "" : url;
                 tab.loading = true;
                 if (tab == current) {
@@ -650,7 +683,16 @@ public class MainActivity extends Activity implements Host {
                 }
                 if (!tab.priv && saveHistory && !isNewTab(tab.url) && tab.url.startsWith("https://")) addHistory(tab.title, tab.url);
                 injectYoutubeShield(view, url);
+                injectFingerprintDefense(view, url);
                 afterPageLoad(tab, view);
+                if (prefs != null && !isNewTab(tab.url)) {
+                    if (prefs.getBoolean("nightshift", false)) {
+                        view.evaluateJavascript("(function(){if(document.getElementById('__sps_ns'))return;var d=document.createElement('div');d.id='__sps_ns';d.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483646;background:rgba(255,147,41,0.16);mix-blend-mode:multiply';document.documentElement.appendChild(d)})()", null);
+                    }
+                    if (prefs.getBoolean("smoothscroll", true)) {
+                        view.evaluateJavascript("(function(){document.documentElement.style.scrollBehavior='smooth'})()", null);
+                    }
+                }
             }
 
             @Override
@@ -780,34 +822,64 @@ public class MainActivity extends Activity implements Host {
         for (String[] q : quick) sites.append(tile(q[0], q[1]));
         int n = 0;
         for (JSONObject o : store.bookmarks()) {
-            if (n++ >= 12) break;
+            if (n++ >= 8) break;
             sites.append(tile(o.optString("t", o.optString("u")), o.optString("u")));
         }
         String[] qt = Quotes.at(Quotes.today());
+        int wpIdx = prefs == null ? 0 : Math.max(0, Math.min(NT_WALLPAPERS.length - 1, prefs.getInt("nt_wallpaper", 0)));
+        String wpUrl = t.priv ? "" : NT_WALLPAPERS[wpIdx][1];
+        boolean hasPhoto = !wpUrl.isEmpty();
         boolean dk = darkMode && !t.priv;
-        String bg = t.priv ? "#F3EEFB" : (dk ? "#17181B" : "#F4F6FB");
-        String card = t.priv ? "#FFFFFF" : (dk ? "#24262B" : "#FFFFFF");
-        String fg = t.priv ? "#3B2A63" : (dk ? "#E8EAED" : "#202124");
-        String sub = dk ? "#9AA0A6" : "#6B7280";
-        String hero = t.priv ? "linear-gradient(135deg,#6D4AFF,#B07CFF)" : "linear-gradient(135deg,#1A73E8,#5BA7FF)";
+        int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        String greet = hr < 12 ? "Good morning" : (hr < 17 ? "Good afternoon" : "Good evening");
+        String bgCss = hasPhoto
+                ? "background:linear-gradient(180deg,rgba(10,14,24,.34),rgba(10,14,24,.64)),url('" + wpUrl + "') center/cover fixed no-repeat;color:#F8FAFC"
+                : (t.priv
+                    ? "background:linear-gradient(160deg,#1B142F,#2C1E4A);color:#F3EEFB"
+                    : (dk ? "background:linear-gradient(160deg,#0E1117,#161B26);color:#F1F5F9"
+                          : "background:linear-gradient(160deg,#EEF3FB,#DDE8F8);color:#0F172A"));
+        String cardCss = hasPhoto
+                ? "background:rgba(15,23,42,.48);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:#F8FAFC"
+                : (t.priv
+                    ? "background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#F3EEFB"
+                    : (dk ? "background:rgba(30,41,59,.78);border:1px solid rgba(255,255,255,.09);color:#F1F5F9"
+                          : "background:rgba(255,255,255,.86);border:1px solid rgba(15,23,42,.07);color:#0F172A"));
+        String subColor = (hasPhoto || t.priv || dk) ? "rgba(241,245,249,.74)" : "#64748B";
+        String tileBg = (hasPhoto || t.priv || dk) ? "rgba(255,255,255,.14)" : "#E8F0FE";
+        String tileFg = (hasPhoto || t.priv || dk) ? "#FFFFFF" : "#1A73E8";
+        String pillCss = (hasPhoto || t.priv || dk)
+                ? "background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.22);color:#FFFFFF"
+                : "background:rgba(255,255,255,.92);border:1px solid rgba(15,23,42,.10);color:#334155";
         String page = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>"
-                + "body{font-family:sans-serif;margin:0;padding:18px 16px 36px;background:" + bg + ";color:" + fg + "}"
+                + "*{box-sizing:border-box}"
+                + "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;min-height:100vh;padding:20px 16px 38px;" + bgCss + "}"
                 + ".w{max-width:560px;margin:0 auto}"
-                + ".h{border-radius:26px;padding:26px 22px 24px;background:" + hero + ";color:#fff;box-shadow:0 8px 24px rgba(26,115,232,.28)}"
-                + ".h h1{font-weight:600;font-size:26px;margin:0 0 4px}.h p{margin:0 0 18px;font-size:13px;opacity:.9}"
-                + "input{width:100%;box-sizing:border-box;padding:14px 20px;border-radius:26px;border:none;background:#fff;color:#202124;font-size:16px;outline:none}"
-                + ".c{margin-top:16px;border-radius:22px;padding:16px 14px 10px;background:" + card + ";box-shadow:0 2px 10px rgba(0,0,0,.07)}"
-                + ".c h2{margin:0 0 8px 6px;font-size:13px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:" + sub + "}"
-                + ".g{display:flex;flex-wrap:wrap}"
-                + ".s{width:25%;box-sizing:border-box;padding:6px 2px;text-align:center;text-decoration:none;color:inherit;font-size:12px}"
-                + ".s i{display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin:0 auto 6px;border-radius:18px;background:#E8F0FE;color:#1A73E8;font-style:normal;font-weight:700;font-size:20px}"
-                + ".s b{display:block;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-                + ".q{position:relative;padding:20px 22px 18px}.q:before{content:'\\201C';position:absolute;left:14px;top:-4px;font-size:64px;color:#1A73E8;opacity:.25;font-family:serif}"
-                + ".q p{margin:6px 0 10px;font-size:16px;line-height:1.5;font-style:italic}.q span{font-size:13px;color:" + sub + ";font-weight:600}"
-                + "</style></head><body><div class='w'><div class='h'><h1>SPS Browser</h1><p>" + (t.priv ? "Private tab \u2014 no history is saved" : "Fast, private browsing") + "</p>"
-                + "<form action='" + ENGINE_URLS[engine] + "' method='get'><input name='q' placeholder='Search " + ENGINE_NAMES[engine] + " or type a web address' autocomplete='off'></form></div>"
-                + "<div class='c'><h2>Shortcuts</h2><div class='g'>" + sites + "</div></div>"
-                + "<div class='c q'><h2>Thought of the day</h2><p>" + android.text.TextUtils.htmlEncode(qt[0]) + "</p><span>\u2014 " + android.text.TextUtils.htmlEncode(qt[1]) + "</span></div>"
+                + ".top{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 14px;gap:8px}"
+                + ".pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;text-decoration:none;" + pillCss + "}"
+                + ".hero{border-radius:26px;padding:24px 20px 22px;" + cardCss + ";box-shadow:0 12px 32px rgba(0,0,0,.16)}"
+                + ".hero h1{font-weight:700;font-size:25px;letter-spacing:-.3px;margin:0 0 4px}"
+                + ".hero p{margin:0 0 18px;font-size:13px;color:" + subColor + "}"
+                + ".sbox{display:flex;align-items:center;background:#FFFFFF;border-radius:999px;padding:4px 6px 4px 16px;box-shadow:0 6px 20px rgba(0,0,0,.14)}"
+                + ".sbox input{flex:1;border:none;background:transparent;color:#0F172A;font-size:15px;padding:10px 6px;outline:none}"
+                + ".sbox button{border:none;border-radius:999px;padding:10px 16px;background:" + (t.priv ? "#6D4AFF" : "#1A73E8") + ";color:#fff;font-weight:600;font-size:13px}"
+                + ".c{margin-top:16px;border-radius:24px;padding:16px 14px 12px;" + cardCss + ";box-shadow:0 8px 24px rgba(0,0,0,.10)}"
+                + ".c h2{margin:0 0 10px 6px;font-size:11px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:" + subColor + "}"
+                + ".g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px}"
+                + ".s{padding:6px 2px;text-align:center;text-decoration:none;color:inherit;font-size:12px}"
+                + ".s i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin:0 auto 6px;border-radius:16px;background:" + tileBg + ";color:" + tileFg + ";font-style:normal;font-weight:700;font-size:19px}"
+                + ".s b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+                + ".q{position:relative;padding:18px 20px}.q p{margin:6px 0 10px;font-size:15px;line-height:1.55;font-style:italic}"
+                + ".q span{font-size:12px;color:" + subColor + ";font-weight:600}"
+                + ".foot{display:flex;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}"
+                + "</style></head><body><div class='w'>"
+                + "<div class='top'><span class='pill'>" + (t.priv ? "Private Tab" : "Shield: " + blockedCount.get() + " blocked") + "</span>"
+                + "<a class='pill' href='https://sps.newtab/wallpaper'>Customize</a></div>"
+                + "<div class='hero'><h1>" + (t.priv ? "Private Browsing" : greet) + "</h1>"
+                + "<p>" + (t.priv ? "No history or cache is saved in this tab" : "SPS Browser \u2022 Fast, private, zero-tracking") + "</p>"
+                + "<form class='sbox' action='" + ENGINE_URLS[engine] + "' method='get'><input name='q' placeholder='Search " + ENGINE_NAMES[engine] + " or enter URL' autocomplete='off'><button type='submit'>Go</button></form></div>"
+                + "<div class='c'><h2>Quick Access</h2><div class='g'>" + sites + "</div></div>"
+                + "<div class='c q'><h2>Thought of the day</h2><p>\u201C" + android.text.TextUtils.htmlEncode(qt[0]) + "\u201D</p><span>\u2014 " + android.text.TextUtils.htmlEncode(qt[1]) + "</span></div>"
+                + "<div class='foot'><a class='pill' href='https://sps.newtab/support'>Support</a><a class='pill' href='https://sps.newtab/legal'>Privacy &amp; Terms</a></div>"
                 + "</div></body></html>";
         t.url = NEWTAB_BASE;
         t.title = t.priv ? "New private tab" : "New tab";
@@ -1357,6 +1429,92 @@ public class MainActivity extends Activity implements Host {
                 .setPositiveButton("OK", null).show();
     }
 
+    private void chooseWallpaper() {
+        String[] names = new String[NT_WALLPAPERS.length];
+        for (int i = 0; i < NT_WALLPAPERS.length; i++) names[i] = NT_WALLPAPERS[i][0];
+        int cur = prefs == null ? 0 : Math.max(0, Math.min(NT_WALLPAPERS.length - 1, prefs.getInt("nt_wallpaper", 0)));
+        new AlertDialog.Builder(this).setTitle("New Tab Wallpaper")
+                .setSingleChoiceItems(names, cur, (d, which) -> {
+                    prefs.edit().putInt("nt_wallpaper", which).apply();
+                    d.dismiss();
+                    for (BTab tab : tabs) if (isNewTab(tab.url)) loadNewTabPage(tab);
+                    toast("Wallpaper: " + names[which]);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showSupport() {
+        String diag = "SPS Browser " + myVersion() + "\n"
+                + "Android " + android.os.Build.VERSION.RELEASE + " (SDK " + android.os.Build.VERSION.SDK_INT + ")\n"
+                + "Device: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + "\n"
+                + "Ad/Tracker Shield: " + (adBlock ? "On (" + blockedCount.get() + " blocked)" : "Off");
+        new AlertDialog.Builder(this).setTitle("Support & Feedback")
+                .setMessage(diag + "\n\nTap \"Open Support Form\" to submit a bug report or feature request.")
+                .setPositiveButton("Open Support Form", (d, w) -> newTab(SUPPORT_FORM_URL, false, true))
+                .setNeutralButton("Copy Diagnostics", (d, w) -> {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("SPS Diagnostics", diag));
+                    toast("Diagnostics copied");
+                })
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void showLegalChooser() {
+        String[] items = {"Terms & Conditions (Make Me Safe)", "Privacy Policy", "Open Source Licenses & Notices"};
+        new AlertDialog.Builder(this).setTitle("Privacy, Terms & Licenses")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) showTermsPage();
+                    else if (which == 1) showPrivacyPage();
+                    else showLicensesPage();
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void showTermsPage() {
+        String body = "SPS BROWSER - TERMS & CONDITIONS (MAKE ME SAFE)\n\n"
+                + "1. NO WARRANTY (GPL-3.0)\n"
+                + "SPS Browser is free software licensed under the GNU General Public License v3.0. "
+                + "It is provided \"AS IS\" without any warranty of any kind, express or implied.\n\n"
+                + "2. EXPERIMENTAL E2EE SYNC & CRYPTOGRAPHY DISCLAIMER\n"
+                + "The peer-to-peer / zero-server E2EE Sync feature is EXPERIMENTAL. "
+                + "Data is encrypted client-side using your sync passphrase (PBKDF2-HMAC-SHA256 + AES-256-GCM). "
+                + "You are solely responsible for safeguarding your passphrase, verifying sync pairings, and keeping backups. "
+                + "SPS Company and its authors are NOT responsible for any data loss, corruption, failed synchronization, "
+                + "forgotten passphrases, or cryptographic/security issues arising from experimental sync.\n\n"
+                + "3. USER RESPONSIBILITY\n"
+                + "You are responsible for the websites you visit, extensions/scripts you enable, and backups of your local vault.";
+        showLegalPage("Terms & Conditions", body);
+    }
+
+    private void showPrivacyPage() {
+        String body = "SPS BROWSER - PRIVACY POLICY\n\n"
+                + "\u2022 Zero Analytics & Telemetry: SPS Browser collects no usage analytics, crash telemetry, or advertising IDs.\n"
+                + "\u2022 Local-Only Storage: Bookmarks, history, settings, and encrypted passwords remain on your device unless you explicitly initiate E2EE Sync.\n"
+                + "\u2022 Network Connections: Connections are made only to websites you visit, your selected search engine, curated New Tab wallpapers (if enabled), and the Support Google Form if you choose to open it.";
+        showLegalPage("Privacy Policy", body);
+    }
+
+    private void showLicensesPage() {
+        String body = "SPS BROWSER - OPEN SOURCE LICENSES & NOTICES\n\n"
+                + "Copyright (C) 2026 the SPS Browser authors.\n"
+                + "Licensed under the GNU General Public License, version 3 (GPL-3.0).\n\n"
+                + "Key Open-Source Components:\n"
+                + "\u2022 Android System WebView / Chromium (BSD-3-Clause)\n"
+                + "\u2022 Android Jetpack / Standard Java Crypto APIs (Apache-2.0)\n"
+                + "\u2022 Desktop companion components: Chromium Embedded Framework (CEF), Rust Safety Core (MIT/Apache-2.0/BSD-3-Clause), llama.cpp (MIT).";
+        showLegalPage("Licenses & Notices", body);
+    }
+
+    private void showLegalPage(String title, String body) {
+        ScrollView sv = new ScrollView(this);
+        TextView tv = new TextView(this);
+        tv.setText(body);
+        tv.setTextSize(14f);
+        tv.setPadding(dp(20), dp(16), dp(20), dp(16));
+        tv.setTextIsSelectable(true);
+        sv.addView(tv);
+        new AlertDialog.Builder(this).setTitle(title).setView(sv).setPositiveButton("Close", null).show();
+    }
+
     private void clearData() {
         new AlertDialog.Builder(this).setTitle("Clear browsing data?")
                 .setMessage("Deletes history, cookies, site data and the cache. Bookmarks are kept.")
@@ -1416,6 +1574,27 @@ public class MainActivity extends Activity implements Host {
             + ".truste_overlay,.truste_box_overlay,#sp_message_container_0,.fc-consent-root,#didomi-host,.qc-cmp2-container,#usercentrics-root,"
             + ".osano-cm-window,#cookiebanner,.cookie-banner,.cookie-consent{display:none !important} html,body{overflow:auto !important}';"
             + "(document.head||document.documentElement).appendChild(s);})();";
+
+    private static final String FP_DEFENSE_JS =
+            "(function(){if(window.__spsFpGuard)return;try{Object.defineProperty(window,'__spsFpGuard',{value:1});}catch(e){return;}"
+            + "var h=location.hostname.toLowerCase(),s=0;for(var i=0;i<h.length;i++)s=(s*31+h.charCodeAt(i))>>>0;s=s||1;"
+            + "function rnd(){s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;}"
+            + "function hide(o,k,fn){try{Object.defineProperty(o,k,{get:fn,configurable:true});}catch(e){}}"
+            + "hide(Navigator.prototype,'globalPrivacyControl',function(){return true;});"
+            + "hide(Navigator.prototype,'hardwareConcurrency',function(){return 4;});"
+            + "hide(Navigator.prototype,'deviceMemory',function(){return 8;});"
+            + "hide(Navigator.prototype,'getBattery',function(){return undefined;});"
+            + "try{var off=s%3,CR=window.CanvasRenderingContext2D;if(CR&&CR.prototype.getImageData){var gid=CR.prototype.getImageData;CR.prototype.getImageData=function(){var im=gid.apply(this,arguments),d=im.data;for(var i=off;i<d.length;i+=4*(97+((i>>5)%53)))d[i]^=1;return im;};}}catch(e){}"
+            + "try{[window.WebGLRenderingContext,window.WebGL2RenderingContext].forEach(function(G){if(!G)return;var gp=G.prototype.getParameter;G.prototype.getParameter=function(p){if(p===37445)return 'Google Inc. (SPS)';if(p===37446)return 'ANGLE (SPS Generic Renderer)';return gp.apply(this,arguments);};});}catch(e){}"
+            + "try{if(window.AudioBuffer){var gc=AudioBuffer.prototype.getChannelData;AudioBuffer.prototype.getChannelData=function(){var d=gc.apply(this,arguments);for(var i=0;i<d.length;i+=128)d[i]+=(rnd()-0.5)*1e-7;return d;};}}catch(e){}"
+            + "try{var eps=(rnd()-0.5)*1e-4;if(window.Element&&Element.prototype.getBoundingClientRect){var gb=Element.prototype.getBoundingClientRect;Element.prototype.getBoundingClientRect=function(){var r=gb.apply(this,arguments);try{return new DOMRect(r.x+eps,r.y+eps,r.width,r.height);}catch(e){return r;}};}}catch(e){}"
+            + "})();";
+
+    private void injectFingerprintDefense(WebView view, String url) {
+        if (!adBlock || url == null || isNewTab(url) || !url.startsWith("https://")) return;
+        if (shieldOff.contains(UI.hostOf(url))) return;
+        view.evaluateJavascript(FP_DEFENSE_JS, null);
+    }
 
     private void injectYoutubeShield(WebView view, String url) {
         try {
@@ -1770,6 +1949,9 @@ public class MainActivity extends Activity implements Host {
         menuRow(box, d, "settings", "Settings", null, this::showSettings);
         menuRow(box, d, "trash", "Clear browsing data", null, this::clearData);
         menuRow(box, d, "refresh", "Check for updates", "Version " + myVersion(), () -> checkForUpdate(true));
+        menuRow(box, d, "image", "Customize wallpaper", "New Tab background", this::chooseWallpaper);
+        menuRow(box, d, "external", "Support & Feedback", "Bug report & diagnostics", this::showSupport);
+        menuRow(box, d, "file", "Privacy, Terms & Licenses", "Make Me Safe & GPL-3.0", this::showLegalChooser);
         menuRow(box, d, "info", "About SPS Browser", null, this::showAbout);
         d[0] = UI.sheet(this, box);
         spinMenuButton(true);
@@ -2336,6 +2518,9 @@ public class MainActivity extends Activity implements Host {
 
         settingHeader(list, "Appearance & browsing");
         settingSwitch(list, "Dark pages", "Forces a dark look on websites", darkMode, v -> { darkMode = v; putBool("dark", v); for (BTab t : tabs) applyDark(t.web.getSettings()); });
+        settingSwitch(list, "Night Shift (warm tint)", "Reduces blue light for comfortable evening reading", prefs != null && prefs.getBoolean("nightshift", false), v -> { putBool("nightshift", v); if (current != null && !isNewTab(current.url)) current.web.reload(); });
+        settingSwitch(list, "Smooth scrolling", "Smoothly animates page scrolling", prefs == null || prefs.getBoolean("smoothscroll", true), v -> putBool("smoothscroll", v));
+        settingLink(list, "globe", "Browser identity (User-Agent)", "Switch between Mobile, Desktop, or Privacy UA", this::chooseUserAgent);
         settingSwitch(list, "Request desktop sites by default", null, desktopDefault, v -> { desktopDefault = v; putBool("desktopdefault", v); });
         settingLink(list, "search", "Search engine", ENGINE_NAMES[engine], this::chooseEngine);
         settingLink(list, "reader", "Text size", TEXT_SIZES[textSizeIndex] + "%", this::cycleTextSize);
@@ -2345,6 +2530,11 @@ public class MainActivity extends Activity implements Host {
         settingLink(list, "user", "Profiles", "Separate bookmarks, history, passwords and logins", this::showProfiles);
         settingLink(list, "lock", "Site permissions", "Reset saved camera, microphone and location answers", this::resetSitePermissions);
         settingLink(list, "trash", "Clear browsing data", null, this::clearData);
+        settingLink(list, "image", "New Tab wallpaper", "Curated high-res photography", this::chooseWallpaper);
+        settingLink(list, "external", "Support & Feedback", "Open support form or copy diagnostics", this::showSupport);
+        settingLink(list, "file", "Terms & Conditions", "Make Me Safe & Experimental Sync notice", this::showTermsPage);
+        settingLink(list, "shield", "Privacy Policy", "Zero-telemetry local storage policy", this::showPrivacyPage);
+        settingLink(list, "info", "Open Source Licenses", "GPL-3.0 & third-party notices", this::showLicensesPage);
         settingLink(list, "info", "About SPS Browser", null, this::showAbout);
 
         ScrollView sv = new ScrollView(this);
@@ -3400,6 +3590,46 @@ public class MainActivity extends Activity implements Host {
         );
     }
 
+    private void extractPageLinks() {
+        if (current == null) return;
+        current.web.evaluateJavascript(
+                "(function(){var s={},o=[];document.querySelectorAll('a[href]').forEach(function(a){var h=a.href||'';if(/^https?:/i.test(h)&&!s[h]){s[h]=1;o.push(h)}});return JSON.stringify(o.slice(0,120))})()",
+                val -> {
+                    try {
+                        String raw = new org.json.JSONTokener(val == null ? "[]" : val).nextValue().toString();
+                        org.json.JSONArray arr = new org.json.JSONArray(raw);
+                        if (arr.length() == 0) { toast("No links found on this page"); return; }
+                        final String[] links = new String[arr.length()];
+                        for (int i = 0; i < arr.length(); i++) links[i] = arr.optString(i);
+                        new AlertDialog.Builder(this).setTitle("Extracted Links (" + links.length + ")")
+                                .setItems(links, (d, which) -> newTab(links[which], current.priv, true))
+                                .setNeutralButton("Copy All", (d, w) -> {
+                                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Links", android.text.TextUtils.join("\n", links)));
+                                    toast("Copied " + links.length + " links");
+                                })
+                                .setNegativeButton("Close", null).show();
+                    } catch (Exception e) { toast("Could not extract links"); }
+                });
+    }
+
+    private void chooseUserAgent() {
+        String[] labels = {"Default (Android WebView)", "Desktop Chrome", "Minimal Privacy UA"};
+        int cur = prefs == null ? 0 : prefs.getInt("ua_mode", 0);
+        new AlertDialog.Builder(this).setTitle("Browser Identity (User-Agent)")
+                .setSingleChoiceItems(labels, cur, (d, which) -> {
+                    prefs.edit().putInt("ua_mode", which).apply();
+                    for (BTab tab : tabs) {
+                        if (which == 1) tab.web.getSettings().setUserAgentString(DESKTOP_UA);
+                        else if (which == 2) tab.web.getSettings().setUserAgentString("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36");
+                        else tab.web.getSettings().setUserAgentString(null);
+                    }
+                    d.dismiss();
+                    if (current != null && !isNewTab(current.url)) current.web.reload();
+                    toast("Identity: " + labels[which]);
+                }).setNegativeButton("Cancel", null).show();
+    }
+
     private void showTools() {
         final boolean page = current != null && !isNewTab(current.url);
         final ArrayList<String> labels = new ArrayList<>();
@@ -3417,6 +3647,19 @@ public class MainActivity extends Activity implements Host {
                     .putExtra(Intent.EXTRA_TEXT, current.url).putExtra(Intent.EXTRA_SUBJECT, current.title), "Share page")));
             labels.add("Scroll to top"); acts.add(() -> current.web.scrollTo(0, 0));
             labels.add("Scroll to bottom"); acts.add(() -> current.web.evaluateJavascript("window.scrollTo(0,document.body.scrollHeight)", null));
+            labels.add("Word count & reading time"); acts.add(() -> current.web.evaluateJavascript(
+                    "(function(){var t=(document.body&&document.body.innerText||'').trim();var w=t?t.split(/\\s+/).length:0;return w+' words | ~'+Math.max(1,Math.ceil(w/200))+' min read | '+document.querySelectorAll('a[href]').length+' links'})()",
+                    val -> toast(val == null ? "0 words" : val.replace("\"", ""))));
+            labels.add("Extract all links"); acts.add(this::extractPageLinks);
+            labels.add("High-legibility reading font"); acts.add(() -> current.web.evaluateJavascript(
+                    "(function(){var s=document.getElementById('__sps_dys');if(s){s.remove();return 'reset';}s=document.createElement('style');s.id='__sps_dys';s.textContent='body,p,li,div,span,article{letter-spacing:0.04em!important;word-spacing:0.12em!important;line-height:1.7!important;font-family:sans-serif!important}';document.documentElement.appendChild(s);return 'on';})()",
+                    v -> toast("Reading font toggled")));
+            labels.add("Unlock copy & selection"); acts.add(() -> current.web.evaluateJavascript(
+                    "(function(){var s=document.createElement('style');s.textContent='*{user-select:text!important;-webkit-user-select:text!important}';document.documentElement.appendChild(s);['copy','cut','paste','contextmenu','selectstart'].forEach(function(e){document.addEventListener(e,function(ev){ev.stopPropagation()},true)});})()",
+                    v -> toast("Copying unlocked on this page")));
+            labels.add("Mute / unmute page audio"); acts.add(() -> current.web.evaluateJavascript(
+                    "(function(){var a=[].slice.call(document.querySelectorAll('video,audio'));if(!a.length)return 'none';var m=!a[0].muted;a.forEach(function(x){x.muted=m});return m?'muted':'unmuted';})()",
+                    v -> toast("Page audio: " + (v == null ? "" : v.replace("\"", "")))));
         }
         labels.add("Open link from clipboard"); acts.add(this::pasteAndGo);
         labels.add("Add search widget to home screen"); acts.add(() -> {

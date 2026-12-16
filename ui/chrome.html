@@ -128,8 +128,8 @@ html[data-anim=off] .tab .aud.wave i{animation:none;height:9px}
   <button class="btn-i" id="b-quick" title="Quick panel" data-i="bolt"></button>
   <button class="btn-i" id="b-easy" title="Easy access" data-i="sliders"></button>
   <button class="btn-i" id="b-tabs" title="Tabs: horizontal or vertical" aria-label="Switch between horizontal and vertical tabs"></button>
-  <button class="btn-i" id="b-fire" title="Fire Button (Burn browsing data)" style="color:#ff5722">&#128293;</button>
-  <button class="btn-i" id="b-wpan" title="Web Panels (Messengers, Music & Sites)">&#9703;</button>
+  <button class="btn-i" id="b-fire" title="Fire Button (Burn browsing data)" data-i="flame" style="color:#ff5722"></button>
+  <button class="btn-i" id="b-wpan" title="Web Panels (Messengers, Music & Sites)" data-i="webpanel"></button>
   <div id="exts"></div>
   <div class="sep"></div>
   <button class="btn-i" id="p-prof" title="Profile" style="width:34px"><span id="profav" style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--font);color:#fff;background:#1a73e8">S</span></button>
@@ -353,27 +353,44 @@ $("reload").onclick=function(){send(S.nav.loading?"stop":"reload")};$("home").on
 $("chip").onclick=function(){send("panel",{name:"trust"})};
 $("shield").onclick=function(){send("panel",{name:"privacy"})};
 function fmtDlBytes(n){if(!n||n<0)return"";var u=["B","KB","MB","GB"],i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(i?1:0)+" "+u[i]}
+function fmtDlEta(s){if(s==null||s<0)return"";if(s<60)return Math.ceil(s)+"s left";if(s<3600)return Math.floor(s/60)+"m "+Math.floor(s%60)+"s left";return Math.floor(s/3600)+"h "+Math.floor((s%3600)/60)+"m left"}
+function dlStatusText(d){
+  if(d.state==="progress"){
+    var p=d.percent>=0?d.percent:(d.total>0?Math.round((d.bytes*100)/d.total):-1);
+    var parts=[p>=0?p+"%":"Downloading"];
+    if(d.total>0)parts.push(fmtDlBytes(d.bytes)+" / "+fmtDlBytes(d.total));
+    else if(d.bytes>0)parts.push(fmtDlBytes(d.bytes));
+    if(d.speedBps>0)parts.push(fmtDlBytes(d.speedBps)+"/s");
+    var eta=fmtDlEta(d.etaSec);if(eta)parts.push(eta);
+    return parts.join(" · ");
+  }
+  if(d.state==="paused")return"Paused"+(d.total>0?" · "+fmtDlBytes(d.bytes)+" / "+fmtDlBytes(d.total):"");
+  if(d.state==="done")return"Done"+(d.total>0?" · "+fmtDlBytes(d.total):(d.bytes>0?" · "+fmtDlBytes(d.bytes):""));
+  if(d.state==="failed")return"Failed"+(d.why?" · "+d.why:"");
+  return"Cancelled";
+}
 var dlLastList=[],dlDropSig="";
 function dlHtml(L){
   dlLastList=L||[];
   var hasDone=dlLastList.some(function(d){return d.state!=="progress"&&d.state!=="paused"});
-  var h='<div class="dlhead"><b>Downloads</b>'+(hasDone?'<button class="dlbtn" data-a="dlClear">Clear finished</button>':'')+'<button class="dlbtn" data-a="dlFolder" title="Open Downloads folder">'+icon("folder",14)+'</button></div>';
+  var h='<div class="dlhead"><b>Downloads</b><button class="dlbtn" data-a="dlPanel" title="Open full Downloads manager">All downloads</button>'+(hasDone?'<button class="dlbtn" data-a="dlClear">Clear finished</button>':'')+'<button class="dlbtn" data-a="dlFolder" title="Open Downloads folder">'+icon("folder",14)+'</button></div>';
   if(!dlLastList.length)return h+'<div class="note">No downloads yet. Files you download appear here.</div>';
   dlLastList.slice().reverse().forEach(function(d){
-    var st=d.state==="progress"?(d.percent>=0?d.percent+"%":"Downloading")+(d.total>0?" · "+fmtDlBytes(d.bytes)+" of "+fmtDlBytes(d.total):(d.bytes>0?" · "+fmtDlBytes(d.bytes):"")):d.state==="paused"?"Paused"+(d.total>0?" · "+fmtDlBytes(d.bytes)+" of "+fmtDlBytes(d.total):""):d.state==="done"?"Done"+(d.total>0?" · "+fmtDlBytes(d.total):""):d.state==="failed"?"Failed"+(d.why?" · "+d.why:""):"Cancelled";
+    var st=dlStatusText(d);
+    var pctVal=d.percent>=0?d.percent:(d.total>0?Math.round((d.bytes*100)/d.total):0);
     var btn=function(a,ic,t){return'<button class="xi" data-a="'+a+'" data-id="'+d.id+'" title="'+t+'">'+icon(ic,15)+'</button>'};
     var acts=d.state==="progress"?btn("dlPause","pause","Pause")+btn("dlCancel","close","Cancel"):d.state==="paused"?btn("dlResume","play","Resume")+btn("dlCancel","close","Cancel"):d.state==="done"?btn("dlOpen","external","Open")+btn("dlShow","folder","Show in folder")+btn("dlRemove","close","Remove from list"):btn("dlRetry","reload","Retry")+btn("dlRemove","close","Remove from list");
     var host="";try{host=new URL(d.url).hostname.replace(/^www\./,"")}catch(e){}
     var scanTxt=({clean:' · <span style="color:var(--ok)">clean</span>',scanning:' · scanning…',threat:' · <b style="color:var(--bad)">threat blocked</b>',warning:' · <b style="color:var(--warn,#b26a00)">check file</b>',checked:' · clean',trusted:' · trusted'})[d.scan]||"";
     h+='<div class="dlcard"><div class="dlrow">'+icon("file",16)+'<span class="dlname'+(d.state==="done"?" open":"")+'"'+(d.state==="done"?' data-a="dlOpen" data-id="'+d.id+'"':'')+' title="'+esc(d.name)+'">'+esc(d.name)+'</span><div class="xa">'+acts+'</div></div>'+
-      (d.state==="progress"||d.state==="paused"?'<div class="dlbar"><i data-dlbar="'+d.id+'" style="width:'+Math.max(3,d.percent||0)+'%"></i></div>':'')+
+      (d.state==="progress"||d.state==="paused"?'<div class="dlbar"><i data-dlbar="'+d.id+'" style="width:'+Math.max(2,Math.min(100,pctVal))+'%"></i></div>':'')+
       '<div class="dlmeta"><span data-dlpct="'+d.id+'">'+esc(st)+'</span>'+(host?' · '+esc(host):'')+scanTxt+'</div></div>';
   });
   return h;
 }
 function showDownloadsDrop(){
   send("dlList").then(function(L){
-    dlDropSig=(L||[]).map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")}).join(",");
+    dlDropSig=(L||[]).map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
     var b=$("p-dl"),r=b?b.getBoundingClientRect():{right:window.innerWidth-60};
     var x=Math.max(12,Math.min(window.innerWidth-412,Math.round(r.right-400)));
     openDrop("dl",dlHtml(L||[]),{x:x,align:"left",w:400,h:480,focus:true});
@@ -388,11 +405,13 @@ sps.on("downloads",function(L){
   var live=L.some(function(d){return d.state==="progress"});
   $("p-dl").classList.toggle("dl-live",live);
   if(dropKind==="dl"){
-    var sig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")}).join(",");
+    var sig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+    if(HAS_OVERLAY&&sig===dlDropSig)return;
     if(!HAS_OVERLAY&&sig===dlDropSig&&$("drop").querySelector("[data-dlbar]")){
       L.forEach(function(d){
-        var bar=$("drop").querySelector('[data-dlbar="'+d.id+'"]');if(bar)bar.style.width=Math.max(3,d.percent||0)+"%";
-        var pct=$("drop").querySelector('[data-dlpct="'+d.id+'"]');if(pct&&d.state==="progress")pct.textContent=(d.percent>=0?d.percent+"%":"Downloading")+(d.total>0?" · "+fmtDlBytes(d.bytes)+" of "+fmtDlBytes(d.total):(d.bytes>0?" · "+fmtDlBytes(d.bytes):""));
+        var p=d.percent>=0?d.percent:(d.total>0?Math.round((d.bytes*100)/d.total):0);
+        var bar=$("drop").querySelector('[data-dlbar="'+d.id+'"]');if(bar)bar.style.width=Math.max(2,Math.min(100,p))+"%";
+        var pct=$("drop").querySelector('[data-dlpct="'+d.id+'"]');if(pct&&d.state==="progress")pct.textContent=dlStatusText(d);
       });
       return;
     }
@@ -878,6 +897,7 @@ sps.on("overlayAction",function(msg){
       return;
     }
     if(k==="dl"){
+      if(act==="dlPanel"){closeDrop();send("panel",{name:"downloads"});return}
       if(act==="dlFolder"){send("dlOpenFolder");return}
       if(act==="dlClear"){var ch=Promise.resolve();dlLastList.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){ch=ch.then(function(){return send("dlRemove",{id:d.id})})});ch.then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))});return}
       if(act==="dlOpen"){send("dlOpen",{id:+ds.id});return}
@@ -903,7 +923,7 @@ sps.on("overlayAction",function(msg){
       return;
     }
     if(k==="easy"){
-      if(act==="em"){emedia(ds.k,ds.v!=null?parseFloat(ds.v):null).then(function(){setTimeout(showEasy,250)})}
+      if(act==="em"){if(ds.k==="pip"){send("pip").then(function(){setTimeout(showEasy,250)})}else if(ds.k==="fs"){send("videoFullscreen").then(function(){setTimeout(showEasy,250)})}else{emedia(ds.k,ds.v!=null?parseFloat(ds.v):null).then(function(){setTimeout(showEasy,250)})}}
       else if(act==="ei"){eimg(ds.k)}
       else if(act==="egi"){closeDrop();send("openUrl",{url:ds.u})}
       else if(act==="eurl"){var iu=(window.__easy||{}).url||"";if(ds.k==="copy"){navigator.clipboard&&navigator.clipboard.writeText(iu)}else if(ds.k==="lens"){closeDrop();send("openUrl",{url:"https://lens.google.com/uploadbyurl?url="+encodeURIComponent(iu)})}else{closeDrop();send("openUrl",{url:iu})}}
@@ -914,6 +934,12 @@ sps.on("overlayAction",function(msg){
       if(act==="apinst"){send("appInstall",{name:(ex.apn||"").trim(),url:S.address}).then(function(r){patchDrop("#apm",esc((r&&r.message)||""));if(r&&r.ok)setTimeout(showInstallApp,900)})}
       else if(act==="aprm"){send("appRemove",{url:ds.u}).then(function(){showInstallApp()})}
       else if(act==="apopen"){send("appOpen",{url:ds.u});closeDrop()}
+      return;
+    }
+    if(k==="fire"){
+      if(act==="fire-tab"){playUiSound("fire");closeDrop();send("clearSiteData",{});send("notice",{text:"Current tab data burned",tip:"",bad:false});}
+      else if(act==="fire-all"){playUiSound("fire");closeDrop();send("clearData",{history:true,downloads:true,forms:true,cookies:true,cache:true,range:"all"});send("notice",{text:"All browsing data burned",tip:"",bad:false});}
+      else if(act==="fire-ephem"){closeDrop();send("newPrivate",{});}
       return;
     }
     if(k==="paste"){if(act==="pggo"){var pt=(ex.pgi||"").trim();closeDrop();if(pt)send("navigate",{text:ds.s==="1"?"? "+pt:pt})}return}
@@ -977,20 +1003,14 @@ sps.on("overlayAction",function(msg){
   // 2. Fire Button (DuckDuckGo-style animated data wipe)
   var fb=$("b-fire");
   if(fb)fb.onclick=function(){
-    var html='<div style="padding:14px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:20px">&#128293;</span><b>Fire Button — Instant Burn</b></div>'+
+    var html='<div style="padding:14px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="color:#ff5722;display:grid;place-items:center">'+icon("flame",20)+'</span><b>Fire Button — Instant Burn</b></div>'+
       '<div style="font-size:12.5px;opacity:.8;margin-bottom:12px">Clear cookies, cache, storage and browsing traces in one click:</div>'+
       '<div style="display:flex;flex-direction:column;gap:8px">'+
-      '<button class="dlbtn" id="fire-tab" style="background:#ff5722;color:#fff;border-color:#ff5722">Burn Current Tab & Site Data</button>'+
-      '<button class="dlbtn" id="fire-all">Burn All Browser Data & Tabs</button>'+
-      '<button class="dlbtn" id="fire-ephem">Open New Ephemeral Fire Tab</button>'+
+      '<button class="dlbtn" data-a="fire-tab" style="background:#ff5722;color:#fff;border-color:#ff5722">Burn Current Tab & Site Data</button>'+
+      '<button class="dlbtn" data-a="fire-all">Burn All Browser Data & Tabs</button>'+
+      '<button class="dlbtn" data-a="fire-ephem">Open New Ephemeral Fire Tab</button>'+
       '</div></div>';
-    openDrop("fire",html,{width:300});
-    setTimeout(function(){
-      var ft=$("fire-tab"),fa=$("fire-all"),fe=$("fire-ephem");
-      if(ft)ft.onclick=function(){playUiSound("fire");send("clearData",{scope:"current"});send("notice",{text:"Current tab data burned",tip:"",bad:false});closeDrop();};
-      if(fa)fa.onclick=function(){playUiSound("fire");send("clearData",{scope:"all"});send("notice",{text:"All browsing data burned",tip:"",bad:false});closeDrop();};
-      if(fe)fe.onclick=function(){send("newPrivate",{});closeDrop();};
-    },40);
+    openDrop("fire",html,{width:310});
   };
 
   // 3. Panic Button (F12 instant mute + hide tabs)
@@ -1025,26 +1045,17 @@ sps.on("overlayAction",function(msg){
   ];
   var wpBtn=$("b-wpan");
   function toggleWebPanel(url,title){
-    var ov=$("sps-wp-drawer");
-    if(ov&&(!url||ov.dataset.url===url)){ov.remove();return;}
-    if(!ov){
-      ov=document.createElement("div"); ov.id="sps-wp-drawer";
-      ov.style.cssText="position:fixed;top:90px;left:0;bottom:0;width:380px;max-width:90vw;background:var(--bar);border-right:1px solid var(--line);box-shadow:6px 0 24px rgba(0,0,0,.22);z-index:900;display:flex;flex-direction:column";
-      document.body.appendChild(ov);
-    }
-    ov.dataset.url=url;
-    ov.innerHTML='<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)">'+
-      '<b style="flex:1;font-size:13px">'+esc(title||"Web Panel")+'</b>'+
-      '<button class="dlbtn" id="wp-ext" title="Open in full tab">Open Tab</button>'+
-      '<button class="dlbtn" id="wp-cls">✕</button></div>'+
-      '<div style="display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line);overflow-x:auto">'+
-      WP_PRESETS.map(function(p){return '<button class="dlbtn" data-wp="'+esc(p.url)+'" data-wt="'+esc(p.title)+'">'+esc(p.label)+'</button>';}).join("")+
-      '<button class="dlbtn" id="wp-add">+ URL</button></div>'+
-      '<iframe src="'+esc(url)+'" style="flex:1;border:0;width:100%;background:#fff"></iframe>';
-    ov.querySelector("#wp-cls").onclick=function(){ov.remove();};
-    ov.querySelector("#wp-ext").onclick=function(){send("openInTab",{url:url});ov.remove();};
-    ov.querySelector("#wp-add").onclick=function(){var u=prompt("Enter URL to pin in Web Panel:","https://");if(u&&/^https?:\/\//i.test(u))toggleWebPanel(u,hostOf(u)||"Custom Panel");};
-    ov.querySelectorAll("[data-wp]").forEach(function(b){b.onclick=function(){toggleWebPanel(b.dataset.wp,b.dataset.wt);};});
+    url=url||WP_PRESETS[0].url; title=title||WP_PRESETS[0].title;
+    var h='<div style="display:flex;flex-direction:column;height:560px">'+
+      '<div style="display:flex;align-items:center;gap:6px;padding:8px 34px 8px 10px;border-bottom:1px solid var(--line)">'+
+      '<b id="wp-ttl" style="flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(title)+'</b>'+
+      '<button class="dlbtn" data-a="wp-tab" title="Open in full tab">Open Tab</button></div>'+
+      '<div style="display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none">'+
+      WP_PRESETS.map(function(p){return '<button class="dlbtn" data-a="wp-go" data-wp="'+esc(p.url)+'" data-wt="'+esc(p.title)+'">'+esc(p.label)+'</button>';}).join("")+
+      '<button class="dlbtn" data-a="wp-add-tog">+ URL</button></div>'+
+      '<div id="wp-add-row" style="display:none;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);flex:none"><input id="wp-url-in" placeholder="https://example.com" style="margin:0;flex:1"><button class="dlbtn" data-a="wp-add">Go</button></div>'+
+      '<iframe id="wp-frame" src="'+esc(url)+'" style="flex:1;min-height:0;border:0;width:100%;background:#fff;border-radius:0 0 10px 10px"></iframe></div>';
+    openDrop("webpanel",h,{width:440});
   }
   if(wpBtn)wpBtn.onclick=function(){toggleWebPanel(WP_PRESETS[0].url,WP_PRESETS[0].title);};
 

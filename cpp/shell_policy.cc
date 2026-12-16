@@ -53,6 +53,54 @@ void DropHeader(CefRefPtr<CefRequest> req, const char* name) {
   }
   if (changed) req->SetHeaderMap(h);
 }
+void DropRespHeader(CefRefPtr<CefResponse> resp, const char* name) {
+  CefResponse::HeaderMap h;
+  resp->GetHeaderMap(h);
+  bool changed = false;
+  for (auto it = h.begin(); it != h.end();) {
+    if (Lower(it->first.ToString()) == Lower(name)) { it = h.erase(it); changed = true; } else ++it;
+  }
+  if (changed) resp->SetHeaderMap(h);
+}
+bool IsTrackingParamName(const std::string& k) {
+  const std::string l = Lower(k);
+  if (StartsWith(l, "utm_")) return true;
+  static const char* const kNames[] = {
+      "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid",
+      "mc_eid", "mc_cid", "igshid", "_hsenc", "_hsmi", "mkt_tok",
+      "vero_id", "twclid", "ttclid", "li_fat_id", "irclickid", "oly_anon_id", "oly_enc_id"
+  };
+  for (const char* p : kNames) if (l == p) return true;
+  return false;
+}
+std::string StripTrackingParams(const std::string& url) {
+  const size_t q = url.find('?');
+  if (q == std::string::npos) return url;
+  const size_t hash = url.find('#', q);
+  const std::string query = hash == std::string::npos ? url.substr(q + 1) : url.substr(q + 1, hash - q - 1);
+  const std::string frag = hash == std::string::npos ? "" : url.substr(hash);
+  std::string keep;
+  bool removed = false;
+  size_t pos = 0;
+  while (pos <= query.size()) {
+    const size_t amp = query.find('&', pos);
+    const std::string part = amp == std::string::npos ? query.substr(pos) : query.substr(pos, amp - pos);
+    if (!part.empty()) {
+      const size_t eq = part.find('=');
+      const std::string key = eq == std::string::npos ? part : part.substr(0, eq);
+      if (IsTrackingParamName(key)) {
+        removed = true;
+      } else {
+        if (!keep.empty()) keep += '&';
+        keep += part;
+      }
+    }
+    if (amp == std::string::npos) break;
+    pos = amp + 1;
+  }
+  if (!removed) return url;
+  return url.substr(0, q) + (keep.empty() ? "" : "?" + keep) + frag;
+}
 }  // namespace
 
 // ---------------------------------------------------------------- security log (blocked requests, CSP reports, download scans)
@@ -115,6 +163,16 @@ bool Shell::RequestPolicy(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRef
   // a local page (file://) may not reach the internet unless the setting allows it
   if (!SettingBool("local_remote_access") && f && StartsWith(f->GetURL().ToString(), "file://")) { CountBlocked(b); LogEvent("blocked", host, "local page -> remote address"); return true; }
   const bool third = !top.empty() && !host.empty() && !SameSite(host, top);
+  // Global Privacy Control (Sec-GPC: 1) & strip Chrome variations header
+  if (SettingBool("do_not_track") || SettingBool("enhanced_tracking")) req->SetHeaderByName("Sec-GPC", "1", true);
+  DropHeader(req, "X-Client-Data");
+  // Network-layer tracking parameter stripping (utm_*, fbclid, gclid, etc.)
+  if (SettingBool("adblock") || SettingBool("enhanced_tracking")) {
+    const std::string cleaned = StripTrackingParams(url);
+    if (cleaned != url) { req->SetURL(cleaned); LogEvent("stripped", host, "tracking query params removed"); }
+  }
+  // Third-party Cookie & ETag isolation at the network layer
+  if (third && (SettingBool("block_third_cookies") || SettingBool("total_cookie_protection"))) DropHeader(req, "Cookie");
   // cache-based tracking: a third party cannot see which version of its resource this browser already has
   if (third && SettingBool("block_etag_tracking")) { DropHeader(req, "If-None-Match"); DropHeader(req, "If-Modified-Since"); }
   // plain-http audio / video inside a secure page
@@ -125,8 +183,17 @@ bool Shell::RequestPolicy(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRef
 }
 
 void Shell::ResponsePolicy(CefRefPtr<CefBrowser> b, CefRefPtr<CefRequest> req, CefRefPtr<CefResponse> resp) {
-  (void)b;
   const std::string url = req->GetURL();
+  // Strip browser telemetry reporting headers (NEL / Report-To) and third-party Set-Cookie
+  DropRespHeader(resp, "NEL");
+  DropRespHeader(resp, "Report-To");
+  DropRespHeader(resp, "Reporting-Endpoints");
+  if (Tab* t = ByBrowser(b)) {
+    const std::string host = HostOfU(url), top = HostOfU(t->url);
+    if (!top.empty() && !host.empty() && !SameSite(host, top) && SettingBool("block_third_cookies")) {
+      DropRespHeader(resp, "Set-Cookie");
+    }
+  }
   if (!StartsWith(url, "https://")) return;               // HSTS headers are only valid on https answers
   const std::string v = resp->GetHeaderByName("Strict-Transport-Security").ToString();
   if (!v.empty() && SettingBool("hsts_preload_check")) HstsRemember(HostOfU(url), v);

@@ -58,11 +58,22 @@ fn hit(set: &HashSet<String>, host: &str) -> bool {
         match h.split_once('.') { Some((_, rest)) if rest.contains('.') => h = rest, _ => return false }
     }
 }
-/// Block a sub-resource request? Same-site requests are never blocked (a site may load its own scripts).
+/// Known first-party CNAME-cloaked tracker / telemetry subdomain prefixes.
+pub fn is_cname_tracker_subdomain(host: &str) -> bool {
+    let label = host.split('.').next().unwrap_or("");
+    matches!(label,
+        "metrics" | "smetrics" | "telemetry" | "pixel" | "pixels" | "beacon" | "beacons"
+        | "analytics" | "adservice" | "ads" | "trk" | "track" | "tracking"
+        | "collect" | "omtrdc" | "eulerian" | "pardot" | "marketo" | "clicktrack"
+    )
+}
+/// Block a sub-resource request? Same-site requests are allowed unless they hit a known CNAME-cloaked tracker subdomain.
 pub fn should_block(request_url: &str, top_host: &str) -> bool {
     let host = host_of(request_url);
     if host.is_empty() { return false; }
-    if !top_host.is_empty() && crate::hostcheck::registrable(&host) == crate::hostcheck::registrable(top_host) { return false; }
+    if !top_host.is_empty() && crate::hostcheck::registrable(&host) == crate::hostcheck::registrable(top_host) {
+        return host != top_host && is_cname_tracker_subdomain(&host);
+    }
     let g = L.read().unwrap();
     g.as_ref().map(|l| hit(&l.ads, &host) || hit(&l.threats, &host)).unwrap_or(false)
 }

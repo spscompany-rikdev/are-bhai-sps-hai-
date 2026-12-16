@@ -241,8 +241,9 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
         if (!ln.empty()) inst_log = ln;
       }
       if (inst_log.size() > 260) inst_log = inst_log.substr(0, 260);
-      if (!inst_active && !has_bin && inst_err.empty() && g_install.started) {
-        inst_err = inst_log.empty() ? "llama-server installation did not complete" : inst_log;
+      if (!inst_active && !has_bin && g_install.started) {
+        if (inst_err.empty()) inst_err = inst_log.empty() ? "llama-server installation did not complete" : inst_log;
+        else if (!inst_log.empty() && inst_err.find(inst_log) == std::string::npos) inst_err += " — " + inst_log;
       }
     }
     o << "],\"download\":{\"active\":" << Jb(g_dl.active) << ",\"file\":" << JsonEscape(g_dl.file) << ",\"got\":" << g_dl.got << ",\"total\":" << g_dl.total
@@ -307,7 +308,8 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       "$url=''; $name=''\r\n"
       "$pats=if($arm){@('*-bin-win-cpu-arm64.zip','*-bin-win-arm64*.zip','*-bin-win-*arm64*.zip','*win*arm64*.zip')}else{@('*-bin-win-cpu-x64.zip','*-bin-win-avx2-x64.zip','*-bin-win-vulkan-x64.zip','*-bin-win-noavx-x64.zip','*-bin-win-*x64*.zip','*win*x64*.zip','*win64*.zip')}\r\n"
       "try {\r\n"
-      "  $r=Invoke-RestMethod 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest' -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 25\r\n"
+      "  $apiRaw=''; if(Get-Command curl.exe -ErrorAction SilentlyContinue){ $apiRaw=(& curl.exe -fsSL -A 'SPS-Browser' --connect-timeout 20 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest' 2>$null) -join \"`n\" }\r\n"
+      "  $r=if($apiRaw){ $apiRaw | ConvertFrom-Json } else { Invoke-RestMethod 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest' -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 25 }\r\n"
       "  foreach($pat in $pats){ $a=$r.assets | Where-Object { $_.name -like $pat -and $_.name -notlike '*cudart*' -and $_.name -notlike '*sycl*' } | Select-Object -First 1; if($a){ $url=$a.browser_download_url; $name=$a.name; break } }\r\n"
       "} catch { Write-Output ('GitHub API fallback: ' + $_.Exception.Message) }\r\n"
       "if(-not $url){\r\n"
@@ -320,9 +322,11 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       "if(-not $url){ throw 'No compatible llama.cpp Windows build found in the latest release.' }\r\n"
       "Write-Output ('Downloading ' + $name + '...')\r\n"
       "$zip=Join-Path $tmp 'e.zip'; $ProgressPreference='SilentlyContinue'\r\n"
-      "try { Invoke-WebRequest $url -OutFile $zip -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 300 } catch { if(Get-Command curl.exe -ErrorAction SilentlyContinue){ & curl.exe -fSL --retry 2 $url -o $zip; if($LASTEXITCODE -ne 0){ throw 'Download failed' } } else { throw } }\r\n"
+      "if(Get-Command curl.exe -ErrorAction SilentlyContinue){ & curl.exe -fSL --retry 2 -A 'SPS-Browser' $url -o $zip }\r\n"
+      "if(-not (Test-Path $zip) -or (Get-Item $zip).Length -lt 100000){ Invoke-WebRequest $url -OutFile $zip -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 300 }\r\n"
       "Write-Output 'Extracting llama.cpp...'\r\n"
-      "Expand-Archive -Force $zip (Join-Path $tmp 'x'); $f=Get-ChildItem -Recurse (Join-Path $tmp 'x') -Filter llama-server.exe | Select-Object -First 1\r\n"
+      "$xdir=Join-Path $tmp 'x'; try { Expand-Archive -Force $zip $xdir } catch { Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($zip, $xdir) }\r\n"
+      "$f=Get-ChildItem -Recurse $xdir -Filter llama-server.exe | Select-Object -First 1\r\n"
       "if(-not $f){ $f=Get-ChildItem -Recurse (Join-Path $tmp 'x') -Filter server.exe | Select-Object -First 1 }\r\n"
       "if(-not $f){ throw 'llama-server.exe was not found in the downloaded archive.' }\r\n"
       "Write-Output 'Installing llama-server and runtime libraries...'\r\n"

@@ -643,7 +643,22 @@ void Shell::OnPageCommand(CefRefPtr<CefBrowser> b, const std::string& name) {
     int commas = 0;
     bool good = nums.size() < 40 && !nums.empty();
     for (char c : nums) { if (c == ',') ++commas; else if (!std::isdigit(static_cast<unsigned char>(c))) good = false; }
-    if (good && commas == 3) { print_area_ = nums; print_area_pending_ = true; OpenPrintTab(); }
+    if (good && commas == 3) {
+      print_area_ = nums;
+      print_area_pending_ = true;
+      int print_tab_id = 0;
+      for (const auto& pt : tabs_) if (pt.internal == "print") { print_tab_id = pt.id; break; }
+      if (print_tab_id) {
+        print_area_pending_ = false;
+        ActivateTab(print_tab_id);
+        if (auto pb = BrowserOf(ById(print_tab_id))) EmitTo(pb, "printArea", JsonEscape(print_area_));
+      } else {
+        OpenPrintTab();
+      }
+    }
+  }
+  else if (name == "areaCancel") {
+    for (const auto& pt : tabs_) if (pt.internal == "print") { ActivateTab(pt.id); break; }
   }
   else if (name == "top") { if (auto br = BrowserOf(t)) br->GetMainFrame()->ExecuteJavaScript("scrollTo({top:0,behavior:'smooth'})", "", 0); }
 }

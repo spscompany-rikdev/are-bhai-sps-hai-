@@ -224,6 +224,110 @@ def test_v57_chrome_bar_omni_and_llama():
     se = (ROOT / "cpp" / "shell_ext.cc").read_text(encoding="utf-8")
     assert "__sps_opt" in se and "getLastFocused" in se, "shell_ext.cc missing blank-popup fallback or getLastFocused"
 
+
+
+def test_v58_fixes():
+    # 1. Fire button actions wired in overlay.html + flame SVG in chrome.html
+    ov = (ROOT / "ui" / "overlay.html").read_text(encoding="utf-8")
+    for m in ['dropKind==="webpanel"', 'act==="wp-add"']:
+        assert m in ov, f"overlay.html missing {m}"
+
+    ch = (ROOT / "ui" / "chrome.html").read_text(encoding="utf-8")
+    for m in ['data-i="flame"', 'data-i="webpanel"', 'openDrop("webpanel"', 'data-a="fire-tab"', 'data-a="fire-all"', 'data-a="fire-ephem"']:
+        assert m in ch, f"chrome.html missing {m}"
+
+    # 2. Icons & vertical tabs hover-intent + transition
+    ip = (ROOT / "tools" / "icon_paths.json").read_text(encoding="utf-8")
+    for m in ['"tabsh"', '"flame"', '"webpanel"']:
+        assert m in ip, f"icon_paths.json missing {m}"
+
+    sd = (ROOT / "ui" / "side.html").read_text(encoding="utf-8")
+    for m in ["fillIcons", "fly-open", "sideFly", "180", "220"]:
+        assert m in sd, f"side.html missing {m}"
+
+    # 3. DevTools client_ non-null & DoClose guard
+    sc = (ROOT / "cpp" / "shell.cc").read_text(encoding="utf-8")
+    assert "ShowDevTools(CefWindowInfo(), client_, CefBrowserSettings(), CefPoint())" in sc, "shell.cc ShowDevTools must pass client_"
+    assert "|| !shell_->ByBrowser(b)" in sc, "shell.cc DoClose must guard non-tab browsers"
+
+    # 4. PiP & videoFullscreen with userGesture:true
+    sp = (ROOT / "cpp" / "shell_perf.cc").read_text(encoding="utf-8")
+    assert "videoFullscreen" in sp and 'SetBool("userGesture", true)' in sp, "shell_perf.cc missing videoFullscreen with userGesture"
+
+    pf = (ROOT / "ui" / "assets" / "panel_features.js").read_text(encoding="utf-8")
+    assert '"videoFullscreen"' in pf and '"js:pip"' not in pf, "panel_features.js must use native pip and videoFullscreen"
+
+    # 5. Extension MV3/MV2 background runner & i18n placeholder localization
+    se = (ROOT / "cpp" / "shell_ext.cc").read_text(encoding="utf-8")
+    for m in ["__sps_bg.html", "__spsBgBus", "declarativeNetRequest", "ResolveMsg"]:
+        assert m in se, f"shell_ext.cc missing {m}"
+
+    # 6. Support Form URL & Android New Tab / Wallpapers / Legal
+    sf = "https://docs.google.com/forms/d/e/1FAIpQLSdaE6lOwXHdDy3WJ5_ZjK0QdLt79omPyTG__wISWb9J9C8eeg/viewform?usp=header"
+    assert sf in (ROOT / "support_form.txt").read_text(encoding="utf-8")
+    # 7. Make Me Safe uses SPS Company (not "browser owner")
+    for rel in ["extras/TERMS_AND_CONDITIONS.md", "extras/SPS_BROWSER_GUIDE.md", "ui/pages/sync.html", "ui/assets/legal_data.js", "android/app/src/main/java/com/spscompany/spsbrowser/MainActivity.java", "android/app/src/main/java/com/spscompany/spsbrowser/SyncE2EE.java"]:
+        txt = (ROOT / rel).read_text(encoding="utf-8")
+        assert "SPS Company" in txt, f"{rel} must reference SPS Company"
+        assert "browser owner" not in txt.lower(), f"{rel} still contains 'browser owner'"
+    for tool_k in ["js:wordcount", "js:links", "js:opendys", "js:muteall", "Anti-fingerprinting", "Reading & comfort"]:
+        assert tool_k in pf, f"panel_features.js missing {tool_k}"
+    assert sf in (ROOT / "cpp" / "shell_tools.cc").read_text(encoding="utf-8")
+
+    ma = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "spscompany" / "spsbrowser" / "MainActivity.java").read_text(encoding="utf-8")
+    for m in [sf, "NT_WALLPAPERS", "chooseWallpaper", "showSupport", "showLegalPage", "EXPERIMENTAL E2EE SYNC"]:
+        assert m in ma, f"Android MainActivity.java missing {m}"
+
+    assert (ROOT / "ui" / "assets" / "wallpapers" / "photos.js").exists(), "photos.js missing"
+    # 8. Native Network-Layer Blocking & Deep C++/Rust/Android Fingerprint Defense
+    rs = (ROOT / "rust" / "sps_safety" / "src" / "blocker.rs").read_text(encoding="utf-8")
+    assert "is_cname_tracker_subdomain" in rs, "blocker.rs missing CNAME tracker subdomain blocking"
+
+    pol = (ROOT / "cpp" / "shell_policy.cc").read_text(encoding="utf-8")
+    for m in ["StripTrackingParams", "Sec-GPC", "X-Client-Data", "DropRespHeader", "Reporting-Endpoints", "Set-Cookie"]:
+        assert m in pol, f"shell_policy.cc missing {m}"
+
+    sh = (ROOT / "cpp" / "shell.cc").read_text(encoding="utf-8")
+    assert "RT_PING" in sh and "RT_CSP_REPORT" in sh, "shell.cc missing RT_PING/RT_CSP_REPORT blocking"
+
+    gd = (ROOT / "ui" / "assets" / "guard.js").read_text(encoding="utf-8")
+    for m in ["farbleRect", "enumerateDevices", "globalPrivacyControl"]:
+        assert m in gd, f"guard.js missing {m}"
+
+    ash = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "spscompany" / "spsbrowser" / "Shield.java").read_text(encoding="utf-8")
+    assert "isTrackerSubdomain" in ash and "isTrackingBeaconUrl" in ash, "Android Shield.java missing CNAME/beacon blocking"
+
+    assert "FP_DEFENSE_JS" in ma and "injectFingerprintDefense" in ma, "Android MainActivity.java missing deep fingerprint defense"
+
+
+
+
+def test_downloads_history_print_fixes():
+    dl_cc = (ROOT / "cpp" / "shell_downloads.cc").read_text(encoding="utf-8")
+    assert "speedBps" in dl_cc and "etaSec" in dl_cc
+    assert "GetCurrentSpeed()" in dl_cc
+
+    ov = (ROOT / "ui" / "overlay.html").read_text(encoding="utf-8")
+    assert "fmtDlBytes" in ov and "fmtDlEta" in ov and 'dropKind==="dl"' in ov
+
+    ch = (ROOT / "ui" / "chrome.html").read_text(encoding="utf-8")
+    assert "if(HAS_OVERLAY&&sig===dlDropSig)return;" in ch
+    assert "dlStatusText" in ch
+
+    pf = (ROOT / "ui" / "assets" / "panel_features.js").read_text(encoding="utf-8")
+    assert 'SPSMulti.attach($("dll")' in pf
+    assert 'SPSMulti.attach($("hl")' in pf
+    assert "data-dlf=" in pf and "data-hf=" in pf
+
+    pr = (ROOT / "ui" / "print.html").read_text(encoding="utf-8")
+    assert 'id="printBtn"' in pr and 'id="go"' in pr
+    assert 'sps.on("printArea"' in pr
+
+    st = (ROOT / "cpp" / "shell_tools.cc").read_text(encoding="utf-8")
+    assert 'active->internal == "print" && print_source_ > 0' in st
+    ss = (ROOT / "cpp" / "shell_settings.cc").read_text(encoding="utf-8")
+    assert 'EmitTo(pb, "printArea"' in ss and 'name == "areaCancel"' in ss
+
 if __name__ == "__main__":
     test_settings_generated()
     test_guard_shims()
@@ -235,4 +339,6 @@ if __name__ == "__main__":
     test_v54_icons_static_and_vpn_crash_fixes()
     test_v55_ext_popup_and_vertical_tabs()
     test_v57_chrome_bar_omni_and_llama()
+    test_v58_fixes()
+    test_downloads_history_print_fixes()
     print("OK all v50 free feature parity tests passed")

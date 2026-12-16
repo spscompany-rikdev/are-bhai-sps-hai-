@@ -21,7 +21,7 @@ button{height:34px;border-radius:8px;padding:0 18px;font-weight:600;border:1px s
 <div class="f" id="rowcopies"><label>Copies</label><input type="number" id="copies" min="1" max="99" value="1"></div>
 <div class="f"><label>Layout</label><select id="lay"><option value="p">Portrait</option><option value="l">Landscape</option></select></div>
 <div class="f" id="rowcolor"><label>Colour</label><select id="color"><option value="1">Colour</option><option value="0">Black and white</option></select></div>
-<div class="f" id="rowarea"><label>Selection</label><div><label class="chk" style="margin:0"><input type="checkbox" id="usearea"> Print only the selected area</label><button id="pick" style="margin-top:6px;height:30px">Select an area…</button></div></div>
+<div class="f" id="rowarea"><label>Selection</label><div><label class="chk" style="margin:0"><input type="checkbox" id="usearea"> Print only the selected area</label><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button id="pick" style="height:30px">Select an area…</button><span id="areatip" style="font-size:12px;color:var(--mut)"></span></div></div></div>
 <details open><summary>More settings</summary>
 <div class="f"><label>Paper size</label><select id="paper"><option>A4</option><option>A3</option><option>A5</option><option>Letter</option><option>Legal</option><option>Tabloid</option><option value="custom">Custom…</option></select></div>
 <div class="f hide" id="rowcp"><label>Size (inches)</label><div class="sub2"><input type="number" id="pw" min="2" max="60" step=".1" value="8.27"><input type="number" id="ph" min="2" max="60" step=".1" value="11.69"></div></div>
@@ -34,7 +34,7 @@ button{height:34px;border-radius:8px;padding:0 18px;font-weight:600;border:1px s
 <div class="f" id="rowduplex"><label>Two-sided</label><select id="duplex"><option value="0">Off</option><option value="1">Print on both sides</option></select></div>
 </details>
 <div id="tip"></div></div>
-<div id="bar"><button id="sys" title="Use the operating system's print dialog">System dialog…</button><button id="cancel">Cancel</button><button class="p" id="go">Save</button></div></div>
+<div id="bar"><button id="sys" title="Use the operating system's print dialog">System dialog…</button><button id="cancel">Cancel</button><button id="go">Save PDF</button><button class="p" id="printBtn">Print</button></div></div>
 <div id="prev"><iframe id="fr" class="hide"></iframe><div id="msg">Loading preview…</div></div>
 <script src="assets/bridge.js"></script>
 <script>
@@ -45,16 +45,19 @@ function opts(){var o={paper:$("paper").value,paper_w:+$("pw").value,paper_h:+$(
  if($("dest").value!=="pdf")o.printer=$("dest").value==="default"?"":$("dest").value;return o}
 function say(s,bad){$("fr").classList.add("hide");$("msg").classList.remove("hide");$("msg").textContent=s;if(bad)$("msg").style.color="#ffb4b4"}
 function preview(){clearTimeout(t);t=setTimeout(function(){say("Loading preview…");var o=opts();send("printPreview",o).then(function(r){if(r&&r.ok&&r.url){$("fr").src=r.url+"#toolbar=0&navpanes=0";$("fr").classList.remove("hide");$("msg").classList.add("hide")}else say(r&&r.message||"No preview",true)}).catch(function(e){say(e.message,true)})},350)}
-function sync(){var pdf=$("dest").value==="pdf";$("go").textContent=pdf?"Save":"Print";$("rowcopies").classList.toggle("hide",pdf);$("rowcolor").classList.toggle("hide",pdf);$("rowduplex").classList.toggle("hide",pdf);
+function sync(){var pdf=$("dest").value==="pdf";$("go").textContent="Save PDF";$("rowcopies").classList.toggle("hide",pdf);$("rowcolor").classList.toggle("hide",pdf);$("rowduplex").classList.toggle("hide",pdf);
  $("pages").classList.toggle("hide",$("pgsel").value!=="range");$("rowcp").classList.toggle("hide",$("paper").value!=="custom");$("rowcm").classList.toggle("hide",$("mar").value!=="custom");$("scale").classList.toggle("hide",$("scsel").value!=="c");
- $("rowarea").classList.toggle("hide",!info.area&&false);$("usearea").disabled=false;
+ $("rowarea").classList.toggle("hide",!info.area&&false);$("usearea").disabled=!info.area;
+ if(info.area){var ap=info.area.split(",");$("areatip").textContent=ap.length===4?ap[2]+"×"+ap[3]+" px":"Selected";}else{$("areatip").textContent=""}
  $("tip").textContent=info.os==="windows"&&!pdf?"On Windows the PDF opens in your PDF program where you pick the printer.":"";}
 ["dest","pgsel","paper","mar","scsel","lay","bg","hdr","usearea"].forEach(function(i){$(i).onchange=function(){sync();preview()}});
 ["pages","scale","pw","ph","mt","mb","ml","mr"].forEach(function(i){$(i).oninput=preview});
 $("cancel").onclick=function(){send("printClose")};
 $("sys").onclick=function(){send("printSystem")};
 $("pick").onclick=function(){send("printArea")};
-$("go").onclick=function(){var pdf=$("dest").value==="pdf";$("go").disabled=true;send(pdf?"printSave":"printDevice",opts()).then(function(r){$("go").disabled=false;if(r&&r.ok){$("tip").textContent=r.message||("Saved: "+r.path);if(pdf)setTimeout(function(){send("printClose")},900)}else $("tip").textContent=(r&&r.message)||"Failed"}).catch(function(e){$("go").disabled=false;$("tip").textContent=e.message})};
+$("go").onclick=function(){$("go").disabled=true;send("printSave",opts()).then(function(r){$("go").disabled=false;if(r&&r.ok){$("tip").textContent=r.message||("Saved: "+r.path);setTimeout(function(){send("printClose")},900)}else $("tip").textContent=(r&&r.message)||"Failed"}).catch(function(e){$("go").disabled=false;$("tip").textContent=e.message})};
+$("printBtn").onclick=function(){$("printBtn").disabled=true;send("printDevice",opts()).then(function(r){$("printBtn").disabled=false;if(r&&r.ok){$("tip").textContent=r.message||"Sent to printer"}else $("tip").textContent=(r&&r.message)||"Failed"}).catch(function(e){$("printBtn").disabled=false;$("tip").textContent=e.message})};
+sps.on("printArea",function(a){info.area=a||"";$("usearea").checked=!!info.area;sync();preview()});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")send("printClose");if(e.key==="Enter"&&e.target.tagName!=="TEXTAREA"&&!e.target.matches("button"))$("go").click()});
 send("printInfo").then(function(i){info=i||{};$("ttl").textContent=info.title||info.url||"";if(!info.ok){say("Only web pages can be printed.",true);return}
  $("paper").value=info.paper||"A4";$("mar").value=info.margins||"default";if(info.scale&&info.scale!==100){$("scsel").value="c";$("scale").value=info.scale}

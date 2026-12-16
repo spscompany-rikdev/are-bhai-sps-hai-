@@ -222,6 +222,7 @@ std::string WhyInterrupted(int r) {
 void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb) {
   bool ended = false, state_changed = false;
   uint32_t drop_retry_id = 0;
+  const long long now_ms = NowMsD();
   for (auto& d : downloads_) {
     if (d.id != item->GetId()) continue;
     const std::string prev_state = d.state;
@@ -232,6 +233,29 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
     if (!item->GetFullPath().empty()) d.path = item->GetFullPath();
     d.state = item->IsComplete() ? "done" : item->IsCanceled() ? "canceled" : item->IsInterrupted() ? "failed" : item->IsPaused() ? "paused" : "progress";
     if (d.state != prev_state) state_changed = true;
+    if (d.state == "progress" && !d.held) {
+      const long long cef_spd = static_cast<long long>(item->GetCurrentSpeed());
+      if (d.prev_ms <= 0) {
+        d.prev_ms = now_ms;
+        d.prev_bytes = d.bytes;
+        if (cef_spd > 0) d.speed_bps = cef_spd;
+      } else if (now_ms - d.prev_ms >= 200) {
+        const long long dt = now_ms - d.prev_ms;
+        const long long db = std::max(0LL, d.bytes - d.prev_bytes);
+        const long long inst_bps = (db * 1000LL) / dt;
+        d.speed_bps = cef_spd > 0 ? cef_spd : (d.speed_bps > 0 ? (d.speed_bps * 3 + inst_bps) / 4 : inst_bps);
+        d.prev_ms = now_ms;
+        d.prev_bytes = d.bytes;
+      } else if (cef_spd > 0) {
+        d.speed_bps = cef_spd;
+      }
+      if (d.total > d.bytes && d.speed_bps > 0) d.eta_sec = (d.total - d.bytes) / d.speed_bps;
+      else d.eta_sec = -1;
+      if (d.percent < 0 && d.total > 0) d.percent = static_cast<int>((d.bytes * 100LL) / d.total);
+    } else {
+      d.speed_bps = 0;
+      d.eta_sec = -1;
+    }
     if (d.state == "failed" && d.why.rfind("saving to", 0) == 0) {
       const int r = static_cast<int>(item->GetInterruptReason());
       const std::string target = d.why.substr(10);
@@ -265,7 +289,6 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
   if (pct != dl_title_pct_) { dl_title_pct_ = pct; UpdateWindowTitle(); }
   // progress arrives many times a second: the list is only re-sent about 4 times a second (always at once on state change / end)
   static long long last_emit_ms = 0;
-  const long long now_ms = NowMsD();
   if (ended || state_changed || now_ms - last_emit_ms >= 250) {
     last_emit_ms = now_ms;
     std::ostringstream o;
@@ -273,7 +296,8 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
     for (size_t i = 0; i < downloads_.size(); ++i) {
       const Dl& d = downloads_[i];
       o << (i ? "," : "") << "{\"id\":" << d.id << ",\"name\":" << JsonEscape(d.name) << ",\"url\":" << JsonEscape(d.url) << ",\"state\":" << JsonEscape(d.state) << ",\"percent\":" << d.percent
-        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
+        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"speedBps\":" << d.speed_bps << ",\"etaSec\":" << d.eta_sec
+        << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
     }
     o << "]";
     EmitTo(chrome_view_, "downloads", o.str());

@@ -59,7 +59,7 @@
   /* ───────── fingerprinting ───────── */
   if ((fp && on("block_fingerprinting_canvas")) || on("randomize_canvas_noise")) safe(function () {
     var CR = window.CanvasRenderingContext2D, HC = window.HTMLCanvasElement;
-    function noisy(img) { var d = img.data, n = d.length; for (var i = 0; i < n; i += 4 * (97 + ((i >> 5) % 53))) { d[i] = d[i] ^ 1; } return img; }
+    var fpOff = seed % 3; function noisy(img) { var d = img.data, n = d.length; for (var i = fpOff; i < n; i += 4 * (97 + ((i >> 5) % 53))) { d[i] = d[i] ^ 1; } return img; }
     if (CR && CR.prototype.getImageData) {
       var gid = CR.prototype.getImageData;
       CR.prototype.getImageData = nativeLike(function () { return noisy(gid.apply(this, arguments)); }, "getImageData");
@@ -123,6 +123,30 @@
   });
   if (on("block_connection_type")) { hide(Navigator.prototype, "connection", function () { return undefined; }, true); }
   if (on("block_battery_api") || on("block_battery_charging")) { hide(Navigator.prototype, "getBattery", function () { return undefined; }, true); }
+  if (fp) safe(function () {
+    var rectEps = (rnd() - 0.5) * 1e-4;
+    function farbleRect(r) {
+      if (!r || typeof r.x !== "number") return r;
+      try {
+        return new DOMRect(r.x + rectEps, r.y + rectEps, r.width, r.height);
+      } catch (e) { return r; }
+    }
+    if (window.Element && Element.prototype.getBoundingClientRect) {
+      var gbcr = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = nativeLike(function () { return farbleRect(gbcr.apply(this, arguments)); }, "getBoundingClientRect");
+    }
+    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+      var ed = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+      navigator.mediaDevices.enumerateDevices = nativeLike(function () {
+        return ed().then(function (list) {
+          return (list || []).map(function (d, idx) {
+            return { deviceId: d.deviceId ? "sps-dev-" + idx : "", groupId: d.groupId ? "sps-grp" : "", kind: d.kind, label: "" };
+          });
+        });
+      }, "enumerateDevices");
+    }
+  });
+  if (on("do_not_track")) safe(function () { hide(Navigator.prototype, "globalPrivacyControl", function () { return true; }, true); });
 
   /* ───────── web APIs that talk to hardware or leak data ───────── */
   function gone(obj, names) { names.forEach(function (n) { hide(obj, n, function () { return undefined; }, true); }); }

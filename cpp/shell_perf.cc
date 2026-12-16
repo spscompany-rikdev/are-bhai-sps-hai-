@@ -336,12 +336,25 @@ bool Shell::HandlePerfCommand(const std::string& cmd, CefRefPtr<CefDictionaryVal
     if (!SettingBool("enable_pip")) { Notice("Picture-in-picture is off", "Turn it on in Settings > Tools.", true); return ok("{}"); }
     if (!t || !t->view || !IsWebUrl(t->url)) { Notice("Open a page with a video first", "", true); return ok("{}"); }
     CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
-    p->SetString("expression", "(async()=>{const v=[...document.querySelectorAll('video')].filter(x=>x.readyState>0&&!x.disablePictureInPicture).sort((a,b)=>(b.videoWidth*b.videoHeight)-(a.videoWidth*a.videoHeight))[0];if(!v)return 'none';if(document.pictureInPictureElement===v){await document.exitPictureInPicture();return 'closed'}await v.requestPictureInPicture();return 'opened'})()");
+    p->SetString("expression", "(async()=>{const v=[...document.querySelectorAll('video')].filter(x=>x.readyState>0).sort((a,b)=>(b.clientWidth*b.clientHeight)-(a.clientWidth*a.clientHeight))[0];if(document.pictureInPictureElement){await document.exitPictureInPicture();return 'closed'}if(v&&v.requestPictureInPicture&&!v.disablePictureInPicture){try{await v.requestPictureInPicture();return 'opened'}catch(e){}}const y=document.querySelector('.ytp-pip-button');if(y){y.click();return 'opened'}return v?'err':'none'})()");
     p->SetBool("userGesture", true);
     p->SetBool("awaitPromise", true);
     p->SetBool("returnByValue", true);
     DevCall(t, "Runtime.evaluate", p, [this](bool good, const std::string& json) {
       if (!good || json.find("\"none\"") != std::string::npos) Notice("No video found on this page", "Picture-in-picture needs a video that is loaded.", true);
+    });
+    return ok("{}");
+  }
+  if (cmd == "videoFullscreen") {
+    Tab* t = ById(active_);
+    if (!t || !t->view || !IsWebUrl(t->url)) { Notice("Open a page with a video first", "", true); return ok("{}"); }
+    CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
+    p->SetString("expression", "(async()=>{if(document.fullscreenElement){await document.exitFullscreen();return 'exited'}const y=document.querySelector('.ytp-fullscreen-button');if(y){y.click();return 'yt'}const v=[...document.querySelectorAll('video')].sort((a,b)=>(b.clientWidth*b.clientHeight)-(a.clientWidth*a.clientHeight))[0];const el=(v&&(v.closest('#movie_player,.html5-video-player,[data-testid=\"video-player\"]')||v))||document.documentElement;if(el&&el.requestFullscreen){await el.requestFullscreen();return 'entered'}return 'none'})()");
+    p->SetBool("userGesture", true);
+    p->SetBool("awaitPromise", true);
+    p->SetBool("returnByValue", true);
+    DevCall(t, "Runtime.evaluate", p, [this](bool good, const std::string& json) {
+      if (!good || json.find("\"none\"") != std::string::npos) Notice("Fullscreen unavailable on this page", "", true);
     });
     return ok("{}");
   }
