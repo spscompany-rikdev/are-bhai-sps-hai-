@@ -328,6 +328,22 @@ def test_downloads_history_print_fixes():
     ss = (ROOT / "cpp" / "shell_settings.cc").read_text(encoding="utf-8")
     assert 'EmitTo(pb, "printArea"' in ss and 'name == "areaCancel"' in ss
 
+
+
+def test_all_ui_icons_exist():
+    import json as _json, re as _re
+    icons = set(_json.loads((ROOT / "tools" / "icon_paths.json").read_text(encoding="utf-8")).keys())
+    for f in sorted(list((ROOT / "ui").glob("*.html")) + list((ROOT / "ui" / "assets").glob("*.js"))):
+        if f.name == "icons.js":
+            continue
+        t = f.read_text(encoding="utf-8")
+        for m in _re.finditer(r'\bicon\(\s*["\']([a-zA-Z0-9_-]+)["\']', t):
+            assert m.group(1) in icons or m.group(1) == "does-not-exist", f"Unknown icon {m.group(1)} in {f}"
+        for m in _re.finditer(r'data-i=["\']([a-zA-Z0-9_-]+)["\']', t):
+            assert m.group(1) in icons, f"Unknown data-i icon {m.group(1)} in {f}"
+        for m in _re.finditer(r'\bpa\(\s*["\'][^"\']+["\']\s*,\s*["\']([a-zA-Z0-9_-]+)["\']', t):
+            assert m.group(1) in icons, f"Unknown pa() icon {m.group(1)} in {f}"
+
 if __name__ == "__main__":
     test_settings_generated()
     test_guard_shims()
@@ -341,4 +357,5 @@ if __name__ == "__main__":
     test_v57_chrome_bar_omni_and_llama()
     test_v58_fixes()
     test_downloads_history_print_fixes()
+    test_all_ui_icons_exist()
     print("OK all v50 free feature parity tests passed")
