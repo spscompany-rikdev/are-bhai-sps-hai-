@@ -138,6 +138,54 @@ def test_v51_e2ee_and_banking():
     ma = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "spscompany" / "spsbrowser" / "MainActivity.java").read_text(encoding="utf-8")
     assert "isBankingUrl" in ma and "SyncE2EE.open" in ma
 
+
+
+def test_v54_icons_static_and_vpn_crash_fixes():
+    # 1. Exact static check from tests/icons.test.js lines 13-15
+    js_check = r"""
+const path = require('path'), fs = require('fs');
+const root = process.cwd();
+const files = ['chrome.html', 'panel.html', 'settings.html', 'newtab.html', 'print.html']
+  .map(f => path.join(root, 'ui', f))
+  .concat(fs.readdirSync(path.join(root, 'ui/assets'))
+    .filter(f => f.endsWith('.js') && f !== 'icons.js')
+    .map(f => path.join(root, 'ui/assets', f)));
+for (const f of files) {
+  const t = fs.readFileSync(f, 'utf8');
+  if (/class=\?"ic ic-/.test(t)) throw new Error('legacy <i class="ic ic-*"> markup left in ' + path.basename(f));
+  const ok = path.basename(f) === 'guard.js' || !/\.(png|gif|jpg)['")]/.test(t.replace(/logo[_0-9a-z]*\.png/g, '').replace(/\.download="[^"]*"/g, '')) || /favicon/.test(t);
+  if (!ok) throw new Error('bitmap icon reference in ' + path.basename(f));
+}
+const css = fs.readFileSync(path.join(root, 'ui/assets/icons.css'), 'utf8');
+if (/mask|url\(/.test(css)) throw new Error('icons.css must not use masks or bitmaps');
+"""
+    r = subprocess.run(["node", "-e", js_check], cwd=str(ROOT), capture_output=True, text=True)
+    assert r.returncode == 0, f"icons.test.js static check failed: {r.stderr or r.stdout}"
+
+    # 2. Crash-reload loop breaker in cpp/shell.h & cpp/shell_perf.cc
+    sh = (ROOT / "cpp" / "shell.h").read_text(encoding="utf-8")
+    assert "int crash_count = 0;" in sh and "long long last_crash_ms = 0;" in sh, "shell.h missing Tab crash_count tracking"
+
+    sp = (ROOT / "cpp" / "shell_perf.cc").read_text(encoding="utf-8")
+    for m in ["crash_count", "last_crash_ms", "Tab stopped responding", ">= 3", ">= 2"]:
+        assert m in sp, f"shell_perf.cc missing crash-loop breaker token: {m}"
+
+    # 3. VPN disconnect proxy ordering & non-blocking teardown in cpp/shell_settings.cc & cpp/shell_vpn.cc
+    ss = (ROOT / "cpp" / "shell_settings.cc").read_text(encoding="utf-8")
+    idx_sync = ss.find("VpnSync(false);")
+    idx_pref = ss.find("ApplyPreferences();")
+    idx_chg = ss.find("VpnSettingChanged(key);")
+    assert 0 <= idx_sync < idx_pref < idx_chg, "shell_settings.cc must sync VPN off and ApplyPreferences() before VpnSettingChanged(key)"
+
+    sv = (ROOT / "cpp" / "shell_vpn.cc").read_text(encoding="utf-8")
+    assert "ping_pending_ = false; lag_strikes_ = 0;" in sv, "shell_vpn.cc must reset ping/lag state on VPN disconnect"
+    assert "std::thread([] { VpnDisconnect(); }).detach()" in sv, "shell_vpn.cc must run VpnDisconnect off the UI thread"
+
+    # 4. Rust VPN manager drops MutexGuard before t.stop()
+    rm = (ROOT / "rust" / "sps_safety" / "src" / "vpn" / "manager.rs").read_text(encoding="utf-8")
+    assert "fn teardown(&self, s: &mut State, keep_block: bool) -> Option<Tunnel>" in rm, "manager.rs teardown must return Option<Tunnel>"
+    assert "if let Some(mut t) = old {" in rm and "t.stop();" in rm, "manager.rs must stop tunnel after dropping lock"
+
 if __name__ == "__main__":
     test_settings_generated()
     test_guard_shims()
@@ -146,4 +194,5 @@ if __name__ == "__main__":
     test_js_syntax()
     test_android_power_suite()
     test_v51_e2ee_and_banking()
+    test_v54_icons_static_and_vpn_crash_fixes()
     print("OK all v50 free feature parity tests passed")

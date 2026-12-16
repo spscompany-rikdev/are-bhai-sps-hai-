@@ -241,7 +241,11 @@ void Shell::VpnStartup() {
 void Shell::VpnSettingChanged(const std::string& key) {
   if (!key.empty() && key.rfind("vpn_", 0) != 0) return;
   VpnSync(false);
-  if (SettingStr("vpn_mode") != "browser") VpnDisconnect();   // leaving browser mode stops its tunnel and helper programs
+  if (SettingStr("vpn_mode") != "browser") {
+    ping_pending_ = false;
+    lag_strikes_ = 0;
+    std::thread([] { VpnDisconnect(); }).detach();   // stop tunnel/helpers off the UI thread after proxy prefs update
+  }
 }
 
 // Tries every stored server, fastest known first (Rust). Returns false and says why when nothing can be tried.
@@ -417,7 +421,7 @@ bool Shell::HandleVpnbCommand(const std::string& cmd, CefRefPtr<CefDictionaryVal
     return reply("{\"ok\":true}");
   }
 
-  if (cmd == "vpnbDisconnect") { VpnDisconnect(); PushState(); return reply("{\"ok\":true}"); }
+  if (cmd == "vpnbDisconnect") { ping_pending_ = false; lag_strikes_ = 0; std::thread([] { VpnDisconnect(); }).detach(); PushState(); return reply("{\"ok\":true}"); }
 
   if (cmd == "vpnbStatus") {
     CefRefPtr<CefDictionaryValue> st = ParseObj(VpnStatus());

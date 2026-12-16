@@ -540,8 +540,9 @@ bool Shell::NeedsRestart(const std::string& key) {
 // Everything that can change while the browser runs is re-applied here.
 void Shell::OnSettingChangedLocal(const std::string& key) {
   SyncLockdown();
-  VpnSettingChanged(key);   // vpn_* settings first: the proxy preference below needs the gateway state
-  ApplyPreferences();  // also applies the extra preferences to every context
+  if (key.empty() || key.rfind("vpn_", 0) == 0) VpnSync(false);   // push gateway/killswitch state before ApplyPreferences
+  ApplyPreferences();  // update proxy & WebRTC preferences on every context before stopping any tunnel
+  if (key.empty() || key.rfind("vpn_", 0) == 0) VpnSettingChanged(key);
   if (key == "agent_enabled" && !Setting("agent_enabled", false)) agent_.Stop();
   PushGuardConfig();
   if (window_ && (key == "always_on_top" || key.empty())) window_->SetAlwaysOnTop(SettingBool("always_on_top"));

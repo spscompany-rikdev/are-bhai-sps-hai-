@@ -96,6 +96,15 @@ void Shell::OnTabCrashed(CefRefPtr<CefBrowser> b, int status, const std::string&
   Tab* t = ByBrowser(b);
   if (!t) return;
   LogError("Tab crashed (" + std::to_string(status) + (why.empty() ? "" : ", " + why) + "): " + (t->priv ? "private tab" : t->url));
+  const long long now = Now();
+  if (now - t->last_crash_ms > 15000) t->crash_count = 0;
+  t->last_crash_ms = now;
+  ++t->crash_count;
+  if (t->crash_count >= 3 || (!t->internal.empty() && t->crash_count >= 2)) {
+    LogError("Stopped auto-reloading crashing tab after " + std::to_string(t->crash_count) + " crashes.");
+    Notice("Tab stopped responding", "Auto-reload was paused because this tab crashed repeatedly.", true);
+    return;
+  }
   if (!SettingBool("auto_recover_crashed_tabs") && !SettingBool("tab_restore_on_crash")) return;
   const int id = t->id;
   frozen_.erase(id);

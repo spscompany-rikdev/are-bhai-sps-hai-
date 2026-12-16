@@ -62,6 +62,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
     bool block_notified = false;   // notify_blocked: the one message for this page was shown
     double zoom = 0.0;
     long long last_active = 0;
+    int crash_count = 0;
+    long long last_crash_ms = 0;
     PageCheck check;
     std::string upgraded_from;   // plain-http address that was upgraded to https (to explain a failed upgrade)
     bool upgrade_strict = false, untrusted = false;   // untrusted: looks like an imitation site (setting sandbox_untrusted_sites)

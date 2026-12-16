@@ -142,13 +142,11 @@ impl Manager {
         self.gw.start().unwrap_or(0)
     }
 
-    fn teardown(&self, s: &mut State, keep_block: bool) {
+    fn teardown(&self, s: &mut State, keep_block: bool) -> Option<Tunnel> {
         self.gw.set_upstream(None);
         let enabled = lock(&self.cfg).enabled;
         self.gw.set_block_all(keep_block && enabled);
-        if let Some(mut t) = s.tunnel.take() {
-            t.stop();
-        }
+        s.tunnel.take()
     }
 
     fn ensure_helper(&self, name: &str, cfg: &Config, log: &dyn Fn(&str)) -> Result<PathBuf, String> {
@@ -193,27 +191,39 @@ impl Manager {
         }
         let gen = self.gen.fetch_add(1, SeqCst) + 1;
         let ks = lock(&self.cfg).killswitch;
-        let mut s = lock(&self.state);
-        self.teardown(&mut s, ks);
-        s.st = St::Connecting;
-        s.message = format!("Connecting to {}…", server.name);
-        s.server_id = id.to_string();
-        s.server_name = server.name.clone();
-        s.exit_ip.clear();
-        s.exit_loc.clear();
-        s.exit_ms = 0;
+        let old = {
+            let mut s = lock(&self.state);
+            let old = self.teardown(&mut s, ks);
+            s.st = St::Connecting;
+            s.message = format!("Connecting to {}…", server.name);
+            s.server_id = id.to_string();
+            s.server_name = server.name.clone();
+            s.exit_ip.clear();
+            s.exit_loc.clear();
+            s.exit_ms = 0;
+            old
+        };
+        if let Some(mut t) = old {
+            t.stop();
+        }
         gen
     }
 
     fn fail(&self, gen: u64, msg: String) {
         let ks = lock(&self.cfg).killswitch;
-        let mut s = lock(&self.state);
-        if self.gen.load(SeqCst) != gen {
-            return;
+        let old = {
+            let mut s = lock(&self.state);
+            if self.gen.load(SeqCst) != gen {
+                return;
+            }
+            let old = self.teardown(&mut s, ks);
+            s.st = St::Error;
+            s.message = if self.gw.blocking() { format!("{} Internet access from the browser is BLOCKED (kill switch).", msg) } else { msg };
+            old
+        };
+        if let Some(mut t) = old {
+            t.stop();
         }
-        self.teardown(&mut s, ks);
-        s.st = St::Error;
-        s.message = if self.gw.blocking() { format!("{} Internet access from the browser is BLOCKED (kill switch).", msg) } else { msg };
     }
 
     fn run(self: &Arc<Self>, gen: u64, server: Server) -> bool {
@@ -318,15 +328,21 @@ impl Manager {
     pub fn disconnect(&self) {
         self.auto_gen.fetch_add(1, SeqCst);
         self.gen.fetch_add(1, SeqCst);
-        let mut s = lock(&self.state);
-        self.teardown(&mut s, false);
-        s.st = St::Off;
-        s.message = NOT_CONNECTED.to_string();
-        s.server_id.clear();
-        s.server_name.clear();
-        s.exit_ip.clear();
-        s.exit_loc.clear();
-        s.exit_ms = 0;
+        let old = {
+            let mut s = lock(&self.state);
+            let old = self.teardown(&mut s, false);
+            s.st = St::Off;
+            s.message = NOT_CONNECTED.to_string();
+            s.server_id.clear();
+            s.server_name.clear();
+            s.exit_ip.clear();
+            s.exit_loc.clear();
+            s.exit_ms = 0;
+            old
+        };
+        if let Some(mut t) = old {
+            t.stop();
+        }
     }
 
     pub fn shutdown(&self) {

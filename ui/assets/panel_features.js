@@ -390,7 +390,7 @@ function vPower(){
     cv.onmousemove = function(e){ if (!drawing) return; ctx.lineTo(e.offsetX * (cv.width / cv.clientWidth), e.offsetY * (cv.height / cv.clientHeight)); ctx.stroke(); };
     window.addEventListener("mouseup", function(){ drawing = false; });
     $("sig-clr").onclick = function(){ ctx.clearRect(0, 0, cv.width, cv.height); };
-    $("sig-save").onclick = function(){ var a = document.createElement("a"); a.href = cv.toDataURL("image/png"); a.download = "signature.png"; a.click(); };
+    $("sig-save").onclick = function(){ var a = document.createElement("a"); a.href = cv.toDataURL("image/png"); a.download="signature.png"; a.click(); };
     $("sig-prt").onclick = function(){ send("print"); };
   }
 
