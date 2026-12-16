@@ -63,7 +63,7 @@ pub fn is_cname_tracker_subdomain(host: &str) -> bool {
     let label = host.split('.').next().unwrap_or("");
     matches!(label,
         "metrics" | "smetrics" | "telemetry" | "pixel" | "pixels" | "beacon" | "beacons"
-        | "analytics" | "adservice" | "ads" | "trk" | "track" | "tracking"
+        | "analytics" | "trk" | "track" | "tracking"
         | "collect" | "omtrdc" | "eulerian" | "pardot" | "marketo" | "clicktrack"
     )
 }
