@@ -1,4 +1,4 @@
-# Settings (393)
+# Settings (419)
 
 Status: **live** works at once · **restart** works after a restart · **guard** page protection injected at document start (next page load) · **ui** browser UI behaviour · **saved** stored, not enforced yet
 
@@ -33,6 +33,8 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 
 | Setting | Key | Default | Status |
 |---|---|---|---|
+| Security level (Tor-style presets) | `security_level` | `standard` | guard |
+| Tracking prevention preset | `tracking_prevention_preset` | `balanced` | guard |
 | Tracking protection | `tracking_protection` | `true` | live |
 | Total cookie protection | `total_cookie_protection` | `true` | restart |
 | Do not track | `do_not_track` | `true` | live |
@@ -55,6 +57,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 
 | Setting | Key | Default | Status |
 |---|---|---|---|
+| Window letterboxing (anti-fingerprinting margins) | `window_letterboxing` | `false` | guard |
 | Block fingerprinting | `block_fingerprinting` | `true` | guard |
 | Block fingerprinting canvas | `block_fingerprinting_canvas` | `true` | guard |
 | Block fingerprinting WebGL | `block_fingerprinting_webgl` | `true` | guard |
@@ -137,6 +140,9 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Setting | Key | Default | Status |
 |---|---|---|---|
 | Clear on exit | `clear_on_exit` | `false` | live |
+| Forgetful browsing (auto-clear site data when last tab closes) | `forgetful_browsing` | `false` | ui |
+| Require PIN lock to open Private tabs | `private_pin_lock` | `false` | ui |
+| Kids Mode (PIN-locked SafeSearch & child-safe filter) | `kids_mode_enabled` | `false` | ui |
 | Profile isolation strict | `profile_isolation_strict` | `true` | ui |
 | Force safe search | `force_safe_search` | `false` | live |
 | Safe player on | `safe_player_on` | `false` | live |
@@ -179,6 +185,9 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Notify blocked | `notify_blocked` | `true` | live |
 | Link preview | `link_preview` | `true` | guard |
 | Preload hover links | `preload_hover_links` | `false` | guard |
+| De-AMP and unwrap redirect tracking links | `de_amp_links` | `true` | guard |
+| Offer Wayback Machine archive on 404 dead pages | `wayback_404_prompt` | `true` | guard |
+| Offer clean distraction-free YouTube player | `duck_player_youtube` | `false` | guard |
 
 ## Downloads and download safety
 
@@ -293,6 +302,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Theme | `theme` | `SPS Light` | ui |
 | Accent color | `accent_color` | `#1a73e8` | ui |
 | Custom theme | `custom_theme` | `{}` | live |
+| Real-time page shader filter | `web_shader_preset` | `none` | guard |
 | Compact mode | `compact_mode` | `false` | ui |
 | Font size | `font_size` | `16` | ui |
 | Default font size | `default_font_size` | `0` | live |
@@ -311,6 +321,8 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 |---|---|---|---|
 | Animations | `animations` | `true` | ui |
 | Reduce motion | `reduce_motion` | `false` | guard |
+| Browser UI sound effects | `ui_sound_effects` | `false` | ui |
+| UI sound volume (%) | `ui_sound_volume` | `40` | ui |
 | Dropdown windows | `dropdown_windows` | `true` | ui |
 | Smooth scroll | `smooth_scroll` | `true` | guard |
 | Smooth tab switch | `smooth_tab_switch` | `true` | ui |
@@ -325,6 +337,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Pages in dropdown | `pages_in_dropdown` | `true` | live |
 | Vertical tabs | `vertical_tabs` | `false` | live |
 | Tab position | `tab_position` | `top` | live |
+| Show Web Panels sidebar (Messengers, Music, Custom sites) | `web_panels_enabled` | `true` | ui |
 | Sidebar visible | `sidebar_visible` | `true` | live |
 | Sidebar width | `sidebar_width` | `230` | live |
 | Sidebar bookmarks tree | `sidebar_bookmarks_tree` | `true` | live |
@@ -346,6 +359,10 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 
 | Setting | Key | Default | Status |
 |---|---|---|---|
+| Enable Workspaces switcher | `workspaces_enabled` | `true` | ui |
+| Two-level tab stacks for active tab groups | `two_level_tab_stacks` | `true` | ui |
+| Peek link preview modal (Alt + Click) | `tab_peek_enabled` | `true` | ui |
+| Auto-archive inactive tabs (hours, 0 = off) | `auto_archive_tabs_hours` | `0` | ui |
 | Enable tab groups | `enable_tab_groups` | `true` | live |
 | Tab grouping auto | `tab_grouping_auto` | `false` | live |
 | Letter icon for pages without an icon | `tab_emoji_favicon` | `true` | live |
@@ -376,6 +393,8 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 |---|---|---|---|
 | Mouse gesture | `mouse_gesture` | `true` | guard |
 | Overscroll navigation | `overscroll_navigation` | `true` | guard |
+| Spatial navigation (Shift + Arrow keys between links) | `spatial_navigation` | `true` | guard |
+| Panic button hotkey (instant mute + safe tab) | `panic_button_hotkey` | `F12` | ui |
 | URL bar show etld | `url_bar_show_etld` | `true` | live |
 | Smart paste URL | `smart_paste_url` | `true` | live |
 | Omnibox calculator | `omnibox_calculator` | `true` | live |
@@ -412,6 +431,8 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Setting | Key | Default | Status |
 |---|---|---|---|
 | New tab wallpaper | `new_tab_wallpaper` | `""` | ui |
+| New-tab animated live wallpaper | `newtab_live_wallpaper` | `none` | ui |
+| Show modular dashboard widgets on New Tab | `newtab_dashboard_widgets` | `true` | ui |
 | Soft clean background | `newtab_classic_white` | `true` | live |
 | New tab nature bg | `newtab_nature_bg` | `true` | live |
 | New tab nature style | `newtab_nature_style` | `forest` | live |
@@ -428,7 +449,12 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Tab sleep minutes | `tab_sleep_minutes` | `15` | live |
 | Tab memory limit | `tab_memory_limit` | `50` | live |
 | Memory saver | `memory_saver` | `false` | live |
+| Memory Saver intensity | `memory_saver_mode` | `balanced` | ui |
 | Energy saver | `energy_saver` | `false` | live |
+| Efficiency / Battery Saver profile | `efficiency_mode` | `balanced` | ui |
+| CPU usage limiter (%, 0 = unlimited) | `cpu_limiter_pct` | `0` | ui |
+| RAM usage soft limiter (MB, 0 = unlimited) | `ram_limiter_mb` | `0` | ui |
+| Network throttling limiter (KB/s, 0 = unlimited) | `net_limiter_kbps` | `0` | ui |
 | Hardware accel | `hardware_accel` | `true` | restart |
 | Safe graphics mode (no GPU) | `safe_graphics` | `false` | restart |
 | Game mode (sleep background tabs while a game runs) | `game_mode` | `true` | live |

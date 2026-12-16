@@ -168,7 +168,8 @@ void Shell::DownloadBegin(BigDl b) {
   if (retry) { dl_retry_.erase(b.dl.url); LogEvent("download", HostOfUrl(b.dl.url), "retry with the Save-as box"); }
   b.cb->Continue(retry ? std::string() : target, retry || Setting("ask_download_location", false));
   for (Dl& x : downloads_) if (x.id == dl.id) x.why = "saving to " + target;
-  ShowPanel(panel_open_ ? panel_name_ : "downloads");
+  PushState();
+  EmitTo(chrome_view_, "downloadStarted", "true");
 }
 
 void Shell::ResumeQueued() {
@@ -265,7 +266,7 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
   // progress arrives many times a second: the list is only re-sent about 4 times a second (always at once on state change / end)
   static long long last_emit_ms = 0;
   const long long now_ms = NowMsD();
-  if ((ended || state_changed || now_ms - last_emit_ms >= 250) && ((panel_open_ && panel_name_ == "downloads") || overlay_open_)) {
+  if (ended || state_changed || now_ms - last_emit_ms >= 250) {
     last_emit_ms = now_ms;
     std::ostringstream o;
     o << "[";
@@ -275,6 +276,7 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
         << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
     }
     o << "]";
+    EmitTo(chrome_view_, "downloads", o.str());
     if (panel_open_ && panel_name_ == "downloads") EmitTo(panel_view_, "downloads", o.str());
     if (overlay_open_ && overlay_ready_) EmitTo(overlay_view_, "downloads", o.str());
   }

@@ -166,7 +166,7 @@ bool WebStoreId(const std::string& text, std::string* id) {
   return false;
 }
 std::string StoreDownloadUrl(const std::string& id) {
-  return "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=130.0.6723.58&acceptformat=crx2,crx3&x=id%3D" + id + "%26installsource%3Dondemand%26uc";
+  return "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=133.0.6943.53&acceptformat=crx2,crx3&x=id%3D" + id + "%26installsource%3Dondemand%26uc";
 }
 uint32_t U32(const std::string& s, size_t o) { return static_cast<uint32_t>(static_cast<unsigned char>(s[o])) | (static_cast<uint32_t>(static_cast<unsigned char>(s[o + 1])) << 8) | (static_cast<uint32_t>(static_cast<unsigned char>(s[o + 2])) << 16) | (static_cast<uint32_t>(static_cast<unsigned char>(s[o + 3])) << 24); }
 // A .crx is a zip with a header in front (CRX2 and CRX3); a plain zip passes through.
@@ -494,7 +494,7 @@ bool Shell::InstallFromStorePage(const std::string& page_url) {
   CefRefPtr<Shell> self(this);
   FetchText(StoreDownloadUrl(id), 40u * 1024 * 1024, [self, id](bool good, const std::string& body) {
     if (self->gone_) return;
-    if (!good || body.size() < 64) { self->Notice("Extension not installed", "Could not download it from the Chrome Web Store.", true); return; }
+    if (!good || body.size() < 64) { self->Notice("Could not auto-install from Web Store", "Starting direct .crx download instead.", true); self->OpenTab(StoreDownloadUrl(id), false, false); return; }
     std::string zip, err;
     if (!CrxToZip(body, &zip, &err)) { self->Notice("Extension not installed", err, true); return; }
     std::error_code ec;

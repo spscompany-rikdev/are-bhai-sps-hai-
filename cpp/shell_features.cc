@@ -965,11 +965,12 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     for (size_t i = 0; i < downloads_.size(); ++i) {
       const Dl& d = downloads_[i];
       o << (i ? "," : "") << "{\"id\":" << d.id << ",\"name\":" << JsonEscape(d.name) << ",\"url\":" << JsonEscape(d.url) << ",\"state\":" << JsonEscape(d.state) << ",\"percent\":" << d.percent
-        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"scan\":" << JsonEscape(d.scan) << "}";
+        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << "}";
     }
     return ok(o.str() + "]");
   }
-  if (cmd == "dlPause" || cmd == "dlResume" || cmd == "dlCancel" || cmd == "dlOpen" || cmd == "dlShow" || cmd == "dlRemove" || cmd == "dlDelete") {
+  if (cmd == "dlOpenFolder") { platform::OpenPath(DownloadsDir()); return ok(); }
+  if (cmd == "dlPause" || cmd == "dlResume" || cmd == "dlCancel" || cmd == "dlOpen" || cmd == "dlShow" || cmd == "dlRemove" || cmd == "dlDelete" || cmd == "dlRetry") {
     const uint32_t id = static_cast<uint32_t>(m->GetInt("id"));
     auto it = std::find_if(downloads_.begin(), downloads_.end(), [&](const Dl& d) { return d.id == id; });
     if (it == downloads_.end()) return fail(404, "no such download");
@@ -984,6 +985,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     else if (cmd == "dlShow" && !it->path.empty()) platform::ShowInFolder(it->path);
     else if (cmd == "dlRemove") downloads_.erase(it);
     else if (cmd == "dlDelete") { if (!it->path.empty()) std::remove(it->path.c_str()); downloads_.erase(it); }
+    else if (cmd == "dlRetry") { const std::string u = it->url; downloads_.erase(it); if (b && !u.empty()) b->GetHost()->StartDownload(u); }
     return ok();
   }
 

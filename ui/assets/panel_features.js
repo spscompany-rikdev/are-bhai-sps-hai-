@@ -253,3 +253,167 @@ function drawWorkspaces(){
     $("ws").querySelectorAll("[data-ws]").forEach(function(r){r.onclick=function(e){if(e.target.closest("[data-wd]"))return;send("wsOpen",{name:r.dataset.ws}).then(function(x){toast("Opened "+x.opened+" tabs")})}});
     $("ws").querySelectorAll("[data-wd]").forEach(function(b){b.onclick=function(){ask("Delete workspace "+b.dataset.wd+"?",function(){send("wsDelete",{name:b.dataset.wd}).then(drawWorkspaces)})}});
     $("wsv").onclick=function(){send("wsSave",{name:$("wn").value}).then(function(r){toast("Saved "+r.saved+" tabs");drawWorkspaces()}).catch(function(e){toast(e.message)})}})}
+
+
+/* ---------- V50 Power Suite (Collections, RSS, GX Control, Recorder, Userscripts, Command Chains, Markup/PDF Pad) ---------- */
+function vPower(){
+  var h = '<h2>Power Suite</h2>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">' +
+    '<button class="ghost" id="pw-col">Collections</button>' +
+    '<button class="ghost" id="pw-rss">RSS Reader</button>' +
+    '<button class="ghost" id="pw-gx">Resource Control</button>' +
+    '<button class="ghost" id="pw-rec">Flow Recorder</button>' +
+    '<button class="ghost" id="pw-usr">Userscripts</button>' +
+    '<button class="ghost" id="pw-chn">Command Chains</button>' +
+    '<button class="ghost" id="pw-pad">PDF / Sign Pad</button>' +
+    '<button class="ghost" id="pw-imp">Import / Flags</button>' +
+    '</div><div id="pw-body"></div>';
+  $("main").innerHTML = h;
+
+  function openCollections(){
+    var cols = []; try { cols = JSON.parse(localStorage.getItem("sps_collections") || "[]"); } catch(e){}
+    if (!cols.length) cols = [{ name: "Research", items: [] }];
+    function draw(){
+      $("pw-body").innerHTML = '<div class="card"><b>Collections & Pinboards</b><div class="mut" style="margin:4px 0 8px">Save links and notes into boards, exportable as Markdown.</div>' +
+        '<div style="display:flex;gap:6px;margin-bottom:8px"><input id="col-n" placeholder="New board name"><button class="primary" id="col-add">Add</button></div>' +
+        cols.map(function(c, i){
+          return '<div class="card" style="padding:8px;margin-bottom:8px"><div style="display:flex;align-items:center;gap:6px"><b>' + esc(c.name) + ' (' + c.items.length + ')</b><span style="flex:1"></span>' +
+            '<button class="ghost" data-csave="' + i + '">+ Save Current Page</button><button class="ghost" data-cexp="' + i + '">Export MD</button></div>' +
+            c.items.map(function(it, j){ return '<div style="font-size:12px;margin-top:4px;display:flex;gap:6px"><a href="#" data-co="' + esc(it.url) + '" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(it.title || it.url) + '</a><button class="ghost" data-cdel="' + i + ':' + j + '">✕</button></div>'; }).join("") +
+            '</div>';
+        }).join("") + '</div>';
+      $("col-add").onclick = function(){ var n = $("col-n").value.trim(); if (!n) return; cols.push({ name: n, items: [] }); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); };
+      $("pw-body").querySelectorAll("[data-csave]").forEach(function(b){ b.onclick = function(){ var i = +b.dataset.csave; cols[i].items.push({ title: STATE.title || STATE.url || "Saved page", url: STATE.url || "sps://newtab" }); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); toast("Saved to " + cols[i].name); }; });
+      $("pw-body").querySelectorAll("[data-cexp]").forEach(function(b){ b.onclick = function(){ var c = cols[+b.dataset.cexp]; var md = "# " + c.name + "\n\n" + c.items.map(function(it){ return "- [" + (it.title || it.url) + "](" + it.url + ")"; }).join("\n"); navigator.clipboard && navigator.clipboard.writeText(md); toast("Markdown copied!"); }; });
+      $("pw-body").querySelectorAll("[data-co]").forEach(function(a){ a.onclick = function(e){ e.preventDefault(); send("openUrl", { url: a.dataset.co }); }; });
+      $("pw-body").querySelectorAll("[data-cdel]").forEach(function(b){ b.onclick = function(){ var p = b.dataset.cdel.split(":"); cols[+p[0]].items.splice(+p[1], 1); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); }; });
+    }
+    draw();
+  }
+
+  function openRss(){
+    var feeds = []; try { feeds = JSON.parse(localStorage.getItem("sps_rss_feeds") || "[]"); } catch(e){}
+    if (!feeds.length) feeds = [{ title: "Hacker News", url: "https://hnrss.org/frontpage" }];
+    function draw(){
+      $("pw-body").innerHTML = '<div class="card"><b>RSS / Atom Feed Reader</b><div style="display:flex;gap:6px;margin:8px 0"><input id="rss-u" placeholder="https://example.com/feed.xml"><button class="primary" id="rss-add">Subscribe</button></div>' +
+        feeds.map(function(f, i){ return '<div class="row" data-rf="' + i + '"><span class="t">' + esc(f.title || f.url) + '</span><button class="ghost" data-rrm="' + i + '">✕</button></div>'; }).join("") +
+        '<div id="rss-out" style="margin-top:8px"></div></div>';
+      $("rss-add").onclick = function(){ var u = $("rss-u").value.trim(); if (!/^https?:\/\//i.test(u)) return toast("Enter a valid http(s) feed URL"); feeds.push({ title: u.split("/")[2] || u, url: u }); localStorage.setItem("sps_rss_feeds", JSON.stringify(feeds)); draw(); };
+      $("pw-body").querySelectorAll("[data-rrm]").forEach(function(b){ b.onclick = function(e){ e.stopPropagation(); feeds.splice(+b.dataset.rrm, 1); localStorage.setItem("sps_rss_feeds", JSON.stringify(feeds)); draw(); }; });
+      $("pw-body").querySelectorAll("[data-rf]").forEach(function(r){ r.onclick = function(){
+        var f = feeds[+r.dataset.rf]; $("rss-out").innerHTML = '<div class="mut">Fetching ' + esc(f.url) + '…</div>';
+        fetch(f.url).then(function(res){ return res.text(); }).then(function(xml){
+          var doc = new DOMParser().parseFromString(xml, "text/xml");
+          var items = [].slice.call(doc.querySelectorAll("item,entry")).slice(0, 15);
+          $("rss-out").innerHTML = items.length ? items.map(function(it){
+            var t = (it.querySelector("title") || {}).textContent || "Untitled";
+            var lk = (it.querySelector("link") && (it.querySelector("link").getAttribute("href") || it.querySelector("link").textContent)) || "";
+            return '<div style="padding:6px 0;border-bottom:1px solid var(--line)"><a href="#" data-rlk="' + esc(lk.trim()) + '" style="font-weight:600;font-size:13px">' + esc(t) + '</a></div>';
+          }).join("") : '<div class="mut">No items parsed (CORS or empty feed).</div>';
+          $("rss-out").querySelectorAll("[data-rlk]").forEach(function(a){ a.onclick = function(e){ e.preventDefault(); if (a.dataset.rlk) send("openUrl", { url: a.dataset.rlk }); }; });
+        }).catch(function(){ $("rss-out").innerHTML = '<div class="mut">Could not fetch feed directly (CORS blocked on this URL).</div>'; });
+      }; });
+    }
+    draw();
+  }
+
+  function openGx(){
+    var cpu = SET.cpu_limiter_pct || 0, ram = SET.ram_limiter_mb || 0, net = SET.net_limiter_kbps || 0;
+    $("pw-body").innerHTML = '<div class="card"><b>GX Resource Control & Cleaner</b>' +
+      '<div style="margin:8px 0">CPU Limiter: <b id="gxc-v">' + (cpu ? cpu + '%' : 'Unlimited') + '</b><input id="gxc" type="range" min="0" max="100" step="5" value="' + cpu + '" style="width:100%"></div>' +
+      '<div style="margin:8px 0">RAM Soft Limit: <b id="gxr-v">' + (ram ? ram + ' MB' : 'Unlimited') + '</b><input id="gxr" type="range" min="0" max="16384" step="512" value="' + ram + '" style="width:100%"></div>' +
+      '<div style="margin:8px 0">Network Throttle: <b id="gxn-v">' + (net ? net + ' KB/s' : 'Unlimited') + '</b><input id="gxn" type="range" min="0" max="20000" step="250" value="' + net + '" style="width:100%"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="primary" id="gx-clean">One-Click Browser Cleaner</button><button class="ghost" id="gx-tasks">Hot Tab Killer</button></div></div>';
+    $("gxc").oninput = function(){ SET.cpu_limiter_pct = +this.value; $("gxc-v").textContent = this.value > 0 ? this.value + '%' : 'Unlimited'; send("setSetting", { key: "cpu_limiter_pct", value: +this.value }); };
+    $("gxr").oninput = function(){ SET.ram_limiter_mb = +this.value; $("gxr-v").textContent = this.value > 0 ? this.value + ' MB' : 'Unlimited'; send("setSetting", { key: "ram_limiter_mb", value: +this.value }); };
+    $("gxn").oninput = function(){ SET.net_limiter_kbps = +this.value; $("gxn-v").textContent = this.value > 0 ? this.value + ' KB/s' : 'Unlimited'; send("setSetting", { key: "net_limiter_kbps", value: +this.value }); };
+    $("gx-clean").onclick = function(){ ask("Clean browser cache and temporary data?", function(){ send("clearData", { scope: "cache" }); toast("Browser cache cleaned!"); }); };
+    $("gx-tasks").onclick = function(){ send("openInternal", { url: "sps://tasks" }); };
+  }
+
+  function openRecorder(){
+    var steps = []; try { steps = JSON.parse(localStorage.getItem("sps_rec_steps") || "[]"); } catch(e){}
+    function draw(){
+      $("pw-body").innerHTML = '<div class="card"><b>DevTools Flow Recorder</b><div class="mut" style="margin:4px 0 8px">Build & export Playwright test flows from browser steps.</div>' +
+        '<div style="display:flex;gap:6px;margin-bottom:8px"><select id="rec-op"><option value="goto">goto</option><option value="click">click</option><option value="fill">fill</option></select><input id="rec-arg" placeholder="URL or CSS selector"><button class="primary" id="rec-add">+ Step</button></div>' +
+        steps.map(function(s, i){ return '<div style="font-size:12px;padding:4px 0;border-bottom:1px solid var(--line);display:flex;gap:6px"><code style="flex:1">await page.' + esc(s.op) + '(' + JSON.stringify(s.arg) + ');</code><button class="ghost" data-rdel="' + i + '">✕</button></div>'; }).join("") +
+        '<div style="display:flex;gap:6px;margin-top:8px"><button class="ghost" id="rec-exp">Copy Playwright Script</button><button class="ghost" id="rec-clr">Clear</button></div></div>';
+      $("rec-add").onclick = function(){ var arg = $("rec-arg").value.trim() || STATE.url || "https://example.com"; steps.push({ op: $("rec-op").value, arg: arg }); localStorage.setItem("sps_rec_steps", JSON.stringify(steps)); draw(); };
+      $("pw-body").querySelectorAll("[data-rdel]").forEach(function(b){ b.onclick = function(){ steps.splice(+b.dataset.rdel, 1); localStorage.setItem("sps_rec_steps", JSON.stringify(steps)); draw(); }; });
+      $("rec-exp").onclick = function(){
+        var code = "const { chromium } = require('playwright');\n(async () => {\n  const browser = await chromium.launch();\n  const page = await browser.newPage();\n" +
+          steps.map(function(s){ return "  await page." + s.op + "(" + JSON.stringify(s.arg) + ");"; }).join("\n") + "\n  await browser.close();\n})();";
+        navigator.clipboard && navigator.clipboard.writeText(code); toast("Playwright script copied!");
+      };
+      $("rec-clr").onclick = function(){ steps = []; localStorage.setItem("sps_rec_steps", "[]"); draw(); };
+    }
+    draw();
+  }
+
+  function openUserscripts(){
+    var scripts = []; try { scripts = JSON.parse(localStorage.getItem("sps_userscripts") || "[]"); } catch(e){}
+    function draw(){
+      $("pw-body").innerHTML = '<div class="card"><b>Userscripts Manager (.user.js)</b>' +
+        '<input id="us-name" placeholder="Script name" style="margin:6px 0"><input id="us-match" placeholder="Match host (e.g. * or example.com)" style="margin-bottom:6px">' +
+        '<textarea id="us-code" rows="3" placeholder="console.log(\'Hello from userscript\');"></textarea>' +
+        '<button class="primary" id="us-save" style="margin-top:6px">Save Userscript</button><div style="margin-top:10px">' +
+        scripts.map(function(s, i){ return '<div class="row"><span class="t"><b>' + esc(s.name) + '</b> <small>(' + esc(s.match) + ')</small></span><button class="ghost" data-utog="' + i + '">' + (s.on ? 'On' : 'Off') + '</button><button class="ghost" data-udel="' + i + '">✕</button></div>'; }).join("") +
+        '</div></div>';
+      $("us-save").onclick = function(){ var n = $("us-name").value.trim(), c = $("us-code").value.trim(); if (!n || !c) return toast("Enter name and JS code"); scripts.push({ name: n, match: $("us-match").value.trim() || "*", code: c, on: true }); localStorage.setItem("sps_userscripts", JSON.stringify(scripts)); draw(); toast("Userscript saved"); };
+      $("pw-body").querySelectorAll("[data-utog]").forEach(function(b){ b.onclick = function(){ var i = +b.dataset.utog; scripts[i].on = !scripts[i].on; localStorage.setItem("sps_userscripts", JSON.stringify(scripts)); draw(); }; });
+      $("pw-body").querySelectorAll("[data-udel]").forEach(function(b){ b.onclick = function(){ scripts.splice(+b.dataset.udel, 1); localStorage.setItem("sps_userscripts", JSON.stringify(scripts)); draw(); }; });
+    }
+    draw();
+  }
+
+  function openChains(){
+    var chains = []; try { chains = JSON.parse(localStorage.getItem("sps_cmd_chains") || "[]"); } catch(e){}
+    if (!chains.length) chains = [{ name: "Focus Research", actions: ["newTab", "openInternal:sps://notes"] }];
+    function draw(){
+      $("pw-body").innerHTML = '<div class="card"><b>Command Chains (Macros)</b>' +
+        '<div style="display:flex;gap:6px;margin:8px 0"><input id="ch-n" placeholder="Macro name"><button class="primary" id="ch-add">+ Add New Tab + Notes</button></div>' +
+        chains.map(function(c, i){ return '<div class="row"><span class="t">' + esc(c.name) + '</span><button class="primary" data-chrun="' + i + '">Run</button><button class="ghost" data-chdel="' + i + '">✕</button></div>'; }).join("") + '</div>';
+      $("ch-add").onclick = function(){ var n = $("ch-n").value.trim() || "Quick Macro"; chains.push({ name: n, actions: ["newTab", "openInternal:sps://tools"] }); localStorage.setItem("sps_cmd_chains", JSON.stringify(chains)); draw(); };
+      $("pw-body").querySelectorAll("[data-chrun]").forEach(function(b){ b.onclick = function(){ var c = chains[+b.dataset.chrun]; c.actions.forEach(function(a){ if (a === "newTab") send("newTab"); else if (a.indexOf("openInternal:") === 0) send("openInternal", { url: a.slice(13) }); }); toast("Ran chain: " + c.name); }; });
+      $("pw-body").querySelectorAll("[data-chdel]").forEach(function(b){ b.onclick = function(){ chains.splice(+b.dataset.chdel, 1); localStorage.setItem("sps_cmd_chains", JSON.stringify(chains)); draw(); }; });
+    }
+    draw();
+  }
+
+  function openPad(){
+    $("pw-body").innerHTML = '<div class="card"><b>PDF Signature & Markup Pad</b><div class="mut" style="margin:4px 0 8px">Draw your signature or annotation, then copy/save as PNG.</div>' +
+      '<canvas id="sig-cv" width="300" height="140" style="border:1px solid var(--line);border-radius:8px;background:#fff;cursor:crosshair;width:100%"></canvas>' +
+      '<div style="display:flex;gap:6px;margin-top:8px"><button class="primary" id="sig-save">Download PNG</button><button class="ghost" id="sig-clr">Clear</button><button class="ghost" id="sig-prt">Print Page</button></div></div>';
+    var cv = $("sig-cv"), ctx = cv.getContext("2d"), drawing = false;
+    ctx.strokeStyle = "#111"; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+    cv.onmousedown = function(e){ drawing = true; ctx.beginPath(); ctx.moveTo(e.offsetX * (cv.width / cv.clientWidth), e.offsetY * (cv.height / cv.clientHeight)); };
+    cv.onmousemove = function(e){ if (!drawing) return; ctx.lineTo(e.offsetX * (cv.width / cv.clientWidth), e.offsetY * (cv.height / cv.clientHeight)); ctx.stroke(); };
+    window.addEventListener("mouseup", function(){ drawing = false; });
+    $("sig-clr").onclick = function(){ ctx.clearRect(0, 0, cv.width, cv.height); };
+    $("sig-save").onclick = function(){ var a = document.createElement("a"); a.href = cv.toDataURL("image/png"); a.download = "signature.png"; a.click(); };
+    $("sig-prt").onclick = function(){ send("print"); };
+  }
+
+  function openImp(){
+    $("pw-body").innerHTML = '<div class="card"><b>Diagnostics, Flags & Importer</b><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">' +
+      '<button class="ghost" id="im-fl">Open Browser Flags (sps://flags)</button>' +
+      '<button class="ghost" id="im-pl">Open Enterprise Policy (sps://policy)</button>' +
+      '<button class="ghost" id="im-tk">Open Task Manager (Shift+Esc)</button>' +
+      '<button class="ghost" id="im-br">Open Browser Data Importer</button>' +
+      '</div></div>';
+    $("im-fl").onclick = function(){ send("openInternal", { url: "sps://flags" }); };
+    $("im-pl").onclick = function(){ send("openInternal", { url: "sps://policy" }); };
+    $("im-tk").onclick = function(){ send("openInternal", { url: "sps://tasks" }); };
+    $("im-br").onclick = function(){ send("openInternal", { url: "sps://tools" }); };
+  }
+
+  $("pw-col").onclick = openCollections;
+  $("pw-rss").onclick = openRss;
+  $("pw-gx").onclick = openGx;
+  $("pw-rec").onclick = openRecorder;
+  $("pw-usr").onclick = openUserscripts;
+  $("pw-chn").onclick = openChains;
+  $("pw-pad").onclick = openPad;
+  $("pw-imp").onclick = openImp;
+  openCollections();
+}

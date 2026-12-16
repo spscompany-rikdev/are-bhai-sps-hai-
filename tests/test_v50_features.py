@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Verification tests for V50 Free Browser Parity features."""
+import json
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def test_settings_generated():
+    cat = (ROOT / "ui" / "assets" / "settings_catalog.js").read_text(encoding="utf-8")
+    gen_h = (ROOT / "cpp" / "settings_gen.h").read_text(encoding="utf-8")
+    expected_keys = [
+        "security_level",
+        "tracking_prevention_preset",
+        "window_letterboxing",
+        "de_amp_links",
+        "wayback_404_prompt",
+        "forgetful_browsing",
+        "duck_player_youtube",
+        "private_pin_lock",
+        "workspaces_enabled",
+        "auto_archive_tabs_hours",
+        "spatial_navigation",
+        "tab_peek_enabled",
+        "two_level_tab_stacks",
+        "web_panels_enabled",
+        "ui_sound_effects",
+        "ui_sound_volume",
+        "web_shader_preset",
+        "panic_button_hotkey",
+        "newtab_live_wallpaper",
+        "newtab_dashboard_widgets",
+        "memory_saver_mode",
+        "efficiency_mode",
+        "cpu_limiter_pct",
+        "ram_limiter_mb",
+        "net_limiter_kbps",
+        "kids_mode_enabled",
+    ]
+    for k in expected_keys:
+        assert f'"{k}"' in cat, f"Missing {k} in settings_catalog.js"
+        assert f'"{k}"' in gen_h, f"Missing {k} in settings_gen.h"
+
+
+def test_guard_shims():
+    g = (ROOT / "ui" / "assets" / "guard.js").read_text(encoding="utf-8")
+    for marker in [
+        "window_letterboxing",
+        "de_amp_links",
+        "wayback_404_prompt",
+        "web_shader_preset",
+        "spatial_navigation",
+        "duck_player_youtube",
+        "__sps_zap_",
+        "__sps_boost_",
+    ]:
+        assert marker in g, f"Missing {marker} in guard.js"
+
+
+def test_lab_tools_exported():
+    lab = (ROOT / "ui" / "assets" / "lab_tools.js").read_text(encoding="utf-8")
+    for name in [
+        "Local Page Audit (Lighthouse)",
+        "CSS Coverage",
+        "Web Vitals & FPS HUD",
+        "Distraction Control (Zap)",
+        "Page Boost (Visual Editor)",
+        "Neural Read Aloud Bar",
+        "Responsive Viewport Tester",
+        "Pretty-Print View Source",
+        "Math solver",
+        "Data URI maker",
+    ]:
+        assert name in lab, f"Missing {name} in lab_tools.js"
+
+
+def test_ui_modules():
+    ch = (ROOT / "ui" / "chrome.html").read_text(encoding="utf-8")
+    for marker in ["b-fire", "b-wpan", "sps-ws-bar", "togglePanic", "spsPeekUrl", "playUiSound"]:
+        assert marker in ch, f"Missing {marker} in chrome.html"
+
+    nt = (ROOT / "ui" / "newtab.html").read_text(encoding="utf-8")
+    for marker in ["sps-live-wp", "sps-nt-widgets", "aurora", "starfield", "cybergrid"]:
+        assert marker in nt, f"Missing {marker} in newtab.html"
+
+    ph = (ROOT / "ui" / "panel.html").read_text(encoding="utf-8")
+    assert '["power","Power Suite","bolt"]' in ph
+    assert "power:vPower" in ph
+
+    pf = (ROOT / "ui" / "assets" / "panel_features.js").read_text(encoding="utf-8")
+    for fn in ["openCollections", "openRss", "openGx", "openRecorder", "openUserscripts", "openChains", "openPad", "openImp"]:
+        assert fn in pf, f"Missing {fn} in panel_features.js"
+
+    ai = (ROOT / "ui" / "assets" / "ai_panel.js").read_text(encoding="utf-8")
+    for marker in ["ai-sum", "ai-at", "ai-hmw"]:
+        assert marker in ai, f"Missing {marker} in ai_panel.js"
+
+
+def test_js_syntax():
+    for rel in [
+        "ui/assets/guard.js",
+        "ui/assets/lab_text.js",
+        "ui/assets/lab_tools.js",
+        "ui/assets/settings_catalog.js",
+        "ui/assets/panel_features.js",
+        "ui/assets/ai_panel.js",
+    ]:
+        r = subprocess.run(["node", "--check", str(ROOT / rel)], capture_output=True, text=True)
+        assert r.returncode == 0, f"node --check failed on {rel}: {r.stderr}"
+
+
+
+
+def test_android_power_suite():
+    ps = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "spscompany" / "spsbrowser" / "PowerSuite.java").read_text(encoding="utf-8")
+    for m in ["Fire Burn", "Web Shaders", "Zap Popups", "Page Audit", "Collections", "RSS Reader", "Web Vitals HUD", "Security Level", "Math Solver", "Scratchpad", "Clean YouTube", "Wayback 404"]:
+        assert m in ps, f"Missing {m} in Android PowerSuite.java"
+    ma = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "spscompany" / "spsbrowser" / "MainActivity.java").read_text(encoding="utf-8")
+    assert "openPowerSuite" in ma, "MainActivity.java missing openPowerSuite"
+
+
+
+def test_v51_e2ee_and_banking():
+    g = (ROOT / "ui" / "assets" / "guard.js").read_text(encoding="utf-8")
+    for m in ["V51 Bank-Grade Security Hardening", "sps-bank-phish", "getDisplayMedia", "Bank-Safe Active"]:
+        assert m in g, f"Missing {m} in guard.js"
+
+    sy = (ROOT / "ui" / "pages" / "sync.html").read_text(encoding="utf-8")
+    for m in ["PBKDF2-SHA256", "AES-GCM", "310000", "SPSSYNC2:", "e2-exp", "e2-imp"]:
+        assert m in sy, f"Missing {m} in sync.html"
+
+    se = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "spscompany" / "spsbrowser" / "SyncE2EE.java").read_text(encoding="utf-8")
+    for m in ["PBKDF2WithHmacSHA256", "AES/GCM/NoPadding", "310000", "SPSSYNC2:", "sps-e2ee-sync-v2"]:
+        assert m in se, f"Missing {m} in SyncE2EE.java"
+
+    ma = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "spscompany" / "spsbrowser" / "MainActivity.java").read_text(encoding="utf-8")
+    assert "isBankingUrl" in ma and "SyncE2EE.open" in ma
+
+if __name__ == "__main__":
+    test_settings_generated()
+    test_guard_shims()
+    test_lab_tools_exported()
+    test_ui_modules()
+    test_js_syntax()
+    test_android_power_suite()
+    test_v51_e2ee_and_banking()
+    print("OK all v50 free feature parity tests passed")

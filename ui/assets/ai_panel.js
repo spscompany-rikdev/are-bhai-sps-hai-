@@ -115,7 +115,16 @@
   function settingsHtml() {
     function row(label, id, hint, inner) { return '<div style="margin:8px 0"><label for="' + id + '"><b>' + label + '</b></label> ' + inner + '<div class="mut">' + hint + '</div></div>'; }
     var adv = opts.auto ? 'display:none' : '';
-    return '<div class="card">' +
+    var inf = state.info || {};
+    var engCard = '<div class="card" style="margin-bottom:10px"><b>Local AI engine (llama.cpp)</b>' +
+      '<div id="aiengstat" class="mut" style="margin:4px 0 8px">' +
+      (inf.binary ? '<span style="color:#157f3b;font-weight:600">Installed and ready</span>' + (inf.server && inf.server.running ? ' · Running <b>' + esc(inf.server.file) + '</b>' : '') :
+        (inf.install && inf.install.active ? 'Installing… ' + esc(inf.install.log || '') : 'Not installed yet. Required to run local .gguf models.')) +
+      '</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      (!inf.binary ? '<button class="primary" id="aio_inst">' + (inf.install && inf.install.active ? 'Installing…' : 'Install llama.cpp') + '</button>' : '') +
+      (inf.server && inf.server.running ? '<button class="ghost" id="aio_stop">Stop running model</button>' : '') +
+      '</div></div>';
+    return engCard + '<div class="card">' +
       row('Set everything up automatically', 'aio_auto', 'The browser looks at your computer (memory and processor) and chooses the model, the context size and the threads by itself, so nothing has to be set. Recommended.', '<input type="checkbox" id="aio_auto"' + (opts.auto ? ' checked' : '') + '>') +
       '<div id="aiautobox" class="mut" style="margin:4px 0 10px">Checking this computer…</div>' +
       row('Search the web automatically', 'aio_net', 'Let the AI use the internet for a chat without asking each time it needs fresh information.', '<input type="checkbox" id="aio_net"' + (opts.netAuto ? ' checked' : '') + '>') +
@@ -141,7 +150,9 @@
     $('aio_temp').oninput = function () { opts.temp = +this.value; $('aio_tv').textContent = this.value; }; $('aio_temp').onchange = saveOpts;
     $('aio_ta').onclick = function () { opts.temp = -1; saveOpts(); drawPane(); };
     $('aio_reset').onclick = function () { opts = Object.assign({}, DEF); saveOpts(); drawPane(); };
-    $('aio_reload').onclick = function () { if (state.busy) return; w.sps.send('aiStop').then(function () { if (state.info) state.info.server = { running: false }; S.session = null; drawHead(); S.toast('Model will reload with the new settings on your next message'); }); };
+    $('aio_reload').onclick = function () { if (state.busy) return; w.sps.send('aiStop').then(function () { if (state.info) state.info.server = { running: false }; S.session = null; drawHead(); drawPane(); S.toast('Model will reload with the new settings on your next message'); }); };
+    var ainst = $('aio_inst'); if (ainst) ainst.onclick = function () { startEngineInstall(); };
+    var astop = $('aio_stop'); if (astop) astop.onclick = function () { w.sps.send('aiStop').then(function () { if (state.info) state.info.server = { running: false }; drawHead(); drawPane(); S.toast('Model stopped'); }); };
   }
   function revoke() { if (S.session) S.session.netOk = !!opts.netAuto; S.session = null; logAct('Permissions for this chat were revoked'); S.toast('Permissions for this chat were revoked'); }
   function showMenu() {
@@ -156,23 +167,42 @@
   function draw() { if (drawT) return; drawT = setTimeout(function () { drawT = 0; drawNow(); }, 30); }   /* many small updates while the answer streams: drawn at most every 30 ms */
   function drawNow() {
     var c = $('aichat'); if (!c) return;
-    if (!state.msgs.length) { c.innerHTML = '<div class="aigreet"><img class="aispark" src="assets/logo_64.png" alt="" width="44" height="44"><div class="aihi">How can I help you today?</div><div class="mut">Everything runs on this computer.</div></div>'; return; }
+    if (!state.msgs.length) {
+      c.innerHTML = '<div class="aigreet"><img class="aispark" src="assets/logo_64.png" alt="" width="44" height="44"><div class="aihi">How can I help you today?</div><div class="mut">Private local AI on this computer.</div>' +
+        '<div class="aiqchips">' +
+        ['Summarize this page', 'Key takeaways from this page', 'Search the web for latest news', 'Write a short note'].map(function (q) {
+          return '<button type="button" class="aiqchip" data-q="' + esc(q) + '">' + esc(q) + '</button>';
+        }).join('') + '</div></div>';
+      c.querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { if (!state.busy) ask(b.dataset.q); }; });
+      return;
+    }
     c.innerHTML = state.msgs.map(function (m, i) {
       if (m.role === 'user') return '<div class="msg u">' + esc(m.text) + '</div>';
       var h = '<div class="msg a">';
       if (m.phase) h += '<div class="aiph">' + esc(m.phase) + (m.live ? ' …' : '') + '</div>';
-      if (m.think) h += '<details class="aith"' + (m.live && !m.text ? ' open' : '') + '><summary>Thinking</summary><div>' + esc(m.think) + '</div></details>';
+      if (m.think) h += '<details class="aith"' + (m.live && !m.text ? ' open' : '') + '><summary>Thinking' + (m.live && !m.text ? '…' : '') + '</summary><div>' + esc(m.think) + '</div></details>';
       (m.steps || []).forEach(function (s) { h += '<div class="aistep ' + (s.status || '') + '">' + icon('tool', 14) + '<b>' + esc(s.name) + '</b> <span>' + esc(s.args || '') + '</span>' + (s.text != null ? '<pre>' + esc(s.text) + '</pre>' : '') + '</div>'; });
       (m.images || []).forEach(function (im) { h += '<div class="aifile" style="display:block"><img alt="' + esc(im.prompt) + '" referrerpolicy="no-referrer" src="' + esc(im.url) + '" style="max-width:100%;border-radius:12px"></div>'; });
       (m.files || []).forEach(function (f) { h += '<div class="aifile">' + icon('file', 16) + '<span>' + esc(f.path) + ' <small>' + f.bytes + ' bytes</small></span><button class="ghost" data-save="' + esc(f.path) + '">Save</button></div>'; });
       if (m.ask) h += '<div class="aiask"><b>' + esc(m.ask.tool) + '</b> — ' + esc(m.ask.why) + '<pre>' + esc(JSON.stringify(m.ask.args)) + '</pre><button class="primary" data-ans="1">Allow</button> <button class="ghost" data-ans="0">Deny</button></div>';
       if (m.error) h += '<div class="aierr">' + esc(m.error) + '</div>';
-      h += (m.text ? '<div class="aitxt">' + md(m.text) + '</div>' : (m.live && !m.think ? '<span class="mut">…</span>' : '')) + '</div>';
+      if (m.text) {
+        h += '<div class="aitxt">' + md(m.text) + (m.live ? '<span class="aicursor"></span>' : '') + '</div>';
+      } else if (m.live && !m.error) {
+        h += '<div class="aidots" aria-label="Thinking"><span></span><span></span><span></span></div>';
+      }
+      if (!m.live && (m.text || m.error)) {
+        h += '<div class="aiacts">' + (m.text ? '<button type="button" class="aiact" data-cp="' + i + '" title="Copy answer">Copy</button>' : '') +
+          (i === state.msgs.length - 1 ? '<button type="button" class="aiact" data-retry="' + i + '" title="Try again">Retry</button>' : '') + '</div>';
+      }
+      h += '</div>';
       return h;
     }).join('');
     c.querySelectorAll('[data-save]').forEach(function (b) { b.onclick = function () { w.sps.send('aiSandbox', { op: 'export', path: b.dataset.save }).then(function (r) { S.toast(r && r.error ? r.error : 'Saved to Downloads'); }); }; });
     c.querySelectorAll('[data-open]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); w.sps.send('openUrl', { url: a.dataset.open }); }; });
     c.querySelectorAll('[data-ans]').forEach(function (b) { b.onclick = function () { var f = state.askRes; state.askRes = null; var m = state.msgs[state.msgs.length - 1]; m.ask = null; draw(); if (f) f(b.dataset.ans === '1'); }; });
+    c.querySelectorAll('[data-cp]').forEach(function (b) { b.onclick = function () { var m = state.msgs[+b.dataset.cp]; if (m && m.text && navigator.clipboard) { navigator.clipboard.writeText(m.text); S.toast('Copied'); } }; });
+    c.querySelectorAll('[data-retry]').forEach(function (b) { b.onclick = function () { if (state.busy) return; var idx = +b.dataset.retry, u = ''; for (var j = idx - 1; j >= 0; j--) if (state.msgs[j].role === 'user') { u = state.msgs[j].text; break; } if (!u) return; state.msgs.splice(idx - 1, 2); ask(u); }; });
     var mn = $('main'); if (mn) mn.scrollTop = mn.scrollHeight;
   }
   /* the switches under the chat box */
@@ -226,24 +256,71 @@
       });
     });
   }
+  var instTimer = null;
+  function pollInst() {
+    clearTimeout(instTimer);
+    instTimer = setTimeout(function () {
+      w.sps.send('aiModels').then(function (i) {
+        if (!i) return;
+        state.info = i;
+        var inst = i.install || {};
+        if (i.binary) {
+          S.toast('llama.cpp installed and ready!');
+          logAct('AI engine (llama.cpp) installed');
+          drawHead(); if (state.view === 'models' || state.view === 'settings') drawPane();
+          return;
+        }
+        if (inst.active) {
+          drawHead(); if (state.view === 'models' || state.view === 'settings') drawPane();
+          pollInst();
+        } else {
+          if (inst.error) S.toast('Install failed: ' + inst.error);
+          drawHead(); if (state.view === 'models' || state.view === 'settings') drawPane();
+        }
+      }).catch(function () {});
+    }, 1200);
+  }
+  function startEngineInstall() {
+    return w.sps.send('aiInstallEngine').then(function (r) {
+      if (r && r.error) { S.toast(r.error); throw new Error(r.error); }
+      if (r && r.already) { refreshInfo(); return r; }
+      S.toast('Installing llama.cpp…');
+      logAct('Started installing llama.cpp');
+      refreshInfo(pollInst);
+      return r;
+    });
+  }
   /* this copy has no AI engine: offer to fetch it (official llama.cpp build from GitHub), then go on */
   function installEngine(m) {
     if (state.info && state.info.binary) return Promise.resolve();
-    return dlg('The AI engine (llama-server) is not part of this copy of SPS Browser. Download it now? It is the official llama.cpp program from GitHub, about 30-60 MB, and runs only on this computer.').then(function (yes) {
+    var inst0 = (state.info && state.info.install) || {};
+    var p = inst0.active ? Promise.resolve({ ok: true }) : dlg('The AI engine (llama.cpp / llama-server) is not installed yet. Download and install the official build now (about 30-60 MB)?').then(function (yes) {
       if (!yes) throw new Error('The AI engine is needed to run a model here. You can also choose "Other server" (Ollama / LM Studio).');
-      return w.sps.send('aiInstallEngine').then(function (r) {
-        if (r && r.error) throw new Error(r.error);
-        var t0 = Date.now();
-        return new Promise(function (ok, bad) {
-          (function poll() {
-            w.sps.send('aiModels').then(function (i) {
-              state.info = i || state.info;
-              if (i && i.binary) { logAct('AI engine installed'); drawHead(); ok(); return; }
-              if (Date.now() - t0 > 600000) { w.sps.send('aiLog', { which: 'install' }).then(function (l) { bad(new Error('The AI engine did not install. ' + ((l && l.text) || ''))); }); return; }
-              m.phase = 'Installing the AI engine…'; draw(); setTimeout(poll, 2000);
-            });
-          })();
-        });
+      return w.sps.send('aiInstallEngine').then(function (r) { if (r && r.error) throw new Error(r.error); return r; });
+    });
+    return p.then(function () {
+      var t0 = Date.now();
+      return new Promise(function (ok, bad) {
+        (function poll() {
+          w.sps.send('aiModels').then(function (i) {
+            state.info = i || state.info;
+            var inst = (i && i.install) || {};
+            if (i && i.binary) {
+              m.phase = 'llama.cpp installed!';
+              logAct('AI engine (llama.cpp) installed');
+              drawHead(); draw(); ok(); return;
+            }
+            if (!inst.active && (inst.error || Date.now() - t0 > 15000)) {
+              w.sps.send('aiLog', { which: 'install' }).then(function (l) {
+                bad(new Error('llama.cpp install failed: ' + (inst.error || (l && l.text) || 'check internet connection')));
+              });
+              return;
+            }
+            if (Date.now() - t0 > 600000) { bad(new Error('llama.cpp installation timed out.')); return; }
+            m.phase = inst.log ? 'Installing llama.cpp: ' + inst.log : 'Installing llama.cpp…';
+            draw(); setTimeout(poll, 1200);
+          }).catch(function (e) { bad(e); });
+        })();
       });
     });
   }
@@ -265,11 +342,19 @@
     $('aimodel').innerHTML = opts;
     $('aimodel').parentNode.style.display = isAuto() && i && i.binary ? 'none' : '';
     var note = '';
-    if (isAuto() && i && i.binary) note = state.plan ? 'Automatic: ' + state.plan.model.replace(/\.gguf$/, '') + ' · ' + state.plan.ctx + ' tokens · ' + state.plan.threads + ' threads (chosen for this computer)' : '';
-    else if (i && !i.found.length) note = 'No model yet. Press <b>Download</b> next to the model list, or put a .gguf file in <code>' + esc(i.dirs[0]) + '</code> (e.g. ' + i.catalog.slice(0, 3).map(function (c) { return esc(c.label) + ' — ' + esc(c.desc); }).join('; ') + '), or run Ollama and set its address in Settings. ' + (i.binary ? '' : 'Also needs <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>.');
-    else if (i && !i.binary && !i.server.running) note = 'Local models need <code>llama-server</code> at <code>' + esc(i.binaryPath) + '</code>; otherwise use another server.';
+    var inst = (i && i.install) || {};
+    if (i && !i.binary) {
+      if (inst.active) note = '<b>Installing llama.cpp…</b> <span class="mut">' + esc(inst.log || 'Preparing download…') + '</span>';
+      else note = '<b>llama.cpp engine not installed.</b> ' + (inst.error ? '<span style="color:#d33">' + esc(inst.error) + '</span> ' : '') +
+        '<div style="margin-top:6px"><button class="primary" id="aiinstbtn">Install llama.cpp now</button></div>';
+    } else if (isAuto() && i && i.binary) {
+      note = state.plan ? 'Ready · ' + (i.server && i.server.running ? '<b>Running ' + esc(i.server.file.replace(/\.gguf$/, '')) + '</b>' : 'Auto: ' + esc(state.plan.model.replace(/\.gguf$/, ''))) + ' · ' + state.plan.ctx + ' ctx' : '';
+    } else if (i && !i.found.length) {
+      note = 'llama.cpp is ready. Press <b>Download</b> above to get a model, or put a .gguf file in <code>' + esc(i.dirs[1]) + '</code>.';
+    }
     $('ainote').innerHTML = note;
     $('ainote').style.display = note ? '' : 'none';
+    var ib = $('aiinstbtn'); if (ib) ib.onclick = function () { startEngineInstall(); };
   }
 
   function refreshInfo(cb) { w.sps.send('aiModels').then(function (i) { if (i) { state.info = i; } drawHead(); if (state.view === 'models') drawModels(); if (cb) cb(); }); }
@@ -283,8 +368,13 @@
   function drawModels() {
     var i = state.info, c = $('aitools'); if (!c) return;
     if (!i) { c.innerHTML = '<div class="mut">Loading…</div>'; return; }
-    var d = i.download || {};
-    c.innerHTML = '<div class="card">' + i.catalog.map(function (m) {
+    var d = i.download || {}, inst = i.install || {};
+    var engBox = '<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">1. AI Engine (llama.cpp)</b>' +
+      (i.binary ? '<span style="color:#157f3b;font-weight:600;font-size:12px">Installed ✓</span>' :
+        (inst.active ? '<span class="mut" style="font-size:12px">Installing…</span>' : '<button class="primary" id="aimodinst">Install llama.cpp</button>')) +
+      '</div>' + (inst.active ? '<div class="mut" style="margin-top:4px;font-size:12px">' + esc(inst.log || 'Downloading…') + '</div>' : '') +
+      (!i.binary && inst.error && !inst.active ? '<div style="color:#d33;margin-top:4px;font-size:12px">' + esc(inst.error) + '</div>' : '') + '</div>';
+    c.innerHTML = engBox + '<div class="card"><b>2. Local Models (.gguf)</b>' + i.catalog.map(function (m) {
       var busy = d.active && d.file === m.file, pct = busy && d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : 0, btn;
       if (m.installed) btn = '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete the downloaded file">Remove</button>';
       else if (busy) btn = '<button class="ghost" data-cancel="1">Cancel</button>';
@@ -292,6 +382,7 @@
       return '<div style="margin:8px 0"><b>' + esc(m.label) + '</b> <span class="mut">· ' + esc(m.desc) + ' · needs about ' + fmtMB(m.ram * 1048576) + ' RAM</span><div style="margin-top:4px">' + btn +
         (busy ? ' <span class="mut">' + (d.total > 0 ? pct + '% · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : fmtMB(d.got)) + '</span><div style="height:4px;background:rgba(128,128,128,.25);border-radius:2px;margin-top:4px"><div style="height:4px;width:' + pct + '%;background:var(--accent,#4a8cff);border-radius:2px"></div></div>' : '') + '</div></div>';
     }).join('') + '<div class="mut" style="margin-top:6px">Models come from the official Hugging Face addresses over https and are saved in <code>' + esc(i.dirs[1]) + '</code>. ' + (i.binary ? '' : 'The local engine <code>llama-server</code> is not installed yet at <code>' + esc(i.binaryPath) + '</code>.') + (d.error && !d.active && d.error !== 'cancelled' ? ' <span style="color:#d33">' + esc(d.error) + '</span>' : '') + '</div></div>';
+    var mi = $('aimodinst'); if (mi) mi.onclick = function () { startEngineInstall(); };
     c.querySelectorAll('[data-dl]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('Downloading…'); logAct('Started downloading ' + b.dataset.dl); refreshInfo(pollDl); } }); }; });
     c.querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownloadCancel').then(function () { refreshInfo(); }); }; });
     c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { dlg('Delete this model file from your computer?').then(function (yes) { if (!yes) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { logAct('Deleted model ' + b.dataset.rm); refreshInfo(); }); }); }; });
@@ -365,7 +456,11 @@
   }
   function mount(main, deps) {
     S = deps; S.session = null; state.view = 'chat';
-    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative;z-index:70}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);color:var(--fg);white-space:nowrap}.aibar button{min-width:32px;height:32px;color:var(--fg)!important;background:var(--hover)!important;border:1px solid var(--line)!important;border-radius:10px;cursor:pointer;font-size:16px}.aimenu{position:absolute;right:0;top:38px;z-index:60;min-width:230px;background:var(--card)!important;color:var(--fg)!important;opacity:1!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{height:auto!important;min-height:34px;line-height:1.35!important;box-shadow:none!important;border:0!important;display:block;width:100%;text-align:left;border:0;background:transparent!important;color:var(--fg)!important;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px;opacity:1!important}.aimi:hover{background:var(--hover)!important}.aichat.on{outline:2px solid var(--acc,#4a8cff)}    .aisug{display:block;width:100%;text-align:left;margin:6px 0}' + '.aiview,.aiview main.claude{--bg:#faf9f5;--bar:#faf9f5;--fg:#29261e;--mut:#6f6b60;--line:#e6e2d6;--hover:#f0eee6;--card:#ffffff;--surface:#ffffff;--acc:#c96442;--acc-soft:#f6e8e1;--acc-fg:#fff;--shadow:0 6px 24px rgba(60,50,30,.12);color-scheme:light}body.aiview{background:#faf9f5;color:#29261e}body.aiview header{background:#faf9f5;color:#29261e;border-color:#e6e2d6}body.aiview nav{background:#faf9f5;border-color:#e6e2d6}main.claude{background:#faf9f5;color:#29261e;font-family:"Segoe UI",system-ui,sans-serif}\nmain.claude .aimodes{grid-template-columns:repeat(4,1fr);gap:4px;background:#f0eee6;border-radius:12px;padding:3px}main.claude .aimode{height:30px;border:0;border-radius:9px;background:transparent;font-size:12px;color:#6f6b60;gap:4px}main.claude .aimode.on{background:#fff;color:#29261e;box-shadow:0 1px 3px rgba(60,50,30,.15)}\nmain.claude .msg{border:0;padding:0}main.claude .msg.u{background:#f0eee6;border-radius:16px;padding:9px 14px;margin:14px 0 8px 34px}main.claude .msg.a{background:transparent;margin:6px 0 14px;padding:2px 2px;font-family:Georgia,"Times New Roman",serif;font-size:15.5px;line-height:1.7;color:#29261e}\nmain.claude .aitxt{white-space:pre-wrap}main.claude .aic{background:#f0eee6;border:1px solid #e6e2d6}main.claude .aistep{border-left-color:#d9d4c5;background:#fff;border-radius:6px;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aiph{color:#c96442;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aith{font-family:"Segoe UI",system-ui,sans-serif}\n.aigreet{text-align:center;padding:34px 10px 26px}.aispark{width:44px;height:44px;object-fit:contain}.aihi{font:500 24px Georgia,"Times New Roman",serif;margin:6px 0 4px;color:#29261e}\n.aicomp{background:#fff;border:1px solid #e6e2d6;border-radius:20px;padding:10px 12px 8px;box-shadow:0 2px 12px rgba(60,50,30,.08);margin-top:8px}.aicomp:focus-within{border-color:#c96442;box-shadow:0 2px 14px rgba(201,100,66,.18)}\n.aicomp textarea{border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;resize:none;width:100%;min-height:52px;max-height:200px;font:inherit;font-size:14.5px;color:#29261e!important;padding:2px}.aitools{display:flex;align-items:flex-end;gap:8px}#aichips{flex:1;display:flex;flex-wrap:wrap;gap:5px}\n.aichip{height:26px;padding:0 9px;border-radius:13px;border:1px solid #e6e2d6;background:#fff;color:#6f6b60;font:600 11.5px "Segoe UI",system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:4px;opacity:.75}.aichip:hover{background:#f0eee6}.aichip.on{background:#f6e8e1;color:#a94d2f;border-color:#e8c6b8;opacity:1}\nmain.claude #aisend{height:34px;min-width:68px;border-radius:17px;background:#c96442;color:#fff;border:0;font-weight:600;cursor:pointer;padding:0 16px}main.claude #aisend:hover{background:#b5573a}main.claude .aibar button,main.claude .airow button{background:#fff!important;border-color:#e6e2d6!important}main.claude select{background:#fff;color:#29261e;border:1px solid #e6e2d6;border-radius:10px}main.claude .card{background:#fff;border-color:#e6e2d6}'; document.head.appendChild(st); }
+    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative;z-index:70}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);color:var(--fg);white-space:nowrap}.aibar button{min-width:32px;height:32px;color:var(--fg)!important;background:var(--hover)!important;border:1px solid var(--line)!important;border-radius:10px;cursor:pointer;font-size:16px}.aimenu{position:absolute;right:0;top:38px;z-index:60;min-width:230px;background:var(--card)!important;color:var(--fg)!important;opacity:1!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{height:auto!important;min-height:34px;line-height:1.35!important;box-shadow:none!important;border:0!important;display:block;width:100%;text-align:left;border:0;background:transparent!important;color:var(--fg)!important;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px;opacity:1!important}.aimi:hover{background:var(--hover)!important}.aichat.on{outline:2px solid var(--acc,#4a8cff)}    .aisug{display:block;width:100%;text-align:left;margin:6px 0}' + '.aiview,.aiview main.claude{--bg:#faf9f5;--bar:#faf9f5;--fg:#29261e;--mut:#6f6b60;--line:#e6e2d6;--hover:#f0eee6;--card:#ffffff;--surface:#ffffff;--acc:#c96442;--acc-soft:#f6e8e1;--acc-fg:#fff;--shadow:0 6px 24px rgba(60,50,30,.12);color-scheme:light}body.aiview{background:#faf9f5;color:#29261e}body.aiview header{background:#faf9f5;color:#29261e;border-color:#e6e2d6}body.aiview nav{background:#faf9f5;border-color:#e6e2d6}main.claude{background:#faf9f5;color:#29261e;font-family:"Segoe UI",system-ui,sans-serif}\nmain.claude .aimodes{grid-template-columns:repeat(4,1fr);gap:4px;background:#f0eee6;border-radius:12px;padding:3px}main.claude .aimode{height:30px;border:0;border-radius:9px;background:transparent;font-size:12px;color:#6f6b60;gap:4px}main.claude .aimode.on{background:#fff;color:#29261e;box-shadow:0 1px 3px rgba(60,50,30,.15)}\nmain.claude .msg{border:0;padding:0}main.claude .msg.u{background:#f0eee6;border-radius:16px;padding:9px 14px;margin:14px 0 8px 34px}main.claude .msg.a{background:transparent;margin:6px 0 14px;padding:2px 2px;font-family:Georgia,"Times New Roman",serif;font-size:15.5px;line-height:1.7;color:#29261e}\nmain.claude .aitxt{white-space:pre-wrap}main.claude .aic{background:#f0eee6;border:1px solid #e6e2d6}main.claude .aistep{border-left-color:#d9d4c5;background:#fff;border-radius:6px;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aiph{color:#c96442;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aith{font-family:"Segoe UI",system-ui,sans-serif}\n.aigreet{text-align:center;padding:34px 10px 26px}.aispark{width:44px;height:44px;object-fit:contain}.aihi{font:500 24px Georgia,"Times New Roman",serif;margin:6px 0 4px;color:#29261e}\n.aicomp{background:#fff;border:1px solid #e6e2d6;border-radius:20px;padding:10px 12px 8px;box-shadow:0 2px 12px rgba(60,50,30,.08);margin-top:8px}.aicomp:focus-within{border-color:#c96442;box-shadow:0 2px 14px rgba(201,100,66,.18)}\n.aicomp textarea{border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;resize:none;width:100%;min-height:52px;max-height:200px;font:inherit;font-size:14.5px;color:#29261e!important;padding:2px}.aitools{display:flex;align-items:flex-end;gap:8px}#aichips{flex:1;display:flex;flex-wrap:wrap;gap:5px}\n.aichip{height:26px;padding:0 9px;border-radius:13px;border:1px solid #e6e2d6;background:#fff;color:#6f6b60;font:600 11.5px "Segoe UI",system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:4px;opacity:.75}.aichip:hover{background:#f0eee6}.aichip.on{background:#f6e8e1;color:#a94d2f;border-color:#e8c6b8;opacity:1}\nmain.claude #aisend{height:34px;min-width:68px;border-radius:17px;background:#c96442;color:#fff;border:0;font-weight:600;cursor:pointer;padding:0 16px}main.claude #aisend:hover{background:#b5573a}main.claude .aibar button,main.claude .airow button{background:#fff!important;border-color:#e6e2d6!important}main.claude select{background:#fff;color:#29261e;border:1px solid #e6e2d6;border-radius:10px}main.claude .card{background:#fff;border-color:#e6e2d6}' +
+      '.aidots{display:inline-flex;align-items:center;gap:5px;padding:8px 4px}.aidots span{width:8px;height:8px;border-radius:50%;background:var(--acc,#c96442);animation:aidance 1.1s ease-in-out infinite}.aidots span:nth-child(2){animation-delay:.16s}.aidots span:nth-child(3){animation-delay:.32s}@keyframes aidance{0%,80%,100%{transform:translateY(0);opacity:.38}40%{transform:translateY(-6px);opacity:1}}' +
+      '.aicursor{display:inline-block;width:2px;height:15px;background:var(--acc,#c96442);margin-left:3px;vertical-align:text-bottom;animation:aicur .8s steps(2) infinite}@keyframes aicur{0%{opacity:1}100%{opacity:0}}' +
+      '.aiqchips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px}.aiqchip{border:1px solid #e6e2d6;background:#fff;color:#29261e;border-radius:16px;padding:6px 12px;font:500 12px "Segoe UI",system-ui,sans-serif;cursor:pointer}.aiqchip:hover{background:#f0eee6;border-color:#c96442}' +
+      '.aiacts{display:flex;gap:6px;margin-top:6px}.aiact{border:1px solid #e6e2d6;background:#fff;color:#6f6b60;border-radius:8px;padding:2px 8px;font:600 11px "Segoe UI",system-ui,sans-serif;cursor:pointer}.aiact:hover{background:#f0eee6;color:#29261e}'; document.head.appendChild(st); }
     main.classList.add('claude'); document.body.classList.add('aiview');
     main.innerHTML = '<div class="aibar"><button class="ghost" id="aih" title="Chat history">☰</button><b id="aitt">New chat</b><span class="badge" id="ailock"></span><button class="ghost" id="ainew2" title="New chat">+</button><button class="ghost" id="aimore" title="More">⋯</button><div class="aimenu" id="aimenu" style="display:none"></div></div>' +
       '<div id="aichatview"><div id="aimodes" class="aimodes"></div><div id="aidesc" class="mut aidesc"></div>' +
@@ -384,7 +479,39 @@
       if (v && v.value && v.value.length) { state.chats = v.value; return null; }
       return w.sps.send('storeGet', { key: 'ai_chat' }).then(function (o) { if (o && o.value && o.value.msgs && o.value.msgs.length) { state.chats = [{ id: newId(), title: titleOf(o.value.msgs), pinned: false, ts: Date.now(), mode: o.value.mode, msgs: o.value.msgs }]; } });   /* the single old chat becomes the first saved chat */
     }).then(function () { return w.sps.send('aiModels'); })
-      .then(function (i) { state.info = i || { found: [], catalog: [], dirs: ['?', '?'], server: {}, url: '', binary: false }; drawHead(); draw(); drawBar(); if (i && i.download && i.download.active) pollDl(); });
+      .then(function (i) { state.info = i || { found: [], catalog: [], dirs: ['?', '?'], server: {}, url: '', binary: false }; drawHead(); draw(); drawBar(); if (i && i.download && i.download.active) pollDl(); if (i && i.install && i.install.active) pollInst(); });
+
+    // V50 AI Upgrades: @tab multi-tab context picker, 1-click Summarize Page & Help Me Write
+    var toolsBar = $('aichips');
+    if (toolsBar && !toolsBar.querySelector('#aiv50')) {
+      var bar = document.createElement('div');
+      bar.id = 'aiv50';
+      bar.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;margin-top:4px';
+      bar.innerHTML =
+        '<button type="button" class="aiact" id="ai-sum" title="Summarize current page">Summarize page</button>' +
+        '<button type="button" class="aiact" id="ai-at" title="Attach open tabs (@tab)">@tab</button>' +
+        '<button type="button" class="aiact" id="ai-hmw" title="Help me write / rewrite">Help me write</button>';
+      toolsBar.appendChild(bar);
+      $('ai-sum').onclick = function () {
+        $('aiq').value = 'Summarize the active page into key bullet points and main takeaways.';
+        $('aisend').click();
+      };
+      $('ai-at').onclick = function () {
+        w.sps.send('taskList').then(function (tabs) {
+          tabs = tabs || [];
+          var pick = tabs.slice(0, 8).map(function (t) { return '- ' + (t.title || 'Tab') + ' (' + (t.url || '') + ')'; }).join('\n');
+          if (!pick) pick = '(No open tabs found)';
+          $('aiq').value = ($('aiq').value ? $('aiq').value + '\n' : '') + 'Context from open tabs:\n' + pick + '\n';
+          $('aiq').focus();
+        }).catch(function () { $('aiq').value += ' @tab '; $('aiq').focus(); });
+      };
+      $('ai-hmw').onclick = function () {
+        var curTxt = $('aiq').value.trim();
+        $('aiq').value = curTxt ? ('Rewrite this clearly, concisely, and professionally:\n\n' + curTxt) : 'Help me write a clear, concise message about: ';
+        $('aiq').focus();
+      };
+    }
+
     drawHead(); draw(); drawBar();
   }
   w.SPSAIPanel = { mount: mount, _state: state };

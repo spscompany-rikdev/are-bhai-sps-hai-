@@ -42,3 +42,10 @@ Press **Help > Support** in the browser to open the support form. It tells you w
 When these terms change, the new text ships with the new version and the date below changes. The newest version is always the one in the browser (Help > Terms and Conditions).
 
 *Last updated: with the release shown in Help > About.*
+
+
+## Experimental Sync, Cryptography & Limitation of Liability
+
+- **Experimental Features ("AS IS"):** The cross-device synchronization system (Folder Sync, `.spssync` files, `SPSSYNC2:` codes, and WebRTC Peer-to-Peer Sync), Power Suite tools, Local AI integrations, and security/banking shields are experimental and provided strictly **"AS IS"** and **"AS AVAILABLE"** without warranties of any kind.
+- **User Responsibility & Passphrases:** You are solely responsible for safeguarding your encryption passphrases, recovery backups, and devices. Forgotten passphrases or corrupted sync files cannot be decrypted or restored.
+- **No Responsibility for Data Loss or Crypto Issues:** To the maximum extent permitted by applicable law, the browser owner, author, and contributors accept **no responsibility or liability whatsoever** for any data loss, missed syncs, cryptographic defects, security incidents, financial loss, or indirect/consequential damages.

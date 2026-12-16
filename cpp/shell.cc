@@ -93,7 +93,7 @@ class UiViewDel : public CefBrowserViewDelegate {
   UiViewDel(CefRefPtr<Shell> s, int w, int h, bool chrome = false) : shell_(s), w_(w), h_(h), chrome_(chrome) {}
   CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(w_ < 0 ? shell_->SideWidth() : w_, chrome_ ? shell_->chrome_height() : h_); }
   bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup, bool is_devtools) override {
-    if (is_devtools) return false;
+    if (is_devtools) { shell_->AttachDevToolsView(opener, popup); return true; }
     if (shell_->next_popup_.window) { shell_->next_popup_.window = false; shell_->OpenPopupWindow(popup); return true; }   // sign-in window
     const int id = shell_->OpenTabWithView(popup, !shell_->SettingBool("open_links_in_background"));  // target=_blank / window.open becomes a tab
     shell_->InheritFromOpener(id, opener);   // a link opened from a private tab is a private tab too
@@ -108,6 +108,12 @@ class UiViewDel : public CefBrowserViewDelegate {
 };
 
 // A sign-in pop-up ("Continue with Google"): a small window of its own whose page keeps window.opener, so the login can hand its result back.
+class DevToolsPanelDel : public CefPanelDelegate {
+ public:
+  CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(460, 100); }
+  IMPLEMENT_REFCOUNTING(DevToolsPanelDel);
+};
+
 class PopupWinDel : public CefWindowDelegate {
  public:
   PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h) : shell_(s), view_(v), w_(w), h_(h) {}
@@ -373,8 +379,8 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   }
   // A tab was closed (not the window): without this, the default (false) makes CEF send a close request to the whole window as soon as the tab is
   // ready to close - possibly seconds later, after the guard in CanCloseAll has expired - and the browser closes, freezes and crashes with every tab inside.
-  bool DoClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsPopupWinBrowser(b)) return false; return !shell_->WindowCloseRequested(); }
-  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsPopupWinBrowser(b)) shell_->PopupBrowserClosed(b); if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
+  bool DoClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsDevToolsBrowser(b) || shell_->IsPopupWinBrowser(b)) return false; return !shell_->WindowCloseRequested(); }
+  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsDevToolsBrowser(b)) shell_->DevToolsClosed(b); if (shell_->IsPopupWinBrowser(b)) shell_->PopupBrowserClosed(b); if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
 
   void OnAddressChange(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, const CefString& url) override {
     if (!f->IsMain()) return;
@@ -595,12 +601,18 @@ void Shell::Create() {
   row.horizontal = true;
   body_ = CefPanel::CreatePanel(nullptr);
   auto row_layout = body_->SetToBoxLayout(row);
+  devtools_panel_ = CefPanel::CreatePanel(new DevToolsPanelDel());
+  CefBoxLayoutSettings dtlay;
+  dtlay.horizontal = false;
+  devtools_panel_->SetToBoxLayout(dtlay);
+  devtools_panel_->SetVisible(false);
   body_->AddChildView(side_view_);
   body_->AddChildView(content_);
+  body_->AddChildView(devtools_panel_);
   body_->AddChildView(panel_view_);
   row_layout->SetFlexForView(content_, 1);
   panel_view_->SetVisible(false);
-  side_view_->SetVisible(false);
+  side_view_->SetVisible(!app_mode_ && !picker_ && SettingBool("sidebar_visible") && SettingBool("vertical_tabs"));
   auto col_layout = root_->SetToBoxLayout(col);
   root_->AddChildView(chrome_view_);
   root_->AddChildView(body_);
@@ -852,6 +864,7 @@ void Shell::DetachAndClose(CefRefPtr<CefBrowserView> view) {
 }
 
 void Shell::CloseTab(int id) {
+  if (devtools_tab_id_ == id) CloseDevToolsPanel();
   auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
   if (it == tabs_.end()) return;
   const size_t idx = static_cast<size_t>(it - tabs_.begin());
@@ -1085,7 +1098,7 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   if (!trusted && cmd.rfind("ext", 0) == 0 && HandleExtCommand(cmd, m, cb)) return true;   // the sps://extensions page
   if (!trusted && (cmd == "taskList" || cmd == "taskSleep" || cmd == "taskClose" || cmd == "taskWake" || cmd == "errorLog") && HandlePerfCommand(cmd, m, cb)) return true;   // the sps://tasks page
   if (trusted && HandleAiCommand(cmd, m, cb, Active())) return true;
-  if (cmd == "uiReady") { ui_ready_ = true; PushState(); ok("{\"overlay\":true}"); }
+  if (cmd == "uiReady") { ui_ready_ = true; if (side_view_ && side_view_->IsVisible() && body_ && root_) { side_view_->InvalidateLayout(); body_->InvalidateLayout(); root_->Layout(); } PushState(); ok("{\"overlay\":true}"); }
   else if (cmd == "overlayReady") {
     overlay_ready_ = true;
     PushState();
@@ -1137,7 +1150,7 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   else if (cmd == "home") { if (auto b = BrowserOf(Active())) b->GetMainFrame()->LoadURL(ui_prefix_ + "newtab.html"); ok(); }
   else if (cmd == "panel") { ShowPanel(Str(m, "name")); ok(); }
   else if (cmd == "bookmark") { Command(kBookmark); ok(); }
-  else if (cmd == "devtools") { Command(kDevTools); ok(); }
+  else if (cmd == "devtools") { HideOverlay(true); Command(kDevTools); ok(); }
   else if (cmd == "print") { Command(kPrint); ok(); }
   else if (cmd == "updateInfo") {
     CefRefPtr<CefValue> u = store_.Get("update"), c = store_.Get("update_check");
@@ -1249,7 +1262,17 @@ void Shell::Command(int cmd) {
     case kReload: if (b) { if (t->loading) b->StopLoad(); else b->Reload(); } break;
     case kBack: if (b && b->CanGoBack()) b->GoBack(); break;
     case kForward: if (b && b->CanGoForward()) b->GoForward(); break;
-    case kDevTools: if (b) { ApplyDevToolsLook(b); b->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint()); } break;
+    case kDevTools:
+      if (b && t) {
+        if (devtools_view_ && devtools_tab_id_ == t->id) { b->GetHost()->CloseDevTools(); }
+        else {
+          if (devtools_view_) CloseDevToolsPanel();
+          devtools_tab_id_ = t->id;
+          ApplyDevToolsLook(b);
+          b->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
+        }
+      }
+      break;
     case kPrint: OpenPrintTab(); break;
     case kTrust: ShowPanel(panel_name_ == "trust" && panel_open_ ? "" : "trust"); break;
     case kHistory: ShowPanel(panel_name_ == "history" && panel_open_ ? "" : "history"); break;
@@ -1287,7 +1310,7 @@ void Shell::Command(int cmd) {
       Notice("Zoom " + std::to_string(static_cast<int>(100 * std::pow(1.2, z) + 0.5)) + "%", "", false);
     } break;
     case kClearData: ShowPanel("privacy"); break;
-    case kDownloads: ShowPanel(panel_name_ == "downloads" && panel_open_ ? "" : "downloads"); break;
+    case kDownloads: if (chrome_view_) EmitTo(chrome_view_, "openDownloadsDrop", "null"); break;
     case kFullscreen: if (window_) { window_->SetFullscreen(!window_->IsFullscreen()); ApplyLayout(); CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->ApplyLayout(); }, CefRefPtr<Shell>(this)), 250); } break;
     case kPalette: if (chrome_view_) { chrome_view_->RequestFocus(); EmitTo(chrome_view_, "openPalette", "null"); } break;
     case kNextTab: case kPrevTab: {
@@ -1411,16 +1434,20 @@ void Shell::PickerDone(const std::string& profile, bool force_new) {
 }
 void Shell::ShowOverlay(const std::string& kind, const std::string& html, int x, int y, int w, int h, const std::string& align, bool focus, const std::string& cls) {
   if (!overlay_ctrl_ || !overlay_view_ || !root_) return;
+  const bool same_omni = overlay_open_ && ov_kind_ == "omni" && kind == "omni";
   ov_kind_ = kind;
   ov_x_ = x;
   ov_y_ = y;
   ov_align_ = align;
   overlay_open_ = true;
-  ResizeOverlay(w, h);
-  overlay_ctrl_->SetVisible(true);
-  overlay_view_->SetVisible(true);
+  if (!same_omni) {
+    ResizeOverlay(w, h);
+    overlay_ctrl_->SetVisible(true);
+    overlay_view_->SetVisible(true);
+  }
   EmitTo(overlay_view_, "overlayOpen", "{\"kind\":" + JsonEscape(kind) + ",\"html\":" + JsonEscape(html) + ",\"cls\":" + JsonEscape(cls) + "}");
   if (focus) overlay_view_->RequestFocus();
+  else if (!same_omni && chrome_view_) chrome_view_->RequestFocus();
 }
 void Shell::ResizeOverlay(int w, int h) {
   if (!overlay_ctrl_ || !root_) return;
@@ -1491,8 +1518,56 @@ void Shell::OpenSearchTab(const std::string& text) {
 }
 void Shell::InspectAt(CefRefPtr<CefBrowser> b, int x, int y) {
   if (!b) return;
+  HideOverlay(true);
+  Tab* t = ByBrowser(b);
+  const int tid = t ? t->id : 0;
+  if (devtools_view_ && devtools_tab_id_ != tid) CloseDevToolsPanel();
+  devtools_tab_id_ = tid;
   ApplyDevToolsLook(b);
   b->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint(x, y));
+  if (devtools_view_) {
+    if (devtools_panel_) devtools_panel_->SetVisible(true);
+    ApplyLayout();
+    devtools_view_->RequestFocus();
+  }
+}
+void Shell::AttachDevToolsView(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup) {
+  if (!devtools_panel_ || !popup) return;
+  if (devtools_view_) devtools_panel_->RemoveChildView(devtools_view_);
+  devtools_view_ = popup;
+  if (opener) {
+    if (Tab* ot = ByBrowser(opener->GetBrowser())) devtools_tab_id_ = ot->id;
+  }
+  devtools_panel_->AddChildView(popup);
+  if (auto lay = devtools_panel_->GetLayout()) {
+    if (auto box = lay->AsBoxLayout()) box->SetFlexForView(popup, 1);
+  }
+  devtools_panel_->SetVisible(true);
+  ApplyLayout();
+  popup->RequestFocus();
+}
+bool Shell::IsDevToolsBrowser(CefRefPtr<CefBrowser> b) {
+  if (!b || !devtools_view_) return false;
+  auto db = devtools_view_->GetBrowser();
+  return db && db->IsSame(b);
+}
+void Shell::DevToolsClosed(CefRefPtr<CefBrowser> b) {
+  if (!IsDevToolsBrowser(b)) return;
+  if (devtools_panel_ && devtools_view_) devtools_panel_->RemoveChildView(devtools_view_);
+  devtools_view_ = nullptr;
+  devtools_tab_id_ = 0;
+  if (devtools_panel_) devtools_panel_->SetVisible(false);
+  ApplyLayout();
+}
+void Shell::CloseDevToolsPanel() {
+  if (Tab* dt = ById(devtools_tab_id_)) {
+    if (auto db = BrowserOf(dt)) db->GetHost()->CloseDevTools();
+  }
+  if (devtools_panel_ && devtools_view_) devtools_panel_->RemoveChildView(devtools_view_);
+  devtools_view_ = nullptr;
+  devtools_tab_id_ = 0;
+  if (devtools_panel_) devtools_panel_->SetVisible(false);
+  ApplyLayout();
 }
 void Shell::OpenProfilePicker() {
   for (Shell* x : g_shells) if (x->picker_) { if (x->window_) { x->window_->Show(); x->window_->Activate(); } return; }

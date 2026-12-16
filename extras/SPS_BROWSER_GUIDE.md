@@ -579,3 +579,10 @@ To turn it on or off: open ⋮ → **Settings** → **Advanced**, find **Suggest
 ### Show Tools Pack
 Where: ⚙️ **Settings → Advanced → Show Tools Pack**. Show the 20+ extra browser tools in the main menu.
 To turn it on or off: open ⋮ → **Settings** → **Advanced**, find **Show Tools Pack** and switch it. It needs a restart — SPS will offer to restart for you.
+
+
+## Experimental Sync, Power Tools & Disclaimer (Make Me Safe)
+
+- **Experimental Sync System:** Folder Sync, `.spssync` encrypted bundle export/import, `SPSSYNC2:` sync codes, and Peer-to-Peer (WebRTC) Sync are **experimental** features provided **"AS IS"** without warranty of any kind.
+- **No Recovery for Lost Passphrases:** End-to-end encrypted sync uses PBKDF2-HMAC-SHA256 (310,000 iterations) + AES-256-GCM locally on your device. Because there is no central server and no password reset, **if you forget or lose your passphrase, your encrypted sync data cannot be recovered by anyone.**
+- **No Liability for Data Loss or Cryptography:** The browser owner, developer, and contributors are **not responsible or liable** for any data loss, corrupted sync files, merge conflicts, overwritten bookmarks/notes/passwords, cryptographic failures, or third-party damages arising from using Sync, Power Suite, Local AI, or security tools. Always keep independent backups of important data.

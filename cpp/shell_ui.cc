@@ -43,13 +43,15 @@ void Shell::ApplyLayout() {
   const bool hide_chrome = focus || html_fs_ || app_mode_ || (fs && SettingBool("immersive_fullscreen"));
   const bool side = !hide_chrome && SettingBool("sidebar_visible") && (SettingBool("vertical_tabs") || sidebar_open_);
   chrome_view_->SetVisible(!hide_chrome);
-  if (side_view_) { side_view_->SetVisible(side); }
+  if (side_view_) { side_view_->SetVisible(side); if (side) side_view_->InvalidateLayout(); }
   if (status_view_) status_view_->SetVisible(!hide_chrome && SettingBool("show_status_bar"));
+  if (devtools_panel_) devtools_panel_->SetVisible(devtools_view_ != nullptr && !focus && !html_fs_ && !app_mode_);
   if (panel_view_) panel_view_->SetVisible(panel_open_ && !focus && !html_fs_ && !app_mode_);
   if (split_id_ && !SettingBool("split_view_enabled")) split_id_ = 0;
   for (auto& x : tabs_) if (x.view) x.view->SetVisible(x.id == active_ || (split_id_ && x.id == split_id_));
   if (hide_chrome && overlay_open_) HideOverlay(true);
-  if (body_) body_->Layout();
+  if (body_) { body_->InvalidateLayout(); body_->Layout(); }
+  root_->InvalidateLayout();
   root_->Layout();
   if (content_) content_->Layout();
   if (overlay_open_) ResizeOverlay(ov_w_, ov_h_);

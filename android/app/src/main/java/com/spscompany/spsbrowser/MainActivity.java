@@ -471,10 +471,16 @@ public class MainActivity extends Activity implements Host {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
+    private static boolean isBankingUrl(String u) {
+        if (u == null) return false;
+        String h = UI.hostOf(u).toLowerCase(java.util.Locale.US);
+        return h.matches(".*(bank|banking|netbanking|paypal|stripe|razorpay|paytm|phonepe|gpay|chase|wellsfargo|citibank|bankofamerica|hsbc|barclays|hdfc|icici|sbi|axisbank|kotak).*");
+    }
+
     private void applySecure() {
         boolean secureOpen = false;
         for (View p : pages) if ("secure".equals(p.getTag())) secureOpen = true;
-        boolean on = blockShots || secureOpen || (current != null && current.priv);
+        boolean on = blockShots || secureOpen || (current != null && (current.priv || isBankingUrl(current.url)));
         if (on) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
@@ -1756,6 +1762,8 @@ public class MainActivity extends Activity implements Host {
         menuRow(box, d, "shield", "Safety Check", "Leaked passwords, scripts, version", this::showSafetyCheck);
         menuRow(box, d, "qr", "Send tab (QR code)", "Show this page as a QR code", this::sendCurrentTabQr);
         menuRow(box, d, "qr", "Scan a QR code", "Camera or a picture", this::startQrScan);
+        menuRow(box, d, "magic", "SPS Power Suite", "Fire Burn, Shaders, Audit, RSS, Collections, Math", this::openPowerSuite);
+        menuRow(box, d, "refresh", "E2EE Sync (PC <-> Phone)", "Zero-server AES-256-GCM sync", () -> SyncE2EE.open(this, store));
         menuRow(box, d, "sliders", "Page tools", "Screenshot, source, page info ...", this::showTools);
         menuRow(box, d, "bookmark", "Thought of the day", "Words from great people", () -> showQuote(false));
         box.addView(UI.divider(this));
@@ -3379,11 +3387,25 @@ public class MainActivity extends Activity implements Host {
     }
 
     // ───────────────────────────── page tools ─────────────────────────────
+
+    private void openPowerSuite() {
+        PowerSuite.open(
+            this,
+            current == null ? null : current.web,
+            current == null ? "" : current.url,
+            current == null ? "" : current.title,
+            this::clearData,
+            u -> newTab(u, false, true),
+            () -> newTab(null, true, true)
+        );
+    }
+
     private void showTools() {
         final boolean page = current != null && !isNewTab(current.url);
         final ArrayList<String> labels = new ArrayList<>();
         final ArrayList<Runnable> acts = new ArrayList<>();
         if (page) {
+            labels.add("SPS Power Suite (Shaders, Audit, RSS, Fire)"); acts.add(this::openPowerSuite);
             labels.add("Screenshot of this page"); acts.add(this::screenshotPage);
             labels.add("Page information"); acts.add(this::pageInfo);
             labels.add("View page source"); acts.add(this::viewSource);
@@ -3441,7 +3463,7 @@ public class MainActivity extends Activity implements Host {
             String src = "";
             try { Object o = new org.json.JSONTokener(value == null ? "\"\"" : value).nextValue(); src = o == null ? "" : String.valueOf(o); } catch (Exception ignored) { }
             BTab t = newTab(null, false, true);
-            t.web.loadDataWithBaseURL("about:blank", "<html><head><meta name='viewport' content='width=device-width'></head><body style='margin:8px'><pre style='white-space:pre-wrap;word-break:break-all;font-size:12px'>"
+            t.web.loadDataWithBaseURL("about:blank", "<html><head><meta name='viewport' content='width=device-width'></head><body style='margin:0;background:#161922;color:#dce4f5;padding:12px'><pre style='white-space:pre-wrap;word-break:break-word;font:12px/1.5 monospace'>"
                     + android.text.TextUtils.htmlEncode(src) + "</pre></body></html>", "text/html", "utf-8", null);
         });
     }

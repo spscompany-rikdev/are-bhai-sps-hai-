@@ -310,4 +310,126 @@ sps.send("newtabData").catch(function () { return null; }).then(function (d) {
   build();
   document.documentElement.setAttribute("data-ready", "1");
 });
+
+// ─── V50 Live Animated Wallpapers & Modular Dashboard Widgets ───
+(function () {
+  var canvas = null, raf = 0;
+  function stopLive() { if (raf) cancelAnimationFrame(raf); raf = 0; if (canvas) { canvas.remove(); canvas = null; } }
+  function startLive(mode) {
+    stopLive();
+    if (!mode || mode === "none") return;
+    canvas = document.createElement("canvas");
+    canvas.id = "sps-live-wp";
+    canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.85";
+    document.body.insertBefore(canvas, document.body.firstChild);
+    var ctx = canvas.getContext("2d"), W = 0, H = 0, t = 0;
+    function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+    resize(); window.addEventListener("resize", resize);
+    var stars = Array.from({ length: 90 }, function () { return { x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 1.4 }; });
+    var drops = Array.from({ length: 60 }, function (_, i) { return Math.random() * 40; });
+    function frame() {
+      t += 0.016;
+      if (mode === "aurora") {
+        var g = ctx.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, "#0b132b"); g.addColorStop(1, "#1c2541");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        for (var i = 0; i < 3; i++) {
+          ctx.beginPath();
+          for (var x = 0; x <= W; x += 24) {
+            var y = H * (0.35 + i * 0.12) + Math.sin(x * 0.004 + t + i * 1.4) * 55;
+            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = ["rgba(72,219,251,.26)", "rgba(29,209,161,.22)", "rgba(162,155,254,.24)"][i];
+          ctx.lineWidth = 48; ctx.stroke();
+        }
+      } else if (mode === "starfield") {
+        ctx.fillStyle = "#080b14"; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#e8f0ff";
+        stars.forEach(function (s) {
+          s.y += 0.0008 * s.z; if (s.y > 1) s.y = 0;
+          ctx.globalAlpha = 0.4 + 0.6 * (s.z / 1.7);
+          ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.z * 1.4, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+      } else if (mode === "cybergrid") {
+        ctx.fillStyle = "#0e0b1a"; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = "rgba(180,90,255,.22)"; ctx.lineWidth = 1;
+        for (var gx = 0; gx < W; gx += 48) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+        var off = (t * 28) % 48;
+        for (var gy = off; gy < H; gy += 48) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+      } else if (mode === "matrix") {
+        ctx.fillStyle = "rgba(5,12,8,.16)"; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#2ecc71"; ctx.font = "14px monospace";
+        drops.forEach(function (y, i) {
+          var ch = String.fromCharCode(0x30A0 + ((i * 13 + Math.floor(t * 10)) % 96));
+          ctx.fillText(ch, (i / drops.length) * W, y * 18);
+          drops[i] = y * 18 > H && Math.random() > 0.97 ? 0 : y + 0.55;
+        });
+      } else if (mode === "waves") {
+        var wg = ctx.createLinearGradient(0, 0, 0, H);
+        wg.addColorStop(0, "#12263a"); wg.addColorStop(1, "#06101c");
+        ctx.fillStyle = wg; ctx.fillRect(0, 0, W, H);
+        for (var k = 0; k < 4; k++) {
+          ctx.beginPath(); ctx.moveTo(0, H);
+          for (var wx = 0; wx <= W; wx += 20) ctx.lineTo(wx, H * 0.65 + k * 30 + Math.sin(wx * 0.006 + t * (1 + k * 0.2)) * 22);
+          ctx.lineTo(W, H); ctx.closePath();
+          ctx.fillStyle = "rgba(56,189,248," + (0.06 + k * 0.03) + ")"; ctx.fill();
+        }
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function renderWidgets() {
+    if (S.newtab_dashboard_widgets === false) return;
+    if (document.getElementById("sps-nt-widgets")) return;
+    var wrap = document.createElement("div");
+    wrap.id = "sps-nt-widgets";
+    wrap.style.cssText = "position:relative;z-index:2;max-width:860px;margin:18px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;padding:0 16px";
+    var savedNote = ""; try { savedNote = localStorage.getItem("sps_nt_quick_note") || ""; } catch (e) {}
+    var apps = []; try { apps = JSON.parse(localStorage.getItem("sps_installed_apps") || "[]"); } catch (e) {}
+    wrap.innerHTML =
+      '<div style="background:var(--card,rgba(255,255,255,.78));backdrop-filter:blur(10px);border:1px solid var(--line,rgba(0,0,0,.08));border-radius:14px;padding:12px">' +
+        '<div style="font-size:12px;opacity:.7;margin-bottom:4px">World Clock</div>' +
+        '<div id="sps-wclock" style="font-size:20px;font-weight:700"></div>' +
+        '<div id="sps-wclock-sub" style="font-size:12px;opacity:.75;margin-top:2px"></div>' +
+      '</div>' +
+      '<div style="background:var(--card,rgba(255,255,255,.78));backdrop-filter:blur(10px);border:1px solid var(--line,rgba(0,0,0,.08));border-radius:14px;padding:12px">' +
+        '<div style="font-size:12px;opacity:.7;margin-bottom:4px">Quick Scratchpad</div>' +
+        '<textarea id="sps-wnote" placeholder="Jot a quick note..." style="width:100%;height:54px;border:0;background:transparent;color:inherit;resize:none;outline:none;font:inherit;font-size:13px"></textarea>' +
+      '</div>' +
+      '<div style="background:var(--card,rgba(255,255,255,.78));backdrop-filter:blur(10px);border:1px solid var(--line,rgba(0,0,0,.08));border-radius:14px;padding:12px">' +
+        '<div style="font-size:12px;opacity:.7;margin-bottom:4px">Quick Calc & Apps</div>' +
+        '<input id="sps-wcalc" placeholder="e.g. 125 * 1.18" style="width:100%;padding:5px 8px;border-radius:8px;border:1px solid var(--line,rgba(0,0,0,.15));background:transparent;color:inherit;font-size:13px">' +
+        '<div id="sps-wcalc-out" style="font-size:12px;margin-top:5px;font-weight:600;opacity:.85">' + (apps.length ? "Installed Apps: " + apps.length : "Press Enter to calculate") + '</div>' +
+      '</div>';
+    var anchor = document.querySelector(".main") || document.body;
+    anchor.appendChild(wrap);
+    function updClock() {
+      var now = new Date(), wc = document.getElementById("sps-wclock"), wcs = document.getElementById("sps-wclock-sub");
+      if (wc) wc.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      if (wcs) wcs.textContent = "UTC " + now.toISOString().slice(11, 16) + " · " + now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    }
+    updClock(); setInterval(updClock, 1000);
+    var wn = document.getElementById("sps-wnote");
+    if (wn) { wn.value = savedNote; wn.oninput = function () { try { localStorage.setItem("sps_nt_quick_note", wn.value); } catch (e) {} }; }
+    var wca = document.getElementById("sps-wcalc"), wco = document.getElementById("sps-wcalc-out");
+    if (wca && wco) wca.onkeydown = function (e) {
+      if (e.key !== "Enter") return;
+      var ex = wca.value.replace(/[^0-9+\-*/().%\s]/g, "");
+      try { wco.textContent = "= " + Function('"use strict";return (' + ex + ')')(); } catch (err) { wco.textContent = "Invalid expression"; }
+    };
+  }
+
+  var origBuild = window.build;
+  if (typeof origBuild === "function") {
+    window.build = function () {
+      origBuild.apply(this, arguments);
+      startLive(S.newtab_live_wallpaper || "none");
+      renderWidgets();
+    };
+  }
+})();
+
 </script></body></html>

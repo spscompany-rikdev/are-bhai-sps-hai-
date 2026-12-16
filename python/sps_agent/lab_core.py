@@ -147,6 +147,185 @@ PAGE_TOOLS += [
     ("Debug", "Color-blind view: blue-blind", "Tritanopia simulation", "css", _cb("sps-cb3", _CB_TRIT)),
 ]
 
+
+_J_AUDIT = """(function(){
+  var dom=document.querySelectorAll('*').length;
+  var imgs=[].slice.call(document.images);
+  var noAlt=imgs.filter(function(i){return !i.alt;}).length;
+  var noDim=imgs.filter(function(i){return !i.getAttribute('width')&&!i.getAttribute('height');}).length;
+  var unlab=[].slice.call(document.querySelectorAll('input:not([type=hidden]),select,textarea')).filter(function(x){return (!x.labels||!x.labels.length)&&!x.getAttribute('aria-label');}).length;
+  var https=location.protocol==='https:';
+  var vp=!!document.querySelector('meta[name=viewport]');
+  var desc=document.querySelector('meta[name=description]');
+  var can=document.querySelector('link[rel=canonical]');
+  var h1=document.querySelectorAll('h1').length;
+  var lang=!!document.documentElement.lang;
+  var scripts=document.scripts.length;
+  var nav=performance.getEntriesByType('navigation')[0];
+  var loadMs=nav?Math.round(nav.loadEventEnd||nav.domContentLoadedEventEnd||0):0;
+  var perf=Math.max(20,100-(dom>1500?15:0)-(dom>3000?15:0)-(noDim>5?10:0)-(scripts>25?10:0)-(loadMs>2500?15:0));
+  var a11y=Math.max(20,100-noAlt*6-unlab*8-(lang?0:12));
+  var bp=Math.max(20,100-(https?0:25)-(vp?0:10)-(document.doctype?0:10));
+  var seo=Math.max(20,100-(document.title?0:20)-(desc&&desc.content?0:20)-(can?0:10)-(h1===1?0:10));
+  return ['=== LOCAL PAGE AUDIT (Lighthouse-style) ===',
+    'Performance:    '+perf+'/100  (DOM nodes: '+dom+', Scripts: '+scripts+', Load: '+loadMs+' ms, Imgs w/o size: '+noDim+')',
+    'Accessibility:  '+a11y+'/100  (Missing alt: '+noAlt+', Unlabeled inputs: '+unlab+', <html lang>: '+(lang?'yes':'NO')+')',
+    'Best Practices: '+bp+'/100  (HTTPS: '+(https?'yes':'NO')+', Viewport: '+(vp?'yes':'NO')+', Doctype: '+(document.doctype?'yes':'NO')+')',
+    'SEO:            '+seo+'/100  (Title: '+(document.title?'yes':'NO')+', Meta desc: '+(desc?'yes':'NO')+', Canonical: '+(can?'yes':'NO')+', H1 count: '+h1+')'].join('\\n');
+})()"""
+
+_J_COVERAGE = """(function(){
+  var sheets=[].slice.call(document.styleSheets), total=0, used=0, blocked=0, unusedList=[];
+  sheets.forEach(function(s){
+    try{
+      var rules=s.cssRules||[];
+      for(var i=0;i<rules.length;i++){
+        var r=rules[i]; if(!r.selectorText)continue; total++;
+        try{ if(document.querySelector(r.selectorText)) used++; else if(unusedList.length<25) unusedList.push(r.selectorText); }
+        catch(e){ used++; }
+      }
+    }catch(e){ blocked++; }
+  });
+  var pct=total?Math.round(used*100/total):100;
+  return 'CSS Rules Checked: '+total+'  |  Used on page: '+used+' ('+pct+'%)  |  Unused: '+(total-used)+(blocked?'  |  Cross-origin sheets skipped: '+blocked:'')+'\\n\\nSample unused selectors:\\n'+(unusedList.join('\\n')||'None');
+})()"""
+
+_J_VITALS = """(function(){
+  var id='sps-vitals-hud', ex=document.getElementById(id);
+  if(ex){if(window.__spsVitalsRaf)cancelAnimationFrame(window.__spsVitalsRaf);ex.remove();return 'Web Vitals HUD Off';}
+  var d=document.createElement('div'); d.id=id;
+  d.setAttribute('style','all:initial;position:fixed;top:12px;left:12px;z-index:2147483647;background:rgba(18,22,30,.92);color:#e8eefc;font:12px/1.5 ui-monospace,monospace;padding:10px 13px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none;min-width:190px');
+  document.body.appendChild(d);
+  var frames=0, last=performance.now(), fps=60;
+  function tick(now){
+    frames++;
+    if(now-last>=500){
+      fps=Math.round(frames*1000/(now-last)); frames=0; last=now;
+      var dom=document.querySelectorAll('*').length;
+      var mem=(performance.memory)?Math.round(performance.memory.usedJSHeapSize/1048576)+' MB':'n/a';
+      var nav=performance.getEntriesByType('navigation')[0];
+      var ttfb=nav?Math.round(nav.responseStart-nav.requestStart)+' ms':'n/a';
+      d.innerHTML='<b>WEB VITALS HUD</b><br>FPS: '+fps+'<br>DOM Nodes: '+dom+'<br>JS Heap: '+mem+'<br>TTFB: '+ttfb;
+    }
+    if(document.getElementById(id)) window.__spsVitalsRaf=requestAnimationFrame(tick);
+  }
+  window.__spsVitalsRaf=requestAnimationFrame(tick);
+  return 'Web Vitals HUD On (run again to close)';
+})()"""
+
+_J_ZAP = """(function(){
+  if(window.__spsZapOn){document.removeEventListener('mousemove',window.__spsZapMv,true);document.removeEventListener('click',window.__spsZapClk,true);if(window.__spsZapEl)window.__spsZapEl.style.outline='';window.__spsZapOn=false;return 'Distraction Control Off';}
+  window.__spsZapOn=true; var host=location.hostname.toLowerCase();
+  function sel(el){
+    if(el.id)return '#'+CSS.escape(el.id);
+    var p=[]; while(el&&el.nodeType===1&&el!==document.body&&p.length<4){
+      var s=el.tagName.toLowerCase();
+      if(el.className&&typeof el.className==='string'){var c=el.className.trim().split(/\\s+/)[0];if(c&&!/^sps-/.test(c))s+='.'+CSS.escape(c);}
+      p.unshift(s); el=el.parentElement;
+    }
+    return p.join('>');
+  }
+  window.__spsZapMv=function(e){if(window.__spsZapEl)window.__spsZapEl.style.outline='';window.__spsZapEl=e.target;if(e.target&&e.target!==document.body)e.target.style.outline='3px dashed #ff3b30';};
+  window.__spsZapClk=function(e){
+    e.preventDefault(); e.stopPropagation();
+    var el=e.target; if(!el||el===document.body||el===document.documentElement)return;
+    el.style.transition='transform .28s ease,opacity .28s ease,filter .28s ease';
+    el.style.transform='scale(.88)'; el.style.opacity='0'; el.style.filter='blur(6px)';
+    var s=sel(el);
+    setTimeout(function(){el.style.setProperty('display','none','important');},280);
+    try{var a=JSON.parse(localStorage.getItem('__sps_zap_'+host)||'[]');if(a.indexOf(s)<0){a.push(s);localStorage.setItem('__sps_zap_'+host,JSON.stringify(a));}}catch(x){}
+  };
+  document.addEventListener('mousemove',window.__spsZapMv,true);
+  document.addEventListener('click',window.__spsZapClk,true);
+  return 'Distraction Control On: click any overlay/banner to vanish it (run again to stop)';
+})()"""
+
+_J_BOOST = """(function(){
+  var id='sps-boost-ui', ex=document.getElementById(id); if(ex){ex.remove();return 'Boost editor closed';}
+  var host=location.hostname.toLowerCase();
+  var d=document.createElement('div'); d.id=id;
+  d.setAttribute('style','all:initial;position:fixed;bottom:16px;right:16px;z-index:2147483647;background:#1e222b;color:#fff;font:13px system-ui,sans-serif;padding:14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);width:250px');
+  d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>Page Boost ('+host+')</b><button id="sbx" style="all:unset;cursor:pointer;padding:2px 6px">✕</button></div>'+
+    '<label style="display:block;margin:6px 0">Bg <input id="sbbg" type="color" value="#ffffff"> Text <input id="sbfg" type="color" value="#111111"></label>'+
+    '<label style="display:block;margin:6px 0">Font <select id="sbft" style="background:#2b313d;color:#fff;border:0;padding:3px 6px;border-radius:6px"><option value="">Default</option><option value="system-ui,sans-serif">Sans</option><option value="Georgia,serif">Serif</option><option value="ui-monospace,monospace">Mono</option></select></label>'+
+    '<label style="display:block;margin:6px 0">Zoom <input id="sbzm" type="range" min="80" max="150" value="100"></label>'+
+    '<div style="display:flex;gap:6px;margin-top:8px"><button id="sbapply" style="all:unset;cursor:pointer;background:#3f6fd6;padding:6px 10px;border-radius:8px;font-weight:600">Save Boost</button><button id="sbclr" style="all:unset;cursor:pointer;background:#353b48;padding:6px 10px;border-radius:8px">Reset</button></div>';
+  document.body.appendChild(d);
+  function apply(save){
+    var css='html{zoom:'+(d.querySelector('#sbzm').value/100)+'}body{background:'+d.querySelector('#sbbg').value+'!important;color:'+d.querySelector('#sbfg').value+'!important}';
+    var ft=d.querySelector('#sbft').value; if(ft)css+='*{font-family:'+ft+'!important}';
+    var st=document.getElementById('sps-boost-css')||document.createElement('style'); st.id='sps-boost-css'; st.textContent=css;
+    (document.head||document.documentElement).appendChild(st);
+    if(save)try{localStorage.setItem('__sps_boost_'+host,css);}catch(e){}
+  }
+  d.querySelector('#sbapply').onclick=function(){apply(true);};
+  d.querySelector('#sbclr').onclick=function(){var st=document.getElementById('sps-boost-css');if(st)st.remove();try{localStorage.removeItem('__sps_boost_'+host);}catch(e){}};
+  d.querySelector('#sbx').onclick=function(){d.remove();};
+  return 'Page Boost editor opened';
+})()"""
+
+_J_READALOUD = """(function(){
+  var id='sps-readaloud-bar', ex=document.getElementById(id); if(ex){if(window.speechSynthesis)speechSynthesis.cancel();ex.remove();return 'Read Aloud closed';}
+  if(!window.speechSynthesis)return 'Speech synthesis not supported on this engine';
+  var d=document.createElement('div'); d.id=id;
+  d.setAttribute('style','all:initial;position:fixed;top:12px;right:12px;z-index:2147483647;background:#1e222b;color:#fff;font:13px system-ui,sans-serif;padding:10px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;align-items:center;gap:8px');
+  d.innerHTML='<b>Read Aloud</b><select id="srav" style="max-width:130px;background:#2b313d;color:#fff;border:0;border-radius:6px;padding:3px"></select><input id="srar" type="range" min="0.7" max="2.0" step="0.1" value="1.0" style="width:65px"><button id="srap" style="all:unset;cursor:pointer;background:#3f6fd6;padding:4px 10px;border-radius:999px;font-weight:600">Play</button><button id="srax" style="all:unset;cursor:pointer;padding:2px 6px">✕</button>';
+  document.body.appendChild(d);
+  function fill(){var vs=speechSynthesis.getVoices();var sel=d.querySelector('#srav');sel.innerHTML='';vs.slice(0,25).forEach(function(v,i){var o=document.createElement('option');o.value=i;o.textContent=v.name.slice(0,22);sel.appendChild(o);});}
+  fill(); speechSynthesis.onvoiceschanged=fill;
+  d.querySelector('#srap').onclick=function(){
+    if(speechSynthesis.speaking&&!speechSynthesis.paused){speechSynthesis.pause();this.textContent='Resume';return;}
+    if(speechSynthesis.paused){speechSynthesis.resume();this.textContent='Pause';return;}
+    var txt=(String(window.getSelection()).trim()||document.body.innerText||'').slice(0,12000);
+    var u=new SpeechSynthesisUtterance(txt); var vs=speechSynthesis.getVoices(); var idx=+d.querySelector('#srav').value||0; if(vs[idx])u.voice=vs[idx];
+    u.rate=+d.querySelector('#srar').value||1; u.onend=function(){d.querySelector('#srap').textContent='Play';};
+    speechSynthesis.speak(u); this.textContent='Pause';
+  };
+  d.querySelector('#srax').onclick=function(){speechSynthesis.cancel();d.remove();};
+  return 'Read Aloud bar opened';
+})()"""
+
+_J_RESPONSIVE = """(function(){
+  var id='sps-resp-ov', ex=document.getElementById(id); if(ex){ex.remove();return 'Responsive Tester closed';}
+  var ov=document.createElement('div'); ov.id=id;
+  ov.setAttribute('style','all:initial;position:fixed;inset:0;z-index:2147483647;background:#111318;color:#fff;font:13px system-ui,sans-serif;display:flex;flex-direction:column;padding:12px;gap:10px;overflow:auto');
+  ov.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b>Multi-Viewport Responsive Tester — '+location.href.slice(0,70)+'</b><button id="srx" style="all:unset;cursor:pointer;background:#e11;padding:6px 12px;border-radius:8px;font-weight:600">Close</button></div>'+
+    '<div style="display:flex;gap:14px;align-items:flex-start;overflow:auto;flex:1">'+
+    '<div><div style="margin-bottom:4px;opacity:.8">Mobile (375×667)</div><iframe src="'+location.href+'" style="width:375px;height:667px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
+    '<div><div style="margin-bottom:4px;opacity:.8">Tablet (768×800)</div><iframe src="'+location.href+'" style="width:768px;height:800px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
+    '<div><div style="margin-bottom:4px;opacity:.8">Desktop (1280×800)</div><iframe src="'+location.href+'" style="width:1280px;height:800px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
+    '</div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#srx').onclick=function(){ov.remove();};
+  return 'Multi-Viewport Responsive Tester opened';
+})()"""
+
+_J_VIEWSOURCE = """(function(){
+  var id='sps-src-ov', ex=document.getElementById(id); if(ex){ex.remove();return 'View Source closed';}
+  var html='<!DOCTYPE html>\\n'+document.documentElement.outerHTML;
+  var ov=document.createElement('div'); ov.id=id;
+  ov.setAttribute('style','all:initial;position:fixed;inset:20px;z-index:2147483647;background:#161922;color:#dce4f5;font:12px/1.55 ui-monospace,monospace;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden;border:1px solid #2e3546');
+  var hd=document.createElement('div'); hd.setAttribute('style','display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#1f2430;border-bottom:1px solid #2e3546;font-family:system-ui,sans-serif');
+  hd.innerHTML='<b>Page Source ('+html.length+' chars)</b><div style="display:flex;gap:8px"><button id="sscp" style="all:unset;cursor:pointer;background:#3f6fd6;color:#fff;padding:5px 10px;border-radius:6px">Copy HTML</button><button id="ssx" style="all:unset;cursor:pointer;background:#353b48;color:#fff;padding:5px 10px;border-radius:6px">Close</button></div>';
+  var pre=document.createElement('pre'); pre.setAttribute('style','margin:0;padding:14px;overflow:auto;flex:1;white-space:pre-wrap;word-break:break-word');
+  pre.textContent=html.split('\\n').map(function(l,i){return String(i+1).padStart(4,' ')+' | '+l;}).join('\\n');
+  ov.appendChild(hd); ov.appendChild(pre); document.body.appendChild(ov);
+  hd.querySelector('#sscp').onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(html);};
+  hd.querySelector('#ssx').onclick=function(){ov.remove();};
+  return 'View Source opened';
+})()"""
+
+PAGE_TOOLS += [
+    ("Inspect", "Local Page Audit (Lighthouse)", "Performance, Accessibility, Best Practices & SEO score", "report", _J_AUDIT),
+    ("Debug", "CSS Coverage", "Used vs unused CSS rules on this page", "report", _J_COVERAGE),
+    ("Debug", "Web Vitals & FPS HUD", "Live FPS, DOM nodes, JS heap and TTFB overlay", "js", _J_VITALS),
+    ("Clean", "Distraction Control (Zap)", "Click any popup or overlay to vanish & remember it", "js", _J_ZAP),
+    ("Read", "Page Boost (Visual Editor)", "Customize colors, font and zoom per website", "js", _J_BOOST),
+    ("Read", "Neural Read Aloud Bar", "Floating voice reader with speed and voice picker", "js", _J_READALOUD),
+    ("Debug", "Responsive Viewport Tester", "Side-by-side Mobile, Tablet and Desktop preview", "js", _J_RESPONSIVE),
+    ("Debug", "Pretty-Print View Source", "Line-numbered HTML source viewer with copy", "js", _J_VIEWSOURCE),
+]
+
 # ───────────────────────── text tools (Python, no page needed) ─────────────────────────
 def _pw(a, b):
     t = (a or "20").lower(); m = re.search(r"\d+", t)
@@ -461,6 +640,50 @@ TEXT_TOOLS += [
     ("Loan EMI calculator", "Monthly payment of a loan", "amount yearly% years", None, _emi, "500000 9.5 5"),
     ("Dice, coin, random number", "d6, d20 x 3, coin, 1 100", "What to roll", None, _random, "d6"),
     ("Decision picker", "Pick one option at random", "One option per line", None, _pick, ""),
+]
+
+
+def _math_solve(a, b):
+    s = (a or "").strip()
+    if not s:
+        return "Enter an expression (e.g. (12*8)+sqrt(144)) or quadratic a,b,c (e.g. quad 1 -5 6)"
+    import math as _m
+    if s.lower().startswith("quad "):
+        nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", s)]
+        if len(nums) < 3:
+            return "Usage: quad a b c (for ax^2 + bx + c = 0)"
+        qa, qb, qc = nums[0], nums[1], nums[2]
+        if qa == 0:
+            return f"x = {-qc / qb:.6g}" if qb else "Not an equation"
+        disc = qb * qb - 4 * qa * qc
+        if disc > 0:
+            r1 = (-qb + _m.sqrt(disc)) / (2 * qa)
+            r2 = (-qb - _m.sqrt(disc)) / (2 * qa)
+            return f"Discriminant = {disc:g}\nx1 = {r1:.6g}\nx2 = {r2:.6g}"
+        if disc == 0:
+            return f"Discriminant = 0\nx = {-qb / (2 * qa):.6g}"
+        re_p = -qb / (2 * qa); im_p = _m.sqrt(-disc) / (2 * qa)
+        return f"Complex roots:\nx1 = {re_p:.6g} + {im_p:.6g}i\nx2 = {re_p:.6g} - {im_p:.6g}i"
+    env = {"__builtins__": None, "sqrt": _m.sqrt, "sin": _m.sin, "cos": _m.cos, "tan": _m.tan, "log": _m.log10, "ln": _m.log, "abs": abs, "pow": pow, "pi": _m.pi, "e": _m.e, "round": round}
+    expr = s.replace("^", "**")
+    if re.search(r"[^0-9a-zA-Z_+\-*/().,\s]", expr):
+        return "Unsupported characters in expression."
+    try:
+        val = eval(expr, env, {})
+        return f"{s} = {val}"
+    except Exception as ex:
+        return f"Error: {ex}"
+
+def _data_uri(a, b):
+    import base64 as _b64
+    s = (a or "")
+    mime = (b or "text/plain").strip() or "text/plain"
+    enc = _b64.b64encode(s.encode("utf-8")).decode("ascii")
+    return f"data:{mime};charset=utf-8;base64,{enc}"
+
+TEXT_TOOLS += [
+    ("Math solver", "Arithmetic, trig, or quadratic (quad 1 -5 6)", "Expression", None, _math_solve, "quad 1 -5 6"),
+    ("Data URI maker", "Convert text/SVG/HTML into a data: URI", "Content", "MIME type (default text/plain)", _data_uri, "<h1>Hello</h1>"),
 ]
 
 # ───────────────────────── Change Radar: what changed since you last looked at this page ─────────────────────────

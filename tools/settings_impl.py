@@ -300,3 +300,79 @@ DESC.update({"banking_shield": "On bank and payment sites: certificate errors ca
 LIVE |= {"game_mode"}
 LABEL.update({"block_scareware": "Block fake virus and support-scam pages", "game_mode": "Game mode (sleep background tabs while a game runs)"})
 DESC.update({"block_scareware": "Covers pages that claim your computer is infected and push you to call a number, with a warning and a Leave button, and leaves full screen.", "game_mode": "On Windows, when a full-screen game or app runs, background tabs are frozen so the game gets the processor and memory. They wake up when it ends."})
+
+
+# V50 Free Browser Feature Parity Suite
+GUARD |= set("""security_level tracking_prevention_preset window_letterboxing de_amp_links wayback_404_prompt duck_player_youtube spatial_navigation web_shader_preset""".split())
+UI |= set("""forgetful_browsing private_pin_lock workspaces_enabled auto_archive_tabs_hours tab_peek_enabled two_level_tab_stacks web_panels_enabled ui_sound_effects ui_sound_volume panic_button_hotkey newtab_live_wallpaper newtab_dashboard_widgets memory_saver_mode efficiency_mode cpu_limiter_pct ram_limiter_mb net_limiter_kbps kids_mode_enabled""".split())
+LABEL.update({
+    "security_level": "Security level (Tor-style presets)",
+    "tracking_prevention_preset": "Tracking prevention preset",
+    "window_letterboxing": "Window letterboxing (anti-fingerprinting margins)",
+    "de_amp_links": "De-AMP and unwrap redirect tracking links",
+    "wayback_404_prompt": "Offer Wayback Machine archive on 404 dead pages",
+    "forgetful_browsing": "Forgetful browsing (auto-clear site data when last tab closes)",
+    "duck_player_youtube": "Offer clean distraction-free YouTube player",
+    "private_pin_lock": "Require PIN lock to open Private tabs",
+    "workspaces_enabled": "Enable Workspaces switcher",
+    "auto_archive_tabs_hours": "Auto-archive inactive tabs (hours, 0 = off)",
+    "spatial_navigation": "Spatial navigation (Shift + Arrow keys between links)",
+    "tab_peek_enabled": "Peek link preview modal (Alt + Click)",
+    "two_level_tab_stacks": "Two-level tab stacks for active tab groups",
+    "web_panels_enabled": "Show Web Panels sidebar (Messengers, Music, Custom sites)",
+    "ui_sound_effects": "Browser UI sound effects",
+    "ui_sound_volume": "UI sound volume (%)",
+    "web_shader_preset": "Real-time page shader filter",
+    "panic_button_hotkey": "Panic button hotkey (instant mute + safe tab)",
+    "newtab_live_wallpaper": "New-tab animated live wallpaper",
+    "newtab_dashboard_widgets": "Show modular dashboard widgets on New Tab",
+    "memory_saver_mode": "Memory Saver intensity",
+    "efficiency_mode": "Efficiency / Battery Saver profile",
+    "cpu_limiter_pct": "CPU usage limiter (%, 0 = unlimited)",
+    "ram_limiter_mb": "RAM usage soft limiter (MB, 0 = unlimited)",
+    "net_limiter_kbps": "Network throttling limiter (KB/s, 0 = unlimited)",
+    "kids_mode_enabled": "Kids Mode (PIN-locked SafeSearch & child-safe filter)",
+})
+DESC.update({
+    "security_level": "Standard keeps full compatibility; Safer disables WebGL/WebRTC and remote fonts; Safest blocks canvas/audio/SVG fingerprinting and non-HTTPS scripts.",
+    "tracking_prevention_preset": "Basic, Balanced, or Strict tracker and third-party storage blocking preset.",
+    "window_letterboxing": "Adds neutral margins rounding the viewport to 100px/200px steps so sites cannot fingerprint your exact screen or window size.",
+    "de_amp_links": "Automatically rewrites Google AMP links to canonical URLs and strips redirect wrappers like google.com/url or l.facebook.com.",
+    "wayback_404_prompt": "Shows a one-click banner on 404/Not Found pages to view an archived copy on the Internet Archive Wayback Machine.",
+    "forgetful_browsing": "Clears cookies and local storage for a domain as soon as you close its last open tab.",
+    "duck_player_youtube": "Shows a button on YouTube watch pages to open the video in a clean privacy-enhanced embed without comments or sidebar clutter.",
+    "private_pin_lock": "Locks Private mode and the password vault behind a local PIN.",
+    "workspaces_enabled": "Group tabs into named project Workspaces (Default, Work, Study, Personal, or custom).",
+    "auto_archive_tabs_hours": "Automatically moves inactive tabs to the Archived Tabs drawer after this many hours (0 disables).",
+    "spatial_navigation": "Use Shift + Arrow keys to jump focus directionally between links and buttons on any webpage.",
+    "tab_peek_enabled": "Hold Alt and click any link to preview it in a floating Peek modal before opening a full tab.",
+    "two_level_tab_stacks": "Displays a second sub-tab row for tabs inside the currently active group.",
+    "web_panels_enabled": "Pin messengers, music players, AI chat, or any custom URL into the collapsible Web Panels sidebar.",
+    "ui_sound_effects": "Plays subtle synthesized Web Audio clicks and swooshes for tab actions and typing.",
+    "ui_sound_volume": "Volume level (0-100%) for synthesized browser UI sound effects.",
+    "web_shader_preset": "Applies a real-time GPU CSS/SVG visual filter across all pages (CRT scanlines, blue-light filter, high contrast, cinema vignette, or RGX sharpen).",
+    "panic_button_hotkey": "Pressing this key (default F12) immediately mutes all media, hides active tabs behind a safe New Tab, and restores them on second press.",
+    "newtab_live_wallpaper": "Renders a smooth procedural Canvas animated background on the New Tab page.",
+    "newtab_dashboard_widgets": "Displays World Clock, Quick Notes, Mini Calculator, and live Tab/RAM stats on the New Tab page.",
+    "memory_saver_mode": "Controls how aggressively background tabs are put to sleep (Moderate, Balanced, or Maximum).",
+    "efficiency_mode": "Balances CPU/timer throttling and tab sleeping to save battery life.",
+    "cpu_limiter_pct": "Soft CPU budget target for the browser and Resource Control monitor (0 = unlimited).",
+    "ram_limiter_mb": "Soft RAM budget in MB; triggers tab sleeping when exceeded (0 = unlimited).",
+    "net_limiter_kbps": "Simulated network bandwidth cap in KB/s for page fetches and DevTools testing (0 = unlimited).",
+    "kids_mode_enabled": "Enables child-safe browsing with strict SafeSearch and PIN-protected exit.",
+})
+CHOICES.update({
+    "security_level": [["standard", "Standard (full web compatibility)"], ["safer", "Safer (block WebGL, WebRTC, remote fonts)"], ["safest", "Safest (maximum anti-fingerprinting & script hardening)"]],
+    "tracking_prevention_preset": [["basic", "Basic"], ["balanced", "Balanced (recommended)"], ["strict", "Strict"]],
+    "web_shader_preset": [["none", "Off"], ["bluelight", "Blue-light eye comfort"], ["rgx_sharpen", "RGX HD clarity & contrast"], ["high_contrast", "High-contrast boost"], ["cinema", "Cinema vignette"], ["crt", "Retro CRT scanlines"]],
+    "newtab_live_wallpaper": [["none", "Off"], ["aurora", "Aurora borealis"], ["starfield", "Deep space starfield"], ["cybergrid", "Neon cyber grid"], ["matrix", "Matrix rain"], ["waves", "Calm ocean waves"]],
+    "memory_saver_mode": [["moderate", "Moderate (sleep after 4h)"], ["balanced", "Balanced (sleep after 1h)"], ["maximum", "Maximum (sleep after 10m)"]],
+    "efficiency_mode": [["off", "Off"], ["balanced", "Balanced"], ["maximum", "Maximum battery savings"]],
+})
+RANGE.update({
+    "auto_archive_tabs_hours": [0, 720],
+    "ui_sound_volume": [0, 100],
+    "cpu_limiter_pct": [0, 100],
+    "ram_limiter_mb": [0, 32768],
+    "net_limiter_kbps": [0, 100000],
+})

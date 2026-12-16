@@ -50,6 +50,7 @@ std::string HtmlUnesc(std::string s) {
 // ───────────────────────── page dialogs (alert / confirm / prompt) ─────────────────────────
 // Shown in the notification bar under the toolbar, always labelled with the site's name so a page cannot pretend to be the browser.
 bool Shell::OnJsDialog(CefRefPtr<CefBrowser> b, const std::string& origin, int type, const std::string& text, const std::string& def, CefRefPtr<CefJSDialogCallback> cb) {
+  if (picker_ || app_mode_ || !chrome_view_ || !chrome_view_->IsVisible()) return false;
   Tab* t = ByBrowser(b);
   if (!t || dialog_pending_) { cb->Continue(false, ""); return true; }  // background tabs / dialog floods are refused
   if (t->id != active_) { cb->Continue(false, ""); return true; }

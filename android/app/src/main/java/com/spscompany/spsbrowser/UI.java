@@ -166,7 +166,7 @@ final class UI {
         wrap.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable();
         g.setColor(BG);
-        float r = dp(a, 20);
+        float r = dp(a, 24);
         g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         wrap.setBackground(g);
         View handle = new View(a);

@@ -86,6 +86,39 @@ def test_vertical_horizontal_tabs_toggle():
     assert 'key == "vertical_tabs"' in settings_cc and "ApplyLayout();" in settings_cc
     assert "std::max(44, std::min(220, h))" in feat
 
+
+def test_round2_fixes():
+    shell_cc = read("cpp/shell.cc")
+    shell_ui = read("cpp/shell_ui.cc")
+    shell_more = read("cpp/shell_more.cc")
+    app_cc = read("cpp/app.cc")
+    shell_ext = read("cpp/shell_ext.cc")
+    side = read("ui/side.html")
+    chrome = read("ui/chrome.html")
+    overlay = read("ui/overlay.html")
+    cat = read("ui/assets/wallpapers/catalog.js")
+
+    # 1. Vertical tabs + New tab button + startup visibility
+    assert 'id="vadd"' in side and 'sps.send("newTab")' in side
+    assert 'SettingBool("vertical_tabs")' in shell_cc and "side_view_->InvalidateLayout()" in shell_ui
+
+    # 2. Omnibox invisible text & lag fix
+    assert "not(.editing) #url{color:transparent}" in chrome
+    assert 'if(HAS_OVERLAY&&dropKind==="omni"){patchDrop("#dc",html);return}' in chrome
+    assert "const bool same_omni" in shell_cc
+    assert 'dropKind!=="omni"' in overlay
+
+    # 3. Profile picker delete confirm() native dialog fallback
+    assert "if (picker_ || app_mode_ || !chrome_view_ || !chrome_view_->IsVisible()) return false;" in shell_more
+
+    # 4. Chrome Web Store Add to Chrome + direct .crx download fallback
+    assert "aria-label" in app_cc and "fireStore" in app_cc
+    assert "StoreDownloadUrl(id)" in shell_ext and "Starting direct .crx download instead." in shell_ext
+
+    # 5. New Tab wallpapers expanded
+    for cid in ("landscapes", "minimal", "seascapes", "art"):
+        assert f'"{cid}"' in cat
+
 if __name__ == "__main__":
     test_overlay_architecture()
     test_scrollable_panels()
@@ -93,4 +126,34 @@ if __name__ == "__main__":
     test_extension_popup_fixes()
     test_profile_picker_and_multi_launch()
     test_vertical_horizontal_tabs_toggle()
-    print("OK all v49 fix verifications passed")
+    test_round2_fixes()
+    
+# Round 3 fixes:
+# 1. Chrome-style downloads toolbar dropdown
+chrome = Path("ui/chrome.html").read_text()
+assert 'showDownloadsDrop' in chrome and 'downloadStarted' in chrome and 'openDownloadsDrop' in chrome
+assert 'dl:{align:"right"' in chrome
+dl_cc = Path("cpp/shell_downloads.cc").read_text()
+assert 'EmitTo(chrome_view_, "downloadStarted"' in dl_cc
+feat_cc = Path("cpp/shell_features.cc").read_text()
+assert 'dlRetry' in feat_cc and 'dlOpenFolder' in feat_cc
+
+# 2. Local AI llama.cpp installer, streaming, 3-dot dancing animation, and smarter UI
+localai = Path("cpp/localai.cc").read_text()
+assert 'struct InstallProc' in localai and 'expanded_assets' in localai and 'install_engine.log' in localai
+ai_js = Path("ui/assets/ai.js").read_text()
+assert 'reasoning_content' in ai_js and 'feedLine' in ai_js
+ai_panel = Path("ui/assets/ai_panel.js").read_text()
+assert 'aidots' in ai_panel and 'aidance' in ai_panel and 'startEngineInstall' in ai_panel and 'aiqchips' in ai_panel
+
+# 3 & 4. DevTools sidebar docking, Inspect fix, and Menu DevTools button
+shell_h = Path("cpp/shell.h").read_text()
+assert 'devtools_panel_' in shell_h and 'AttachDevToolsView' in shell_h and 'IsDevToolsBrowser' in shell_h
+shell_cc = Path("cpp/shell.cc").read_text()
+assert 'if (is_devtools) { shell_->AttachDevToolsView(opener, popup); return true; }' in shell_cc
+assert 'IsDevToolsBrowser(b)' in shell_cc
+assert 'else if (cmd == "devtools") { HideOverlay(true); Command(kDevTools); ok(); }' in shell_cc
+panel_html = Path("ui/panel.html").read_text()
+assert 'spsmenu:"close"' in panel_html and 'send("devtools")' in panel_html
+
+print("OK all v49 fix verifications passed")

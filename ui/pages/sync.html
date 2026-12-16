@@ -28,12 +28,37 @@ html:not([data-anim=off]) .card{animation:up .4s cubic-bezier(.2,.8,.2,1) both}@
 html[data-anim=off] *{animation:none!important;transition:none!important}
 </style><link rel="stylesheet" href="../assets/soft.css"></head><body><main>
 <h1><span data-i="sync" data-s="28"></span>Profile sync</h1><p class="sub">Keep bookmarks, settings and more in step through an encrypted folder you choose (cloud drive, USB stick, network share).</p>
+<div class="card" style="border-color:var(--bad,#d93025);background:rgba(217,48,37,.08)"><b>Experimental Feature &mdash; Disclaimer:</b> This sync system (Folder, .spssync, Sync Codes, and P2P WebRTC) is experimental and provided &ldquo;as is&rdquo; with no warranty. The browser owner is <b>not responsible</b> for any data loss, merge conflicts, or cryptographic/passphrase issues. If you lose your passphrase, encrypted data cannot be recovered. Keep a backup.</div>
 <div class="card"><h2>Status</h2><div id="st"></div></div>
 <div class="card"><h2>Set up</h2><div class="row"><div class="t"><b>Sync with an encrypted folder</b><span>Turns the folder sync on. Nothing is sent to any SPS server: there is none.</span></div><button class="sw" id="mode" aria-label="Sync on"></button></div>
 <div class="row"><div class="t"><b>Folder</b><span id="fp"></span></div><input type="text" id="fi" placeholder="C:\Users\you\Drive\sps-sync" style="width:260px" aria-label="Sync folder"><button class="btn" id="fs">Save</button></div>
 <div class="row"><div class="t"><b>Encrypt the files</b><span>Strongly recommended. Only the passphrase opens them.</span></div><button class="sw" id="enc" aria-label="Encrypt"></button></div>
 <div class="row"><div class="t"><b>Sync automatically</b><span>When the browser starts and closes.</span></div><button class="sw" id="auto" aria-label="Automatic"></button></div></div>
-<div class="card"><h2>Sync now</h2><div class="bar"><input type="text" id="pp" placeholder="Passphrase" autocomplete="off" aria-label="Passphrase" style="flex:1;min-width:200px"><button class="btn pri" id="up">Upload this profile</button><button class="btn" id="down">Download into this profile</button></div><div class="msg">The passphrase is never saved. Download replaces the synced items of this profile with the folder's copy.</div></div><div class="msg" id="msg"></div></main>
+<div class="card"><h2>Sync now</h2><div class="bar"><input type="password" id="pp" placeholder="Passphrase (min 8 chars)" autocomplete="new-password" aria-label="Passphrase" style="flex:1;min-width:200px"><button class="btn" id="pp-eye" type="button" title="Show/Hide passphrase">Show</button><button class="btn pri" id="up">Upload this profile</button><button class="btn" id="down">Download into this profile</button></div><div class="msg">The passphrase is never saved. Download replaces the synced items of this profile with the folder's copy.</div></div>
+<div class="card"><h2>Cross-Device End-to-End Encrypted Sync (PC &harr; Android, Zero Server)</h2>
+<p class="mut" style="margin:0 0 12px">Uses <b>PBKDF2-HMAC-SHA256 (310,000 iterations) + AES-256-GCM</b>. Only your passphrase can decrypt this file or code &mdash; safe to store in Google Drive, OneDrive, Syncthing, USB, or share to your phone.</p>
+<div class="bar">
+  <button class="btn pri" id="e2-exp">Export .spssync File</button>
+  <button class="btn" id="e2-imp">Import .spssync File</button>
+  <button class="btn" id="e2-code">Copy Encrypted Sync Code</button>
+  <button class="btn" id="e2-paste">Import from Sync Code</button>
+  <input type="file" id="e2-file" accept=".spssync,.json" hidden>
+</div>
+<div class="msg" id="e2-msg"></div>
+</div>
+
+<div class="card"><h2>Instant Peer-to-Peer Sync (WebRTC Direct, Double-Encrypted)</h2>
+<p class="mut" style="margin:0 0 12px">Fast, zero-server device-to-device sync over WebRTC DataChannel (DTLS + AES-256-GCM). No cloud server ever sees your data.</p>
+<div class="bar">
+  <button class="btn pri" id="p2p-host">1. Host P2P Sync</button>
+  <button class="btn" id="p2p-join">2. Join P2P Sync</button>
+  <button class="btn" id="p2p-finish" style="display:none">3. Complete Pairing</button>
+  <button class="btn pri" id="p2p-push" style="display:none">Send Encrypted Sync Now</button>
+</div>
+<textarea id="p2p-box" rows="3" placeholder="Pairing code will appear here (or paste peer code here)..." style="display:none;margin-top:8px;font:12px ui-monospace,monospace"></textarea>
+<div class="msg" id="p2p-msg"></div>
+</div>
+<div class="msg" id="msg"></div></main>
 <script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
 <script>
 function $(i){return document.getElementById(i)}
@@ -54,5 +79,224 @@ $("fs").onclick=function(){setK("sync_folder",$("fi").value.trim()).then(functio
 function go(c){var p=$("pp").value;if(S.sync_encrypt!==false&&!p){say("Enter your passphrase first.",true);return}say("Working...");sps.send(c,{passphrase:p}).then(function(r){say((r&&r.message)||"Done.",r&&r.ok===false)})}
 $("up").onclick=function(){go("syncUpload")};$("down").onclick=function(){go("syncDownload")};
 load();
+
+
+// ─── V51 Cross-Device E2EE Sync (SPS_SYNC_V2: PBKDF2-SHA256 + AES-256-GCM) ───
+(function(){
+  var AAD = new TextEncoder().encode("sps-e2ee-sync-v2");
+  var eye = $("pp-eye");
+  if (eye) eye.onclick = function(){ var p = $("pp"); p.type = p.type === "password" ? "text" : "password"; eye.textContent = p.type === "password" ? "Show" : "Hide"; };
+
+  function b64e(buf){ var b = new Uint8Array(buf), s = ""; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+  function b64d(str){ var s = atob(str), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+  function e2say(t, bad){ var m = $("e2-msg"); if (m) { m.textContent = t || ""; m.className = "msg" + (bad ? " bad" : ""); } }
+
+  async function deriveKey(pass, salt){
+    var km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: 310000, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+
+  async function encryptBundle(pass, obj){
+    var salt = crypto.getRandomValues(new Uint8Array(16));
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var key = await deriveKey(pass, salt);
+    var pt = new TextEncoder().encode(JSON.stringify(obj));
+    var ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: AAD }, key, pt);
+    return JSON.stringify({ v: 2, alg: "AES-256-GCM", kdf: "PBKDF2-SHA256", iter: 310000, salt: b64e(salt), iv: b64e(iv), aad: "sps-e2ee-sync-v2", ct: b64e(ct) });
+  }
+
+  async function decryptBundle(pass, raw){
+    var env = JSON.parse(raw);
+    if (!env || env.v !== 2 || !env.salt || !env.iv || !env.ct) throw new Error("Invalid sync format");
+    var key = await deriveKey(pass, b64d(env.salt));
+    var pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64d(env.iv), additionalData: AAD }, key, b64d(env.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
+  async function gatherPayload(){
+    var bm = []; try { var r = await sps.send("storeGet", { key: "bookmarks" }); bm = (r && r.value) || []; } catch(e){}
+    var cols = []; try { cols = JSON.parse(localStorage.getItem("sps_collections") || "[]"); } catch(e){}
+    var rss = []; try { rss = JSON.parse(localStorage.getItem("sps_rss_feeds") || "[]"); } catch(e){}
+    var note = ""; try { note = localStorage.getItem("sps_nt_quick_note") || ""; } catch(e){}
+    var us = []; try { us = JSON.parse(localStorage.getItem("sps_userscripts") || "[]"); } catch(e){}
+    return { format: "sps-sync-v2", ts: Date.now(), bookmarks: bm, collections: cols, rss: rss, note: note, userscripts: us };
+  }
+
+  async function applyPayload(d){
+    if (!d || d.format !== "sps-sync-v2") throw new Error("Unknown sync payload");
+    var merged = 0;
+    if (Array.isArray(d.bookmarks) && d.bookmarks.length) {
+      try {
+        var cur = ((await sps.send("storeGet", { key: "bookmarks" })) || {}).value || [];
+        var seen = new Set(cur.map(function(x){ return x.url; }));
+        d.bookmarks.forEach(function(b){ if (b && b.url && !seen.has(b.url)) { cur.push(b); seen.add(b.url); merged++; } });
+        await sps.send("storeSet", { key: "bookmarks", value: cur });
+      } catch(e){}
+    }
+    if (Array.isArray(d.collections) && d.collections.length) {
+      try {
+        var cc = JSON.parse(localStorage.getItem("sps_collections") || "[]");
+        d.collections.forEach(function(c){ if (!cc.some(function(x){ return x.name === c.name; })) { cc.push(c); merged++; } });
+        localStorage.setItem("sps_collections", JSON.stringify(cc));
+      } catch(e){}
+    }
+    if (Array.isArray(d.rss) && d.rss.length) {
+      try {
+        var cr = JSON.parse(localStorage.getItem("sps_rss_feeds") || "[]");
+        d.rss.forEach(function(f){ if (!cr.some(function(x){ return x.url === f.url; })) { cr.push(f); merged++; } });
+        localStorage.setItem("sps_rss_feeds", JSON.stringify(cr));
+      } catch(e){}
+    }
+    if (d.note) {
+      try {
+        var cn = localStorage.getItem("sps_nt_quick_note") || "";
+        if (cn.indexOf(d.note) < 0) { localStorage.setItem("sps_nt_quick_note", cn ? (cn + "\n\n" + d.note) : d.note); merged++; }
+      } catch(e){}
+    }
+    if (Array.isArray(d.userscripts) && d.userscripts.length) {
+      try {
+        var cu = JSON.parse(localStorage.getItem("sps_userscripts") || "[]");
+        d.userscripts.forEach(function(u){ if (!cu.some(function(x){ return x.name === u.name; })) { cu.push(u); merged++; } });
+        localStorage.setItem("sps_userscripts", JSON.stringify(cu));
+      } catch(e){}
+    }
+    return merged;
+  }
+
+  function needPass(){ var p = $("pp").value; if (!p || p.length < 8) { e2say("Enter a passphrase of at least 8 characters above.", true); return null; } return p; }
+
+  $("e2-exp").onclick = async function(){
+    var p = needPass(); if (!p) return;
+    e2say("Encrypting with PBKDF2 + AES-256-GCM...");
+    try {
+      var env = await encryptBundle(p, await gatherPayload());
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([env], { type: "application/octet-stream" }));
+      a.download = "sps-sync-v2.spssync";
+      a.click();
+      e2say("Exported encrypted sps-sync-v2.spssync (" + Math.ceil(env.length / 1024) + " KB).");
+    } catch(e){ e2say("Export failed: " + e.message, true); }
+  };
+
+  $("e2-imp").onclick = function(){ if (!needPass()) return; $("e2-file").click(); };
+  $("e2-file").onchange = async function(ev){
+    var p = needPass(), f = ev.target.files && ev.target.files[0]; if (!p || !f) return;
+    try {
+      var n = await applyPayload(await decryptBundle(p, await f.text()));
+      e2say("Decrypted and merged " + n + " item(s) cleanly!");
+    } catch(e){ e2say("Wrong passphrase or damaged .spssync file.", true); }
+  };
+
+  $("e2-code").onclick = async function(){
+    var p = needPass(); if (!p) return;
+    try {
+      var env = await encryptBundle(p, await gatherPayload());
+      var code = "SPSSYNC2:" + b64e(new TextEncoder().encode(env));
+      copy(code);
+      e2say("Encrypted Sync Code copied (clipboard auto-clears in 30s). Paste it on Android or another PC.");
+      setTimeout(function(){ try { navigator.clipboard && navigator.clipboard.writeText(""); } catch(e){} }, 30000);
+    } catch(e){ e2say("Failed: " + e.message, true); }
+  };
+
+  $("e2-paste").onclick = async function(){
+    var p = needPass(); if (!p) return;
+    var code = prompt("Paste SPSSYNC2:... encrypted sync code:");
+    if (!code) return;
+    try {
+      var raw = code.trim().indexOf("SPSSYNC2:") === 0 ? new TextDecoder().decode(b64d(code.trim().slice(9))) : code.trim();
+      var n = await applyPayload(await decryptBundle(p, raw));
+      e2say("Decrypted and merged " + n + " item(s) from Sync Code!");
+    } catch(e){ e2say("Wrong passphrase or invalid Sync Code.", true); }
+  };
+})();
+
+
+// ─── V52 Serverless WebRTC P2P E2EE Sync ───
+(function(){
+  var pc = null, dc = null;
+  function psay(t, bad){ var m = $("p2p-msg"); if (m) { m.textContent = t || ""; m.className = "msg" + (bad ? " bad" : ""); } }
+  function needPass(){ var p = $("pp").value; if (!p || p.length < 8) { psay("Enter a passphrase (min 8 chars) above first.", true); return null; } return p; }
+  function waitIce(conn){
+    return new Promise(function(res){
+      if (conn.iceGatheringState === "complete") { res(); return; }
+      var tm = setTimeout(res, 2200);
+      conn.onicegatheringstatechange = function(){ if (conn.iceGatheringState === "complete") { clearTimeout(tm); res(); } };
+    });
+  }
+  function wireChannel(ch){
+    dc = ch;
+    ch.onopen = function(){ psay("P2P Encrypted Tunnel Connected! Ready to sync."); $("p2p-push").style.display = ""; };
+    ch.onmessage = async function(ev){
+      var pass = needPass(); if (!pass) return;
+      try {
+        var env = JSON.parse(ev.data);
+        var AAD = new TextEncoder().encode("sps-e2ee-sync-v2");
+        var b64d = function(s){ var a = atob(s), b = new Uint8Array(a.length); for(var i=0;i<a.length;i++) b[i]=a.charCodeAt(i); return b; };
+        var km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+        var key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64d(env.salt), iterations: 310000, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+        var pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64d(env.iv), additionalData: AAD }, key, b64d(env.ct));
+        var d = JSON.parse(new TextDecoder().decode(pt));
+        if (d && d.format === "sps-sync-v2") {
+          if (Array.isArray(d.bookmarks)) {
+            var cur = ((await sps.send("storeGet", { key: "bookmarks" })) || {}).value || [];
+            var seen = new Set(cur.map(function(x){ return x.url; }));
+            d.bookmarks.forEach(function(b){ if (b && b.url && !seen.has(b.url)) { cur.push(b); seen.add(b.url); } });
+            await sps.send("storeSet", { key: "bookmarks", value: cur });
+          }
+          psay("Received & merged encrypted P2P sync (" + (d.bookmarks ? d.bookmarks.length : 0) + " bookmarks)!");
+        }
+      } catch(e){ psay("P2P decrypt failed (wrong passphrase?): " + e.message, true); }
+    };
+  }
+  $("p2p-host").onclick = async function(){
+    if (!needPass()) return;
+    psay("Creating P2P offer...");
+    pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    wireChannel(pc.createDataChannel("sps-sync-v2"));
+    var off = await pc.createOffer();
+    await pc.setLocalDescription(off);
+    await waitIce(pc);
+    var box = $("p2p-box"); box.style.display = ""; box.value = btoa(JSON.stringify(pc.localDescription));
+    $("p2p-finish").style.display = "";
+    psay("Step 1 ready: Copy this Offer code to the other device, then paste its Answer code here and click Complete Pairing.");
+  };
+  $("p2p-join").onclick = async function(){
+    if (!needPass()) return;
+    var box = $("p2p-box"); box.style.display = "";
+    var raw = box.value.trim() || prompt("Paste the Host's Offer code:");
+    if (!raw) return;
+    try {
+      pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+      pc.ondatachannel = function(ev){ wireChannel(ev.channel); };
+      await pc.setRemoteDescription(JSON.parse(atob(raw)));
+      var ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      await waitIce(pc);
+      box.value = btoa(JSON.stringify(pc.localDescription));
+      psay("Step 2 ready: Copy this Answer code back to the Host device!");
+    } catch(e){ psay("Invalid Offer code: " + e.message, true); }
+  };
+  $("p2p-finish").onclick = async function(){
+    var raw = $("p2p-box").value.trim();
+    if (!pc || !raw) return;
+    try {
+      await pc.setRemoteDescription(JSON.parse(atob(raw)));
+      psay("Connecting P2P...");
+    } catch(e){ psay("Invalid Answer code: " + e.message, true); }
+  };
+  $("p2p-push").onclick = async function(){
+    var pass = needPass(); if (!pass || !dc || dc.readyState !== "open") return;
+    var bm = []; try { bm = ((await sps.send("storeGet", { key: "bookmarks" })) || {}).value || []; } catch(e){}
+    var payload = { format: "sps-sync-v2", ts: Date.now(), bookmarks: bm };
+    var AAD = new TextEncoder().encode("sps-e2ee-sync-v2");
+    var b64e = function(buf){ var b = new Uint8Array(buf), s = ""; for(var i=0;i<b.length;i++) s += String.fromCharCode(b[i]); return btoa(s); };
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    var km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+    var key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: 310000, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+    var ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: AAD }, key, new TextEncoder().encode(JSON.stringify(payload)));
+    dc.send(JSON.stringify({ v: 2, alg: "AES-256-GCM", kdf: "PBKDF2-SHA256", iter: 310000, salt: b64e(salt), iv: b64e(iv), aad: "sps-e2ee-sync-v2", ct: b64e(ct) }));
+    psay("Sent encrypted P2P sync (" + bm.length + " bookmarks)!");
+  };
+})();
 
 </script></body></html>

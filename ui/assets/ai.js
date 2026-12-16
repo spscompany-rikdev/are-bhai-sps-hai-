@@ -220,17 +220,33 @@
       r = await lfetch(e.base + '/chat/completions', { method: 'POST', signal: signal, headers: Object.assign({ 'Content-Type': 'application/json' }, e.key ? { Authorization: 'Bearer ' + e.key } : {}), body: JSON.stringify(body) });
     } catch (err) { if (err && err.name === 'AbortError') throw err; throw new Error('Cannot reach the model server (' + e.base + '). Start a local model or set the address in Settings.'); }
     if (!r.ok) { var t = ''; try { t = (await r.text()).slice(0, 200); } catch (x) { } throw new Error('model server error ' + r.status + (t ? ': ' + t : '')); }
-    var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', full = '';
+    var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', full = '', inThink = false;
+    function feedLine(ln) {
+      ln = ln.trim();
+      if (!ln) return;
+      if (ln.indexOf('data:') !== 0) {
+        if (ln[0] === '{') {
+          try { var jj = JSON.parse(ln), cc = jj.choices && jj.choices[0], mm = cc && cc.message && cc.message.content; if (mm) { full += mm; if (onDelta) onDelta(full); } } catch (x) { }
+        }
+        return;
+      }
+      var d = ln.slice(5).trim(); if (d === '[DONE]') return;
+      try {
+        var j = JSON.parse(d), c = j.choices && j.choices[0], dl = c && c.delta;
+        var rpiece = dl && (dl.reasoning_content || dl.reasoning || '');
+        var piece = (dl && (dl.content || '')) || (c && c.text) || '';
+        if (rpiece) { if (!inThink) { full += '<think>'; inThink = true; } full += rpiece; if (onDelta) onDelta(full); }
+        if (piece) { if (inThink) { full += '</think>'; inThink = false; } full += piece; if (onDelta) onDelta(full); }
+      } catch (x) { }
+    }
     for (;;) {
-      var step = await reader.read(); if (step.done) break;
+      var step = await reader.read();
+      if (step.done) { buf += dec.decode(); if (buf) buf.split('\n').forEach(feedLine); break; }
       buf += dec.decode(step.value, { stream: true });
       var lines = buf.split('\n'); buf = lines.pop();
-      for (var i = 0; i < lines.length; i++) {
-        var ln = lines[i].trim(); if (ln.indexOf('data:') !== 0) continue;
-        var d = ln.slice(5).trim(); if (d === '[DONE]') continue;
-        try { var j = JSON.parse(d), c = j.choices && j.choices[0]; var piece = c && ((c.delta && (c.delta.content || '')) || c.text || ''); if (piece) { full += piece; if (onDelta) onDelta(full); } } catch (x) { }
-      }
+      for (var i = 0; i < lines.length; i++) feedLine(lines[i]);
     }
+    if (inThink) { full += '</think>'; if (onDelta) onDelta(full); }
     return full;
   }
 

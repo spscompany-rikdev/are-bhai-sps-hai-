@@ -59,7 +59,38 @@ struct Server {
   }
 } g_server;
 
-bool Spawn(const std::vector<std::string>& argv, const std::string& log, std::string* err) {   // the engine's own messages go to <data>/local_ai/server.log
+struct InstallProc {
+  long pid = 0; void* handle = nullptr; bool started = false; std::string error;
+  bool Alive() {
+    if (!pid) return false;
+#if defined(_WIN32)
+    DWORD c = 0;
+    if (!GetExitCodeProcess(static_cast<HANDLE>(handle), &c) || c != STILL_ACTIVE) {
+      if (c != 0 && error.empty()) error = "installer exited with code " + std::to_string(static_cast<unsigned long>(c));
+      Reset();
+      return false;
+    }
+    return true;
+#else
+    int st = 0;
+    if (waitpid(static_cast<pid_t>(pid), &st, WNOHANG) != 0) {
+      if ((!WIFEXITED(st) || WEXITSTATUS(st) != 0) && error.empty())
+        error = "installer exited with status " + std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+      Reset();
+      return false;
+    }
+    return true;
+#endif
+  }
+  void Reset() {
+#if defined(_WIN32)
+    if (handle) CloseHandle(static_cast<HANDLE>(handle));
+#endif
+    pid = 0; handle = nullptr;
+  }
+} g_install;
+
+bool SpawnProc(const std::vector<std::string>& argv, const std::string& log, long* out_pid, void** out_handle, std::string* err) {
 #if defined(_WIN32)
   std::string cmd;
   for (auto& a : argv) { cmd += "\"" + a + "\" "; }
@@ -69,8 +100,8 @@ bool Spawn(const std::vector<std::string>& argv, const std::string& log, std::st
   if (lg != INVALID_HANDLE_VALUE) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = lg; si.hStdError = lg; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); }
   const BOOL started = CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, lg != INVALID_HANDLE_VALUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi);
   if (lg != INVALID_HANDLE_VALUE) CloseHandle(lg);
-  if (!started) { *err = "could not start the model server"; return false; }
-  CloseHandle(pi.hThread); g_server.handle = pi.hProcess; g_server.pid = static_cast<long>(pi.dwProcessId);
+  if (!started) { *err = "could not start the process"; return false; }
+  CloseHandle(pi.hThread); if (out_handle) *out_handle = pi.hProcess; if (out_pid) *out_pid = static_cast<long>(pi.dwProcessId);
 #else
   pid_t pid = fork();
   if (pid < 0) { *err = "could not start the model server"; return false; }
@@ -80,10 +111,11 @@ bool Spawn(const std::vector<std::string>& argv, const std::string& log, std::st
     std::vector<char*> av; for (auto& a : argv) av.push_back(const_cast<char*>(a.c_str())); av.push_back(nullptr);
     execv(av[0], av.data()); _exit(127);
   }
-  g_server.pid = pid;
+  if (out_pid) *out_pid = pid; if (out_handle) *out_handle = nullptr;
 #endif
   return true;
 }
+bool Spawn(const std::vector<std::string>& argv, const std::string& log, std::string* err) { return SpawnProc(argv, log, &g_server.pid, &g_server.handle, err); }
 
 // ---- calls to the local AI engine: made here, not by the page ----
 // The engine is protected with a key. A page would have to send it as an "Authorization" header, and the browser's cross-origin check then refuses the
@@ -195,8 +227,26 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     }
     CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
     const bool up = g_server.Alive();
+    const bool has_bin = platform::FileExists(bin);
+    const bool inst_active = g_install.Alive();
+    std::string inst_log, inst_err = g_install.error;
+    if (g_install.started || inst_active || !inst_err.empty()) {
+      std::string raw;
+      platform::ReadFileText(data_dir_ + "/local_ai/install_engine.log", 256 * 1024, &raw);
+      std::istringstream ls(raw);
+      std::string ln;
+      while (std::getline(ls, ln)) {
+        while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
+        if (!ln.empty()) inst_log = ln;
+      }
+      if (inst_log.size() > 260) inst_log = inst_log.substr(0, 260);
+      if (!inst_active && !has_bin && inst_err.empty() && g_install.started) {
+        inst_err = inst_log.empty() ? "llama-server installation did not complete" : inst_log;
+      }
+    }
     o << "],\"download\":{\"active\":" << Jb(g_dl.active) << ",\"file\":" << JsonEscape(g_dl.file) << ",\"got\":" << g_dl.got << ",\"total\":" << g_dl.total
-      << ",\"done\":" << Jb(g_dl.done) << ",\"error\":" << JsonEscape(g_dl.error) << "},\"x\":[";
+      << ",\"done\":" << Jb(g_dl.done) << ",\"error\":" << JsonEscape(g_dl.error) << "},\"install\":{\"active\":" << Jb(inst_active)
+      << ",\"done\":" << Jb(has_bin) << ",\"error\":" << JsonEscape(has_bin ? "" : inst_err) << ",\"log\":" << JsonEscape(inst_log) << "},\"x\":[";
     o << "],\"server\":{\"running\":" << Jb(up) << ",\"port\":" << (up ? g_server.port : 0) << ",\"key\":" << JsonEscape(up ? g_server.key : "") << ",\"file\":" << JsonEscape(up ? g_server.file : "")
       << "},\"url\":" << JsonEscape(s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1")
       << ",\"model\":" << JsonEscape(s->HasKey("ai_model") ? s->GetString("ai_model").ToString() : "") << "}";
@@ -236,45 +286,71 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     return ok("{}");
   }
   if (cmd == "aiInstallEngine") {   // fetches llama-server (the official llama.cpp release from GitHub) when this copy does not have it
-    if (platform::FileExists(bin)) return ok("{\"ok\":true,\"already\":true}");
+    if (platform::FileExists(bin)) return ok("{\"ok\":true,\"already\":true,\"binary\":true}");
+    if (g_install.Alive()) return ok("{\"ok\":true,\"alreadyRunning\":true}");
     std::error_code e1;
     const std::string dest = data_dir_ + "/local_ai";
     fs::create_directories(dest + "/bin", e1);
     const std::string log = dest + "/install_engine.log";
+    g_install.Reset();
+    g_install.started = true;
+    g_install.error.clear();
     std::string script;
     std::vector<std::string> argv;
 #if defined(_WIN32)
     script =
       "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12\r\n"
       "$dest='" + PsQuote(dest) + "'; $arm=($env:PROCESSOR_ARCHITECTURE -eq 'ARM64'); $tmp=Join-Path $env:TEMP 'sps_llama'; Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null\r\n"
-      "$r=Invoke-RestMethod 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest' -Headers @{'User-Agent'='SPS-Browser'}\r\n"
-      "$pat=if($arm){'*-bin-win-cpu-arm64.zip'}else{'*-bin-win-cpu-x64.zip'}\r\n"
-      "$a=$r.assets | Where-Object { $_.name -like $pat } | Select-Object -First 1\r\n"
-      "if(-not $a -and -not $arm){ $a=$r.assets | Where-Object { $_.name -like '*-bin-win-avx2-x64.zip' } | Select-Object -First 1 }\r\n"
-      "if(-not $a){ throw 'No llama.cpp build for Windows found in the latest release.' }\r\n"
-      "Write-Output ('Downloading ' + $a.name); $zip=Join-Path $tmp 'e.zip'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest $a.browser_download_url -OutFile $zip -UseBasicParsing\r\n"
+      "Write-Output 'Checking latest llama.cpp release...'\r\n"
+      "$url=''; $name=''\r\n"
+      "$pats=if($arm){@('*-bin-win-cpu-arm64.zip','*-bin-win-arm64*.zip','*-bin-win-*arm64*.zip')}else{@('*-bin-win-cpu-x64.zip','*-bin-win-avx2-x64.zip','*-bin-win-vulkan-x64.zip','*-bin-win-noavx-x64.zip','*-bin-win-*x64*.zip')}\r\n"
+      "try {\r\n"
+      "  $r=Invoke-RestMethod 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest' -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 25\r\n"
+      "  foreach($pat in $pats){ $a=$r.assets | Where-Object { $_.name -like $pat -and $_.name -notlike '*cudart*' -and $_.name -notlike '*sycl*' } | Select-Object -First 1; if($a){ $url=$a.browser_download_url; $name=$a.name; break } }\r\n"
+      "} catch { Write-Output ('GitHub API fallback: ' + $_.Exception.Message) }\r\n"
+      "if(-not $url){\r\n"
+      "  $resp=Invoke-WebRequest 'https://github.com/ggml-org/llama.cpp/releases/latest' -MaximumRedirection 5 -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 25\r\n"
+      "  $tag=($resp.BaseResponse.ResponseUri.AbsolutePath -split '/')[-1]\r\n"
+      "  $exp=Invoke-WebRequest ('https://github.com/ggml-org/llama.cpp/releases/expanded_assets/' + $tag) -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 25\r\n"
+      "  $links=[regex]::Matches($exp.Content,'href=\"([^\"]+\.zip)\"') | ForEach-Object { $_.Groups[1].Value }\r\n"
+      "  foreach($pat in $pats){ $rx='^' + [regex]::Escape($pat).Replace('\\*','.*') + '$'; $m=$links | Where-Object { ($_.Split('/')[-1]) -match $rx -and $_ -notmatch 'cudart|sycl' } | Select-Object -First 1; if($m){ $url=if($m -match '^http'){$m}else{'https://github.com'+$m}; $name=$m.Split('/')[-1]; break } }\r\n"
+      "}\r\n"
+      "if(-not $url){ throw 'No compatible llama.cpp Windows build found in the latest release.' }\r\n"
+      "Write-Output ('Downloading ' + $name + '...')\r\n"
+      "$zip=Join-Path $tmp 'e.zip'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest $url -OutFile $zip -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 300\r\n"
+      "Write-Output 'Extracting llama.cpp...'\r\n"
       "Expand-Archive -Force $zip (Join-Path $tmp 'x'); $f=Get-ChildItem -Recurse (Join-Path $tmp 'x') -Filter llama-server.exe | Select-Object -First 1\r\n"
-      "if(-not $f){ throw 'llama-server.exe is not in that download.' }\r\n"
-      "Copy-Item -Force -Recurse (Join-Path $f.Directory.FullName '*') (Join-Path $dest 'bin'); Remove-Item -Recurse -Force $tmp; Write-Output 'Done.'\r\n";
+      "if(-not $f){ throw 'llama-server.exe was not found in the downloaded archive.' }\r\n"
+      "Write-Output 'Installing llama-server and runtime libraries...'\r\n"
+      "Copy-Item -Force -Recurse (Join-Path $f.Directory.FullName '*') (Join-Path $dest 'bin')\r\n"
+      "$installed=Join-Path (Join-Path $dest 'bin') 'llama-server.exe'\r\n"
+      "if(-not (Test-Path $installed) -or (Get-Item $installed).Length -lt 100000){ throw 'llama-server.exe verification failed.' }\r\n"
+      "Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue\r\n"
+      "Write-Output 'llama.cpp installed and verified.'\r\n";
     const std::string sf = dest + "/install_engine.ps1";
     { std::ofstream(sf, std::ios::binary | std::ios::trunc) << script; }
     argv = {"powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", sf};
 #else
     script =
       "set -e\ndest=\"" + dest + "\"\narch=$(uname -m)\n"
-      "if [ \"$(uname -s)\" = Darwin ]; then if [ \"$arch\" = arm64 ]; then pat='bin-macos-arm64.tar.gz'; else pat='bin-macos-x64.tar.gz'; fi\n"
-      "else if [ \"$arch\" = x86_64 ]; then pat='bin-ubuntu-x64.tar.gz'; else pat='bin-ubuntu-arm64.tar.gz'; fi; fi\n"
-      "url=$(curl -fsSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | grep browser_download_url | grep \"$pat\" | head -1 | cut -d'\"' -f4)\n"
-      "[ -n \"$url\" ] || { echo 'No llama.cpp build found in the latest release.'; exit 1; }\n"
-      "echo \"Downloading $url\"; t=$(mktemp -d); curl -fsSL \"$url\" -o \"$t/e.tgz\"; mkdir \"$t/x\"; tar xzf \"$t/e.tgz\" -C \"$t/x\"\n"
-      "f=$(find \"$t/x\" -name llama-server | head -1); [ -n \"$f\" ] || { echo 'llama-server is not in that download.'; exit 1; }\n"
-      "cp -R \"$(dirname \"$f\")\"/. \"$dest/bin/\"; chmod +x \"$dest/bin/llama-server\"; rm -rf \"$t\"; echo Done.\n";
+      "echo 'Checking latest llama.cpp release...'\n"
+      "if [ \"$(uname -s)\" = Darwin ]; then if [ \"$arch\" = arm64 ]; then pat='bin-macos-arm64'; else pat='bin-macos-x64'; fi\n"
+      "else if [ \"$arch\" = x86_64 ]; then pat='bin-ubuntu-x64'; else pat='bin-ubuntu-arm64'; fi; fi\n"
+      "url=$(curl -fsSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | grep browser_download_url | grep \"$pat\" | grep -E 'tar\.gz|zip' | head -1 | cut -d'\"' -f4)\n"
+      "[ -n \"$url\" ] || { echo 'No compatible llama.cpp build found in the latest release.'; exit 1; }\n"
+      "echo \"Downloading $(basename \"$url\")...\"\n"
+      "t=$(mktemp -d); curl -fsSL \"$url\" -o \"$t/pkg\"; mkdir \"$t/x\"\n"
+      "echo 'Extracting llama.cpp...'\n"
+      "case \"$url\" in *.zip) unzip -q \"$t/pkg\" -d \"$t/x\" ;; *) tar xzf \"$t/pkg\" -C \"$t/x\" ;; esac\n"
+      "f=$(find \"$t/x\" -name llama-server -type f | head -1); [ -n \"$f\" ] || { echo 'llama-server is not in that download.'; exit 1; }\n"
+      "cp -R \"$(dirname \"$f\")\"/. \"$dest/bin/\"; chmod +x \"$dest/bin/llama-server\"; rm -rf \"$t\"\n"
+      "echo 'llama.cpp installed and verified.'\n";
     const std::string sf = dest + "/install_engine.sh";
     { std::ofstream(sf, std::ios::binary | std::ios::trunc) << script; }
     argv = {"/bin/sh", sf};
 #endif
     std::string e;
-    if (!Spawn(argv, log, &e)) return err(e);
+    if (!SpawnProc(argv, log, &g_install.pid, &g_install.handle, &e)) { g_install.error = e; return err(e); }
     return ok("{\"ok\":true}");
   }
   if (cmd == "aiLog") {   // the last lines the engine wrote: shown when it stops by itself
@@ -297,6 +373,18 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       const bool fits = c.ram_mb + p.ctx / 8 <= p.budget_mb;
       const int score = (c.file == p.model ? 100000 : 0) + (fits ? 50000 : 0) + (fits ? c.ram_mb : -c.ram_mb);
       if (score > best) { best = score; use = c.file; }
+    }
+    if (use.empty()) {
+      for (auto& d : mdirs) {
+        std::error_code ec;
+        for (auto& e : fs::directory_iterator(d, ec)) {
+          if (e.is_regular_file(ec) && e.path().extension() == ".gguf" && e.file_size(ec) > 50ull * 1024 * 1024) {
+            use = e.path().filename().string();
+            break;
+          }
+        }
+        if (!use.empty()) break;
+      }
     }
     int mb = 0;
     for (auto& c : ai::Catalog()) if (c.file == p.model) mb = c.ram_mb;

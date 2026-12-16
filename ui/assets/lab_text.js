@@ -246,6 +246,31 @@
     return o.join('\n');
   }
 
+  T['Math solver'] = function (a) {
+    var s = String(a || '').trim();
+    if (!s) return 'Enter an expression or quad a b c';
+    if (/^quad\s+/i.test(s)) {
+      var ns = (s.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+      if (ns.length < 3) return 'Usage: quad a b c';
+      var qa = ns[0], qb = ns[1], qc = ns[2];
+      if (!qa) return qb ? ('x = ' + (-qc / qb)) : 'Not an equation';
+      var d = qb * qb - 4 * qa * qc;
+      if (d > 0) return 'Discriminant = ' + d + '\nx1 = ' + ((-qb + Math.sqrt(d)) / (2 * qa)) + '\nx2 = ' + ((-qb - Math.sqrt(d)) / (2 * qa));
+      if (d === 0) return 'Discriminant = 0\nx = ' + (-qb / (2 * qa));
+      var rp = -qb / (2 * qa), ip = Math.sqrt(-d) / (2 * qa);
+      return 'Complex roots:\nx1 = ' + rp + ' + ' + ip + 'i\nx2 = ' + rp + ' - ' + ip + 'i';
+    }
+    var expr = s.replace(/\^/g, '**').replace(/\bsqrt\b/g, 'Math.sqrt').replace(/\bsin\b/g, 'Math.sin').replace(/\bcos\b/g, 'Math.cos').replace(/\btan\b/g, 'Math.tan').replace(/\babs\b/g, 'Math.abs').replace(/\bpi\b/gi, 'Math.PI');
+    if (/[^0-9a-zA-Z_+\-*/().,\s]/.test(expr)) return 'Unsupported characters';
+    try { return s + ' = ' + Function('"use strict";return (' + expr + ')')(); } catch (e) { return 'Error: ' + e.message; }
+  };
+  T['Data URI maker'] = function (a, b) {
+    var mime = String(b || 'text/plain').trim() || 'text/plain';
+    var bytes = enc.encode(String(a || ''));
+    var bin = ''; bytes.forEach(function (x) { bin += String.fromCharCode(x); });
+    return 'data:' + mime + ';charset=utf-8;base64,' + btoa(bin);
+  };
+
   async function run(name, a, b) { var f = T[name]; if (!f) throw new Error('unknown tool ' + name); return String(await f(a, b)); }
   return { run: run, names: Object.keys(T), md5: md5, hashAll: hashAll, radarCompare: radarCompare, radarReport: radarReport, radarKey: radarKey, xrayReport: xrayReport };
 });

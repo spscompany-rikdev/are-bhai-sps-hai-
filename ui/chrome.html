@@ -32,7 +32,7 @@ body.fl.vert #bar,body.fl.tabbot #bar{-webkit-app-region:drag}body.fl #bar>*{-we
 #url{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:var(--fg);font:14px var(--font);user-select:text}
 #url::placeholder{color:var(--mut)}
 #omni{position:relative}#uv{position:absolute;left:0;right:0;pointer-events:none;overflow:hidden;white-space:nowrap;font:14px var(--font);line-height:34px;color:var(--mut);display:none;z-index:1}#uv b{color:var(--fg);font-weight:650}#uv .d{color:var(--fg)}
-#omni.etld #uv{display:block}#omni.etld:focus-within #uv{display:none}#omni.etld:not(:focus-within) #url{color:transparent}
+#omni.etld #uv{display:block}#omni.etld:focus-within #uv{display:none}#omni.etld:not(:focus-within):not(.editing) #url{color:transparent}
 #progress{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--acc);transition:width .25s}
 .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
 
@@ -102,6 +102,7 @@ html[data-anim=off] .tab .aud.wave i{animation:none;height:9px}
 .tab.ct{box-shadow:inset 0 3px 0 var(--tc)}.tab.act.ct{box-shadow:inset 0 3px 0 var(--tc),0 -1px 0 var(--line)}
 #pv{position:fixed;z-index:50;display:none;max-width:320px;background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:8px 12px;box-shadow:0 6px 24px rgba(0,0,0,.2);font-size:12.5px;pointer-events:none}#pv.on{display:block}#pv b{display:block;margin-bottom:3px;white-space:normal}#pv small{color:var(--mut);word-break:break-all}
 #tcount{height:26px;min-width:26px;border-radius:8px;padding:0 6px;margin:0 0 4px 4px;font-weight:700;font-size:12px;color:var(--mut);border:1px solid var(--line);align-self:center}#tcount:hover{background:var(--hover);color:var(--fg)}
+.dlhead{display:flex;align-items:center;gap:8px;padding:6px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}.dlhead b{font-size:14px;flex:1}.dlbtn{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;height:28px;padding:0 10px;font:600 12px var(--font);cursor:pointer}.dlbtn:hover{background:var(--hover)}.dlcard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 2px}.dlrow{display:flex;align-items:center;gap:8px}.dlname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:13px}.dlname.open{cursor:pointer}.dlname.open:hover{text-decoration:underline;color:var(--acc)}.dlbar{height:5px;border-radius:3px;background:var(--line);margin:8px 0 5px;overflow:hidden}.dlbar i{display:block;height:100%;background:var(--acc);transition:width .2s}.dlmeta{font-size:11.5px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#p-dl{position:relative}#p-dl.dl-live::after{content:'';position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--bar)}
 </style></head><body>
 <div id="tabs"></div>
 <div id="bar" style="position:relative">
@@ -127,6 +128,8 @@ html[data-anim=off] .tab .aud.wave i{animation:none;height:9px}
   <button class="btn-i" id="b-quick" title="Quick panel" data-i="bolt"></button>
   <button class="btn-i" id="b-easy" title="Easy access" data-i="sliders"></button>
   <button class="btn-i" id="b-tabs" title="Tabs: horizontal or vertical" aria-label="Switch between horizontal and vertical tabs"></button>
+  <button class="btn-i" id="b-fire" title="Fire Button (Burn browsing data)" style="color:#ff5722">&#128293;</button>
+  <button class="btn-i" id="b-wpan" title="Web Panels (Messengers, Music & Sites)">&#9703;</button>
   <div id="exts"></div>
   <div class="sep"></div>
   <button class="btn-i" id="p-prof" title="Profile" style="width:34px"><span id="profav" style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--font);color:#fff;background:#1a73e8">S</span></button>
@@ -182,7 +185,7 @@ var HAS_OVERLAY=false;
 function reportHeight(){var U=window.SPS_UI||{};var base=(U.vertical?0:42)+48+(bmShown?32:0);var dh=(!HAS_OVERLAY&&$("drop")&&$("drop").classList.contains("on"))?Math.min($("drop").offsetHeight,640):0;var h=base+($("find").classList.contains("on")?40:0)+($("nbar").classList.contains("on")?40:0)+dh;if(h!==lastH){lastH=h;send("chromeHeight",{h:h})}}
 /* ---- drop-down overlay (menus, palette, omnibox, extension popups, drop-pages) ---- */
 var dropKind="",dropExtId="";
-function closeDrop(){clearInterval(easyT);dropKind="";dropExtId="";if(HAS_OVERLAY){send("closeOverlay");return}var d=$("drop");if(d){d.classList.remove("on","xp");d.innerHTML="";reportHeight()}}
+function closeDrop(){clearInterval(easyT);if(dropKind==="omni")$("omni").classList.remove("editing");dropKind="";dropExtId="";if(HAS_OVERLAY){send("closeOverlay");return}var d=$("drop");if(d){d.classList.remove("on","xp");d.innerHTML="";reportHeight()}}
 function openDrop(kind,html,opts){
   opts=opts||{};dropKind=kind;
   if(HAS_OVERLAY){
@@ -204,7 +207,8 @@ function openDrop(kind,html,opts){
       tab:{align:"left",x:12,w:320,h:520,focus:true},
       bulk:{align:"left",x:12,w:320,h:520,focus:true},
       group:{align:"left",x:12,w:320,h:440,focus:true},
-      tcount:{align:"right",w:420,h:520,focus:true}
+      tcount:{align:"right",w:420,h:520,focus:true},
+      dl:{align:"right",w:400,h:480,focus:true}
     }[kind]||{align:"right",w:420,h:520,focus:true};
     var x=opts.x!=null?opts.x:(def.x||0),align=opts.align||def.align,w=opts.w||def.w,h=opts.h||def.h,focus=opts.focus!==undefined?opts.focus:def.focus,cls=opts.cls||def.cls||"";
     send("openOverlay",{kind:kind,html:html,x:x,y:lastH||90,w:w,h:h,align:align,focus:focus,cls:cls});
@@ -218,7 +222,7 @@ function openDrop(kind,html,opts){
   reportHeight();
 }
 function patchDrop(target,html){if(HAS_OVERLAY){send("patchOverlay",{target:target,html:html});return}var el=$("drop").querySelector(target);if(el)el.innerHTML=html}
-sps.on("overlayClosed",function(){clearInterval(easyT);dropKind="";dropExtId=""});
+sps.on("overlayClosed",function(){clearInterval(easyT);dropKind="";dropExtId="";$("p-dl").classList.toggle("on",S.panel==="downloads")});
 /* an extension's own page (its toolbar pop-up) is shown inside the overlay; the chrome.* calls it makes are handled there */
 function openExtPop(x,page){send("extPopup",{id:x.id,page:page||""}).then(function(r){
   if(!r||!r.ok){if(r&&r.none&&!page){xDrop([x]);return}xToast(r||{ok:false,message:"This extension has no page to show."});return}
@@ -262,6 +266,7 @@ $("drop").addEventListener("click",function(e){e.stopPropagation();var a=e.targe
     if(a.dataset.a==="gpick"){closeDrop();send("tabGroup",{id:gid,name:a.dataset.name,color:(S.groups||{})[a.dataset.name]||"blue"})}
     else if(a.dataset.a==="gnew"){var nm=$("gname").value.trim();if(!nm)return;closeDrop();send("tabGroup",{id:gid,name:nm,color:gcolor})}
     else if(a.dataset.a==="gcol"){gcolor=a.dataset.c;[].forEach.call($("drop").querySelectorAll("[data-a=gcol]"),function(b){b.classList.toggle("sel",b.dataset.c===gcolor)})}}
+  else if(k==="dl"){var dact=a.dataset.a;if(dact==="dlFolder"){send("dlOpenFolder");return}if(dact==="dlClear"){var ch2=Promise.resolve();dlLastList.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){ch2=ch2.then(function(){return send("dlRemove",{id:d.id})})});ch2.then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))});return}send(dact,{id:+a.dataset.id}).then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))})}
   else if(k==="omni"){omniPick(+a.dataset.n)}
   else if(k==="palette"){runPalette(+a.dataset.n)}});
 /* ---- tab groups ---- */
@@ -340,12 +345,60 @@ sps.on("state",function(s){
   var pv=$("priv");pv.hidden=!S.priv;if(S.priv)pv.innerHTML=icon("mask",14)+"Private";
   var sh=$("shield"),web=/^https?:/.test(S.address||"");sh.className=web?"show"+(S.siteBlocker===false?" off":""):"";
   sh.innerHTML=icon("shield",15)+(S.blocked>0?'<span>'+(S.blocked>99?"99+":S.blocked)+'</span>':'');sh.title=S.blocked>0?S.blocked+" trackers and ads blocked on this page":"Ad and tracker blocker is on";
-  $("p-dl").classList.toggle("on",S.panel==="downloads");
+  $("p-dl").classList.toggle("on",dropKind==="dl"||S.panel==="downloads");
 });
 $("back").onclick=function(){send("back")};$("fwd").onclick=function(){send("forward")};
 $("reload").onclick=function(){send(S.nav.loading?"stop":"reload")};$("home").onclick=function(){send("home")};
 $("chip").onclick=function(){send("panel",{name:"trust"})};
-$("shield").onclick=function(){send("panel",{name:"privacy"})};$("p-dl").onclick=function(){send("panel",{name:S.panel==="downloads"?"":"downloads"})};
+$("shield").onclick=function(){send("panel",{name:"privacy"})};
+function fmtDlBytes(n){if(!n||n<0)return"";var u=["B","KB","MB","GB"],i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(i?1:0)+" "+u[i]}
+var dlLastList=[],dlDropSig="";
+function dlHtml(L){
+  dlLastList=L||[];
+  var hasDone=dlLastList.some(function(d){return d.state!=="progress"&&d.state!=="paused"});
+  var h='<div class="dlhead"><b>Downloads</b>'+(hasDone?'<button class="dlbtn" data-a="dlClear">Clear finished</button>':'')+'<button class="dlbtn" data-a="dlFolder" title="Open Downloads folder">'+icon("folder",14)+'</button></div>';
+  if(!dlLastList.length)return h+'<div class="note">No downloads yet. Files you download appear here.</div>';
+  dlLastList.slice().reverse().forEach(function(d){
+    var st=d.state==="progress"?(d.percent>=0?d.percent+"%":"Downloading")+(d.total>0?" · "+fmtDlBytes(d.bytes)+" of "+fmtDlBytes(d.total):(d.bytes>0?" · "+fmtDlBytes(d.bytes):"")):d.state==="paused"?"Paused"+(d.total>0?" · "+fmtDlBytes(d.bytes)+" of "+fmtDlBytes(d.total):""):d.state==="done"?"Done"+(d.total>0?" · "+fmtDlBytes(d.total):""):d.state==="failed"?"Failed"+(d.why?" · "+d.why:""):"Cancelled";
+    var btn=function(a,ic,t){return'<button class="xi" data-a="'+a+'" data-id="'+d.id+'" title="'+t+'">'+icon(ic,15)+'</button>'};
+    var acts=d.state==="progress"?btn("dlPause","pause","Pause")+btn("dlCancel","close","Cancel"):d.state==="paused"?btn("dlResume","play","Resume")+btn("dlCancel","close","Cancel"):d.state==="done"?btn("dlOpen","external","Open")+btn("dlShow","folder","Show in folder")+btn("dlRemove","close","Remove from list"):btn("dlRetry","reload","Retry")+btn("dlRemove","close","Remove from list");
+    var host="";try{host=new URL(d.url).hostname.replace(/^www\./,"")}catch(e){}
+    var scanTxt=({clean:' · <span style="color:var(--ok)">clean</span>',scanning:' · scanning…',threat:' · <b style="color:var(--bad)">threat blocked</b>',warning:' · <b style="color:var(--warn,#b26a00)">check file</b>',checked:' · clean',trusted:' · trusted'})[d.scan]||"";
+    h+='<div class="dlcard"><div class="dlrow">'+icon("file",16)+'<span class="dlname'+(d.state==="done"?" open":"")+'"'+(d.state==="done"?' data-a="dlOpen" data-id="'+d.id+'"':'')+' title="'+esc(d.name)+'">'+esc(d.name)+'</span><div class="xa">'+acts+'</div></div>'+
+      (d.state==="progress"||d.state==="paused"?'<div class="dlbar"><i data-dlbar="'+d.id+'" style="width:'+Math.max(3,d.percent||0)+'%"></i></div>':'')+
+      '<div class="dlmeta"><span data-dlpct="'+d.id+'">'+esc(st)+'</span>'+(host?' · '+esc(host):'')+scanTxt+'</div></div>';
+  });
+  return h;
+}
+function showDownloadsDrop(){
+  send("dlList").then(function(L){
+    dlDropSig=(L||[]).map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")}).join(",");
+    var b=$("p-dl"),r=b?b.getBoundingClientRect():{right:window.innerWidth-60};
+    var x=Math.max(12,Math.min(window.innerWidth-412,Math.round(r.right-400)));
+    openDrop("dl",dlHtml(L||[]),{x:x,align:"left",w:400,h:480,focus:true});
+    $("p-dl").classList.add("on");
+  });
+}
+$("p-dl").onclick=function(e){e.stopPropagation();if(dropKind==="dl"){closeDrop();return}showDownloadsDrop()};
+sps.on("downloadStarted",function(){if(dropKind!=="dl")showDownloadsDrop()});
+sps.on("openDownloadsDrop",function(){if(dropKind==="dl"){closeDrop();return}showDownloadsDrop()});
+sps.on("downloads",function(L){
+  L=L||[];dlLastList=L;
+  var live=L.some(function(d){return d.state==="progress"});
+  $("p-dl").classList.toggle("dl-live",live);
+  if(dropKind==="dl"){
+    var sig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")}).join(",");
+    if(!HAS_OVERLAY&&sig===dlDropSig&&$("drop").querySelector("[data-dlbar]")){
+      L.forEach(function(d){
+        var bar=$("drop").querySelector('[data-dlbar="'+d.id+'"]');if(bar)bar.style.width=Math.max(3,d.percent||0)+"%";
+        var pct=$("drop").querySelector('[data-dlpct="'+d.id+'"]');if(pct&&d.state==="progress")pct.textContent=(d.percent>=0?d.percent+"%":"Downloading")+(d.total>0?" · "+fmtDlBytes(d.bytes)+" of "+fmtDlBytes(d.total):(d.bytes>0?" · "+fmtDlBytes(d.bytes):""));
+      });
+      return;
+    }
+    dlDropSig=sig;
+    patchDrop("#dc",dlHtml(L));
+  }
+});
 /* the 3-dot menu is a drop-down under the toolbar (scrolls inside), not a side panel */
 $("p-menu").onclick=function(){if(dropKind==="menu"){closeDrop();return}
   openDrop("menu","<div class=xpw><iframe id=xpf class=xpf src=\"panel.html\"></iframe></div>",{cls:"xp",align:"right",w:440,h:680,focus:true})};
@@ -358,7 +411,9 @@ function omniOpts(){var u=window.SPS_UI||{};return{answers:u.instant!==false,cal
 function omniDraw(){
   if(!omniList.length){if(dropKind==="omni")closeDrop();return}
   var ic={answer:"spark",emoji:"smile",key:"keyboard",bookmark:"star",history:"clock",search:"search",keyword:"search"};
-  openDrop("omni",omniList.map(function(x,i){return'<div class="it'+(i===omniSel?' sel':'')+'" data-a="omni" data-n="'+i+'">'+(x.url?SPSFav.html(x.url,16):icon(ic[x.kind]||"search",16))+'<span>'+esc(x.label)+'</span><small>'+esc(x.hint||"")+'</small></div>'}).join(""));
+  var html=omniList.map(function(x,i){return'<div class="it'+(i===omniSel?' sel':'')+'" data-a="omni" data-n="'+i+'">'+(x.url?SPSFav.html(x.url,16):icon(ic[x.kind]||"search",16))+'<span>'+esc(x.label)+'</span><small>'+esc(x.hint||"")+'</small></div>'}).join("");
+  if(HAS_OVERLAY&&dropKind==="omni"){patchDrop("#dc",html);return}
+  openDrop("omni",html);
 }
 function omniUpdate(){
   var t=$("url").value;omniSel=-1;var seq=++omniSeq;omniWx=null;
@@ -378,8 +433,8 @@ function omniPick(n){
   send("navigate",{text:x.url||x.text||x.label});$("url").blur();
 }
 $("url").addEventListener("input",function(){clearTimeout(omniTimer);omniTimer=setTimeout(omniUpdate,110)});
-$("url").addEventListener("blur",function(){setTimeout(function(){if(document.activeElement!==$("url")&&dropKind==="omni")omniClose()},180)});
-$("url").addEventListener("focus",function(){if(!omniData.h.length&&!omniData.b.length){store.get("history",[]).then(function(v){omniData.h=Array.isArray(v)?v.slice(-400):[]});store.get("bookmarks",[]).then(function(v){omniData.b=Array.isArray(v)?v:[]});send("omniKeywords").then(function(v){omniData.k=Array.isArray(v)?v:[]}).catch(function(){})}});
+$("url").addEventListener("blur",function(){if(dropKind!=="omni")$("omni").classList.remove("editing");setTimeout(function(){if(document.activeElement!==$("url")&&dropKind==="omni")omniClose()},180)});
+$("url").addEventListener("focus",function(){$("omni").classList.add("editing");if(!omniData.h.length&&!omniData.b.length){store.get("history",[]).then(function(v){omniData.h=Array.isArray(v)?v.slice(-400):[]});store.get("bookmarks",[]).then(function(v){omniData.b=Array.isArray(v)?v:[]});send("omniKeywords").then(function(v){omniData.k=Array.isArray(v)?v:[]}).catch(function(){})}});
 $("url").addEventListener("paste",function(e){   /* smart paste: a pasted address with tracking junk or surrounding text is cleaned */
   if(!(window.SPS_UI&&SPS_UI.smartPaste))return;var t=(e.clipboardData||window.clipboardData).getData("text");if(!t)return;
   var m=/^\s*(https?:\/\/\S+)\s*$/.exec(t.split(/\r?\n/)[0]||"");if(!m)return;
@@ -821,6 +876,13 @@ sps.on("overlayAction",function(msg){
       else if(act==="gcol"){gcolor=ds.c;openGroupMenu(gid)}
       return;
     }
+    if(k==="dl"){
+      if(act==="dlFolder"){send("dlOpenFolder");return}
+      if(act==="dlClear"){var ch=Promise.resolve();dlLastList.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){ch=ch.then(function(){return send("dlRemove",{id:d.id})})});ch.then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))});return}
+      if(act==="dlOpen"){send("dlOpen",{id:+ds.id});return}
+      send(act,{id:+ds.id}).then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))});
+      return;
+    }
     if(k==="omni"){omniPick(+ds.n);return}
     if(k==="palette"){runPalette(+ds.n);return}
     if(k==="prof"){
@@ -885,6 +947,172 @@ sps.on("overlayAction",function(msg){
     if(k==="custom"&&act==="ctog"){var tid=ds.id,ix3=HID.indexOf(tid);if(ix3>=0)HID.splice(ix3,1);else HID.push(tid);store.set("toolbar_hidden",HID);applyFlags();closeDrop();return}
   }
 });
+
+/* ───────── V50 Free Browser Parity Module (Workspaces, Fire, Panic, Web Panels, Peek, Sounds, Forgetful, Tiling) ───────── */
+(function(){
+  var audioCtx=null;
+  function playUiSound(kind){
+    var U=window.SPS_UI||{};
+    if(!U.ui_sound_effects)return;
+    try{
+      var AC=window.AudioContext||window.webkitAudioContext; if(!AC)return;
+      if(!audioCtx)audioCtx=new AC();
+      if(audioCtx.state==="suspended")audioCtx.resume();
+      var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      var vol=Math.max(0.02,Math.min(1,(U.ui_sound_volume!=null?U.ui_sound_volume:40)/100))*0.09;
+      o.type=kind==="tab"?"triangle":"sine";
+      o.frequency.setValueAtTime(kind==="tab"?520:kind==="fire"?180:680,audioCtx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(kind==="tab"?340:260,audioCtx.currentTime+0.055);
+      g.gain.setValueAtTime(vol,audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.06);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime+0.065);
+    }catch(e){}
+  }
+  document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("button,.tab"))playUiSound(e.target.closest(".tab")?"tab":"click")},true);
+
+  // 1. Workspaces Bar
+  var WS_KEY="sps_workspaces_v50";
+  var wsState={cur:"Default",list:[{name:"Default",color:"#1a73e8"},{name:"Work",color:"#0f9d58"},{name:"Study",color:"#a142f4"},{name:"Personal",color:"#f4511e"}],tabWs:{}};
+  try{var savedWs=JSON.parse(localStorage.getItem(WS_KEY)||"null");if(savedWs&&savedWs.list)wsState=savedWs;}catch(e){}
+  function saveWs(){try{localStorage.setItem(WS_KEY,JSON.stringify(wsState))}catch(e){}}
+  function ensureWsBar(){
+    var U=window.SPS_UI||{};
+    var bar=$("sps-ws-bar");
+    if(U.workspaces_enabled===false){if(bar)bar.remove();return;}
+    if(!bar){
+      bar=document.createElement("div"); bar.id="sps-ws-bar";
+      bar.style.cssText="display:flex;align-items:center;gap:4px;padding:3px 10px;background:var(--bar);border-bottom:1px solid var(--line);font-size:12px;overflow-x:auto";
+      $("tabs").parentNode.insertBefore(bar,$("tabs"));
+    }
+    bar.innerHTML='<span style="opacity:.65;font-weight:600;margin-right:4px">Spaces:</span>'+
+      wsState.list.map(function(w){
+        var on=w.name===wsState.cur;
+        return '<button data-ws="'+esc(w.name)+'" style="border:1px solid '+(on?w.color:'var(--line)')+';background:'+(on?w.color:'transparent')+';color:'+(on?'#fff':'var(--fg)')+';border-radius:999px;padding:2px 9px;font:600 11.5px var(--font);cursor:pointer">'+esc(w.name)+'</button>';
+      }).join("")+
+      '<button id="sps-ws-add" title="Add Workspace" style="border:1px dashed var(--line);background:transparent;color:var(--fg);border-radius:999px;padding:2px 8px;font-size:11.5px;cursor:pointer">+ Space</button>'+
+      '<span style="flex:1"></span>'+
+      '<button id="sps-tile-btn" title="Multi-Pane Tab Tiling (2 / 3 / 4)" style="border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:6px;padding:2px 8px;font-size:11.5px;cursor:pointer">Tile View</button>'+
+      '<button id="sps-arch-btn" title="Archived Tabs" style="border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:6px;padding:2px 8px;font-size:11.5px;cursor:pointer">Archived (<span id="sps-arch-cnt">0</span>)</button>';
+    bar.querySelectorAll("[data-ws]").forEach(function(b){
+      b.onclick=function(){
+        wsState.cur=b.dataset.ws; saveWs(); ensureWsBar();
+        if(S.tabs){var first=S.tabs.filter(function(t){return (wsState.tabWs[t.id]||"Default")===wsState.cur})[0];if(first)send("activate",{id:first.id});}
+      };
+    });
+    var addB=$("sps-ws-add");
+    if(addB)addB.onclick=function(){
+      var nm=prompt("New Workspace name:","");
+      if(nm&&nm.trim()){wsState.list.push({name:nm.trim().slice(0,20),color:"#"+((Math.random()*0xffffff)|0).toString(16).padStart(6,"0")});wsState.cur=nm.trim().slice(0,20);saveWs();ensureWsBar();}
+    };
+    var tileB=$("sps-tile-btn");
+    if(tileB)tileB.onclick=function(){
+      openDrop("tile",'<div style="padding:12px"><b>Multi-Pane Tab Tiling</b><div style="font-size:12px;opacity:.75;margin:6px 0 10px">Tile open tabs side-by-side or in a grid:</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" data-tmode="2">2-Pane Split</button><button class="dlbtn" data-tmode="3">3-Pane Split</button><button class="dlbtn" data-tmode="4">4-Pane Grid</button><button class="dlbtn" data-tmode="1">Single View</button></div></div>',{width:320});
+      setTimeout(function(){document.querySelectorAll("[data-tmode]").forEach(function(tb){tb.onclick=function(){var n=+tb.dataset.tmode;send("setSetting",{key:"split_view_enabled",value:n>1});if(n>1&&S.tabs.length>1)send("splitView",{id:S.tabs[1]?S.tabs[1].id:0});closeDrop();};});},40);
+    };
+    var arch=JSON.parse(localStorage.getItem("sps_archived_tabs")||"[]");
+    var ac=$("sps-arch-cnt"); if(ac)ac.textContent=String(arch.length);
+    var archB=$("sps-arch-btn");
+    if(archB)archB.onclick=function(){
+      var list=JSON.parse(localStorage.getItem("sps_archived_tabs")||"[]");
+      var html='<div style="padding:12px;max-height:360px;overflow:auto"><b>Archived Tabs ('+list.length+')</b><div style="margin-top:8px">'+
+        (list.length?list.map(function(it,i){return '<div class="dlcard" style="display:flex;align-items:center;gap:8px"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(it.title||it.url)+'</span><button class="dlbtn" data-ar="'+i+'">Restore</button></div>';}).join(""):'<div style="opacity:.7">No archived tabs yet.</div>')+
+        '</div></div>';
+      openDrop("arch",html,{width:360});
+      setTimeout(function(){document.querySelectorAll("[data-ar]").forEach(function(rb){rb.onclick=function(){var idx=+rb.dataset.ar;var curL=JSON.parse(localStorage.getItem("sps_archived_tabs")||"[]");var item=curL.splice(idx,1)[0];localStorage.setItem("sps_archived_tabs",JSON.stringify(curL));if(item&&item.url)send("openInTab",{url:item.url});closeDrop();ensureWsBar();};});},40);
+    };
+  }
+  setTimeout(ensureWsBar,300);
+
+  // 2. Fire Button (DuckDuckGo-style animated data wipe)
+  var fb=$("b-fire");
+  if(fb)fb.onclick=function(){
+    var html='<div style="padding:14px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:20px">&#128293;</span><b>Fire Button — Instant Burn</b></div>'+
+      '<div style="font-size:12.5px;opacity:.8;margin-bottom:12px">Clear cookies, cache, storage and browsing traces in one click:</div>'+
+      '<div style="display:flex;flex-direction:column;gap:8px">'+
+      '<button class="dlbtn" id="fire-tab" style="background:#ff5722;color:#fff;border-color:#ff5722">Burn Current Tab & Site Data</button>'+
+      '<button class="dlbtn" id="fire-all">Burn All Browser Data & Tabs</button>'+
+      '<button class="dlbtn" id="fire-ephem">Open New Ephemeral Fire Tab</button>'+
+      '</div></div>';
+    openDrop("fire",html,{width:300});
+    setTimeout(function(){
+      var ft=$("fire-tab"),fa=$("fire-all"),fe=$("fire-ephem");
+      if(ft)ft.onclick=function(){playUiSound("fire");send("clearData",{scope:"current"});send("notice",{text:"Current tab data burned",tip:"",bad:false});closeDrop();};
+      if(fa)fa.onclick=function(){playUiSound("fire");send("clearData",{scope:"all"});send("notice",{text:"All browsing data burned",tip:"",bad:false});closeDrop();};
+      if(fe)fe.onclick=function(){send("newPrivate",{});closeDrop();};
+    },40);
+  };
+
+  // 3. Panic Button (F12 instant mute + hide tabs)
+  var panicActive=false, panicSavedUrl="";
+  function togglePanic(){
+    panicActive=!panicActive;
+    if(panicActive){
+      panicSavedUrl=S.address||"";
+      if(S.tabs)S.tabs.forEach(function(t){if(t.audible&&!t.muted)send("tabMute",{id:t.id});});
+      $("tabs").style.visibility="hidden";
+      send("navigate",{text:"sps://newtab"});
+      send("notice",{text:"Panic mode active (press F12 again to restore)",tip:"",bad:false});
+    }else{
+      $("tabs").style.visibility="";
+      if(panicSavedUrl)send("navigate",{text:panicSavedUrl});
+    }
+  }
+  window.addEventListener("keydown",function(e){
+    var hk=((window.SPS_UI||{}).panic_button_hotkey||"F12").toUpperCase();
+    if(e.key.toUpperCase()===hk&&!e.ctrlKey&&!e.altKey){e.preventDefault();togglePanic();}
+    if(e.shiftKey&&e.key==="Escape"){e.preventDefault();send("openPage",{page:"tasks"});}
+  });
+
+  // 4. Web Panels Sidebar (Messengers, Music, AI, Custom Sites)
+  var WP_PRESETS=[
+    {id:"chatgpt",label:"AI",title:"ChatGPT",url:"https://chatgpt.com"},
+    {id:"wa",label:"WA",title:"WhatsApp Web",url:"https://web.whatsapp.com"},
+    {id:"tg",label:"TG",title:"Telegram Web",url:"https://web.telegram.org"},
+    {id:"dc",label:"DC",title:"Discord",url:"https://discord.com/app"},
+    {id:"sp",label:"SP",title:"Spotify",url:"https://open.spotify.com"},
+    {id:"tw",label:"TW",title:"Twitch",url:"https://www.twitch.tv"}
+  ];
+  var wpBtn=$("b-wpan");
+  function toggleWebPanel(url,title){
+    var ov=$("sps-wp-drawer");
+    if(ov&&(!url||ov.dataset.url===url)){ov.remove();return;}
+    if(!ov){
+      ov=document.createElement("div"); ov.id="sps-wp-drawer";
+      ov.style.cssText="position:fixed;top:90px;left:0;bottom:0;width:380px;max-width:90vw;background:var(--bar);border-right:1px solid var(--line);box-shadow:6px 0 24px rgba(0,0,0,.22);z-index:900;display:flex;flex-direction:column";
+      document.body.appendChild(ov);
+    }
+    ov.dataset.url=url;
+    ov.innerHTML='<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)">'+
+      '<b style="flex:1;font-size:13px">'+esc(title||"Web Panel")+'</b>'+
+      '<button class="dlbtn" id="wp-ext" title="Open in full tab">Open Tab</button>'+
+      '<button class="dlbtn" id="wp-cls">✕</button></div>'+
+      '<div style="display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line);overflow-x:auto">'+
+      WP_PRESETS.map(function(p){return '<button class="dlbtn" data-wp="'+esc(p.url)+'" data-wt="'+esc(p.title)+'">'+esc(p.label)+'</button>';}).join("")+
+      '<button class="dlbtn" id="wp-add">+ URL</button></div>'+
+      '<iframe src="'+esc(url)+'" style="flex:1;border:0;width:100%;background:#fff"></iframe>';
+    ov.querySelector("#wp-cls").onclick=function(){ov.remove();};
+    ov.querySelector("#wp-ext").onclick=function(){send("openInTab",{url:url});ov.remove();};
+    ov.querySelector("#wp-add").onclick=function(){var u=prompt("Enter URL to pin in Web Panel:","https://");if(u&&/^https?:\/\//i.test(u))toggleWebPanel(u,hostOf(u)||"Custom Panel");};
+    ov.querySelectorAll("[data-wp]").forEach(function(b){b.onclick=function(){toggleWebPanel(b.dataset.wp,b.dataset.wt);};});
+  }
+  if(wpBtn)wpBtn.onclick=function(){toggleWebPanel(WP_PRESETS[0].url,WP_PRESETS[0].title);};
+
+  // 5. Peek / Little Arc Ephemeral Preview Modal
+  window.spsPeekUrl=function(url){
+    var ex=$("sps-peek-ov"); if(ex)ex.remove();
+    var m=document.createElement("div"); m.id="sps-peek-ov";
+    m.style.cssText="position:fixed;inset:36px;z-index:999;background:var(--bar);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden";
+    m.innerHTML='<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)">'+
+      '<b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px">Peek: '+esc(url)+'</b>'+
+      '<button class="dlbtn" id="pk-tab">Open in Tab</button><button class="dlbtn" id="pk-cls">Close</button></div>'+
+      '<iframe src="'+esc(url)+'" style="flex:1;border:0;width:100%;background:#fff"></iframe>';
+    document.body.appendChild(m);
+    m.querySelector("#pk-tab").onclick=function(){send("openInTab",{url:url});m.remove();};
+    m.querySelector("#pk-cls").onclick=function(){m.remove();};
+  };
+})();
+
 send("uiReady").then(function(r){if(r&&r.overlay)HAS_OVERLAY=true});
 window.addEventListener("load",reportHeight);
 </script></body></html>

@@ -216,6 +216,10 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool force_tab_ = false;
   void OpenSearchTab(const std::string& text);
   void InspectAt(CefRefPtr<CefBrowser> b, int x, int y);   // DevTools, with that element selected
+  void AttachDevToolsView(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup);
+  bool IsDevToolsBrowser(CefRefPtr<CefBrowser> b);
+  void DevToolsClosed(CefRefPtr<CefBrowser> b);
+  void CloseDevToolsPanel();
   bool Frameless();                                      // custom title bar: the tab strip carries the window buttons
   void SetDragRegions(CefRefPtr<CefBrowser> b, const std::vector<CefDraggableRegion>& regions);
   std::string WindowCtl(const std::string& op);
@@ -294,8 +298,9 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
  private:
   int cdp_port_;
   CefRefPtr<CefWindow> window_;
-  CefRefPtr<CefPanel> root_, body_, content_;
-  CefRefPtr<CefBrowserView> chrome_view_, overlay_view_, panel_view_, side_view_, status_view_;
+  CefRefPtr<CefPanel> root_, body_, content_, devtools_panel_;
+  CefRefPtr<CefBrowserView> chrome_view_, overlay_view_, panel_view_, side_view_, status_view_, devtools_view_;
+  int devtools_tab_id_ = 0;
   CefRefPtr<CefOverlayController> overlay_ctrl_;
   CefRefPtr<CefBoxLayout> content_layout_;
   bool sidebar_open_ = false, html_fs_ = false, close_confirmed_ = false;

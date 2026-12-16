@@ -512,4 +512,227 @@
     document.addEventListener("submit", function () { set(false); }, true);
     addEventListener("pagehide", function () { set(false); });
   });
+
+  /* ───────── V50 Free Browser Parity Shims ───────── */
+  // 1. Tor-style Security Level (safer / safest)
+  if (cfg.security_level === "safer" || cfg.security_level === "safest") safe(function () {
+    var safest = cfg.security_level === "safest";
+    if (window.WebGLRenderingContext) hide(window, "WebGLRenderingContext", undefined, function () { return undefined; });
+    if (window.WebGL2RenderingContext) hide(window, "WebGL2RenderingContext", undefined, function () { return undefined; });
+    if (navigator.mediaDevices) hide(navigator, "mediaDevices", undefined, function () { return undefined; });
+    if (safest) {
+      if (window.AudioContext) hide(window, "AudioContext", undefined, function () { return undefined; });
+      if (window.webkitAudioContext) hide(window, "webkitAudioContext", undefined, function () { return undefined; });
+      if (window.SharedArrayBuffer) hide(window, "SharedArrayBuffer", undefined, function () { return undefined; });
+    }
+  });
+
+  // 2. Tor/Mullvad-style Window Letterboxing (anti-fingerprinting rounded viewport)
+  if (top && on("window_letterboxing")) safe(function () {
+    var rw = function (v) { return Math.max(200, Math.floor(v / 100) * 100); };
+    var rh = function (v) { return Math.max(200, Math.floor(v / 100) * 100); };
+    var iw = rw(window.innerWidth), ih = rh(window.innerHeight);
+    hide(window, "innerWidth", function () { return rw(document.documentElement.clientWidth || iw); }, true);
+    hide(window, "innerHeight", function () { return rh(document.documentElement.clientHeight || ih); }, true);
+    hide(window, "outerWidth", function () { return rw(window.innerWidth); }, true);
+    hide(window, "outerHeight", function () { return rh(window.innerHeight); }, true);
+    if (window.screen) {
+      hide(window.screen, "width", function () { return 1200; }, true);
+      hide(window.screen, "height", function () { return 800; }, true);
+      hide(window.screen, "availWidth", function () { return 1200; }, true);
+      hide(window.screen, "availHeight", function () { return 760; }, true);
+    }
+    var st = document.createElement("style");
+    st.id = "sps-letterbox";
+    st.textContent = "html{background:#e9eaee!important}body{max-width:" + iw + "px!important;margin:0 auto!important;box-shadow:0 0 0 1px rgba(0,0,0,.06)}";
+    (document.head || document.documentElement).appendChild(st);
+  });
+
+  // 3. Brave-style De-AMP & Link Debouncing
+  if (top && cfg.de_amp_links !== false) safe(function () {
+    document.addEventListener("click", function (e) {
+      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a) return;
+      try {
+        var u = new URL(a.href);
+        var target = null;
+        if ((u.hostname === "www.google.com" || u.hostname === "google.com") && u.pathname === "/url") target = u.searchParams.get("q") || u.searchParams.get("url");
+        else if (u.hostname === "l.facebook.com" || u.hostname === "lm.facebook.com") target = u.searchParams.get("u");
+        else if (u.hostname === "out.reddit.com") target = u.searchParams.get("url");
+        else if (u.hostname.indexOf("amp.") === 0 && u.pathname.length > 1) target = u.protocol + "//" + u.hostname.slice(4) + u.pathname + u.search;
+        if (target && /^https?:\/\//i.test(target)) a.href = target;
+      } catch (err) {}
+    }, true);
+  });
+
+  // 4. Brave-style Wayback Machine 404 Auto-Prompt
+  if (top && cfg.wayback_404_prompt !== false) safe(function () {
+    addEventListener("load", function () {
+      setTimeout(function () {
+        var t = (document.title || "").toLowerCase();
+        var b = document.body ? (document.body.innerText || "").slice(0, 600).toLowerCase() : "";
+        if ((/\b404\b/.test(t) || /page not found|404 not found|error 404/.test(t)) && (b.length < 3500 || /not found|doesn.?t exist|broken link/.test(b))) {
+          if (document.getElementById("sps-wayback-bar")) return;
+          var bar = document.createElement("div");
+          bar.id = "sps-wayback-bar";
+          bar.setAttribute("style", "all:initial;position:fixed;top:14px;right:14px;z-index:2147483647;background:#1e222b;color:#fff;font:13px system-ui,sans-serif;padding:10px 14px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;align-items:center;gap:10px");
+          bar.innerHTML = '<span>Page missing?</span><a href="https://web.archive.org/web/*/' + encodeURIComponent(location.href) + '" target="_blank" rel="noopener" style="all:unset;cursor:pointer;background:#3f6fd6;color:#fff;padding:5px 10px;border-radius:7px;font-weight:600">Check Wayback Machine</a><button type="button" style="all:unset;cursor:pointer;opacity:.75;padding:2px 6px">✕</button>';
+          bar.querySelector("button").onclick = function () { bar.remove(); };
+          (document.body || document.documentElement).appendChild(bar);
+        }
+      }, 900);
+    });
+  });
+
+  // 5. Opera GX-style Real-Time Web Shaders & RGX Clarity
+  if (top && cfg.web_shader_preset && cfg.web_shader_preset !== "none") safe(function () {
+    var rules = {
+      bluelight: "html{filter:sepia(.32) brightness(.95) saturate(.92)!important}",
+      rgx_sharpen: "html{filter:contrast(1.08) saturate(1.06)!important}img,video{image-rendering:-webkit-optimize-contrast}",
+      high_contrast: "html{filter:contrast(1.22) brightness(1.02)!important}",
+      cinema: "html{filter:contrast(1.07) saturate(1.08)!important}body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:2147483646;box-shadow:inset 0 0 110px rgba(0,0,0,.42)}",
+      crt: "body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:2147483646;background:repeating-linear-gradient(0deg,rgba(0,0,0,.09) 0px,rgba(0,0,0,.09) 1px,transparent 1px,transparent 3px)}"
+    };
+    var css = rules[cfg.web_shader_preset];
+    if (css) {
+      var st = document.createElement("style");
+      st.id = "sps-shader-css";
+      st.textContent = css;
+      (document.head || document.documentElement).appendChild(st);
+    }
+  });
+
+  // 6. Vivaldi-style Spatial Navigation (Shift + Arrow keys)
+  if (top && cfg.spatial_navigation !== false) safe(function () {
+    document.addEventListener("keydown", function (e) {
+      if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+      var dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+      if (!dir) return;
+      var ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !ae.readOnly) return;
+      var cur = (ae && ae !== document.body && ae.getBoundingClientRect) ? ae.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+      var cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
+      var cand = [].slice.call(document.querySelectorAll("a[href],button,input,select,textarea,[tabindex]:not([tabindex='-1'])"));
+      var best = null, bestScore = 1e12;
+      cand.forEach(function (el) {
+        if (el === ae) return;
+        var r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return;
+        var ex = r.left + r.width / 2, ey = r.top + r.height / 2;
+        var dx = ex - cx, dy = ey - cy;
+        if (dir[0] > 0 && dx <= 4) return;
+        if (dir[0] < 0 && dx >= -4) return;
+        if (dir[1] > 0 && dy <= 4) return;
+        if (dir[1] < 0 && dy >= -4) return;
+        var primary = dir[0] !== 0 ? Math.abs(dx) : Math.abs(dy);
+        var cross = dir[0] !== 0 ? Math.abs(dy) : Math.abs(dx);
+        var score = primary + cross * 2.5;
+        if (score < bestScore) { bestScore = score; best = el; }
+      });
+      if (best) { e.preventDefault(); best.focus({ preventScroll: false }); }
+    }, true);
+  });
+
+  // 7. DuckDuckGo-style Clean YouTube Player Trigger
+  if (top && on("duck_player_youtube") && /(^|\.)youtube\.com$/.test(host)) safe(function () {
+    addEventListener("load", function () {
+      var m = location.search.match(/[?&]v=([A-Za-z0-9_-]{6,})/);
+      if (!m || document.getElementById("sps-duck-player")) return;
+      var b = document.createElement("a");
+      b.id = "sps-duck-player";
+      b.href = "https://www.youtube-nocookie.com/embed/" + m[1] + "?autoplay=1";
+      b.textContent = "Open in Clean Player";
+      b.setAttribute("style", "all:initial;position:fixed;bottom:18px;right:18px;z-index:2147483647;background:#1e222b;color:#fff;font:600 13px system-ui,sans-serif;padding:9px 14px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.35);cursor:pointer");
+      (document.body || document.documentElement).appendChild(b);
+    });
+  });
+
+  // 8. Saved Distraction Control (zapped elements) & Page Boosts per domain
+  if (top && host) safe(function () {
+    addEventListener("DOMContentLoaded", function () {
+      try {
+        var zapped = JSON.parse(localStorage.getItem("__sps_zap_" + host) || "[]");
+        if (Array.isArray(zapped) && zapped.length) {
+          var zs = document.createElement("style");
+          zs.id = "sps-zap-css";
+          zs.textContent = zapped.join(",") + "{display:none!important}";
+          (document.head || document.documentElement).appendChild(zs);
+        }
+      } catch (e) {}
+      try {
+        var boost = localStorage.getItem("__sps_boost_" + host);
+        if (boost) {
+          var bs = document.createElement("style");
+          bs.id = "sps-boost-css";
+          bs.textContent = boost;
+          (document.head || document.documentElement).appendChild(bs);
+        }
+      } catch (e) {}
+    });
+  });
+
+
+  /* ───────── V51 Bank-Grade Security Hardening ───────── */
+  if (top && cfg.banking_shield !== false) safe(function () {
+    var BANK_KW = /(bank|banking|netbanking|paypal|stripe|razorpay|paytm|phonepe|gpay|chase|wellsfargo|citibank|bankofamerica|hsbc|barclays|hdfc|icici|sbi|axisbank|kotak)/i;
+    var REAL_BANKS = ["paypal.com","chase.com","bankofamerica.com","wellsfargo.com","citibank.com","stripe.com","razorpay.com","hdfcbank.com","icicibank.com","onlinesbi.sbi","sbi.co.in","axisbank.com","kotak.com","hsbc.com","barclays.co.uk"];
+    var isBank = BANK_KW.test(host);
+
+    // 1. IDN Punycode Homograph & Lookalike Phishing Guard
+    function lev(a, b) {
+      var m = a.length, n = b.length, dp = [], i, j;
+      for (i = 0; i <= m; i++) { dp[i] = [i]; }
+      for (j = 0; j <= n; j++) { dp[0][j] = j; }
+      for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) {
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      return dp[m][n];
+    }
+    var parts = host.split(".");
+    var reg = parts.length >= 2 ? parts.slice(-2).join(".") : host;
+    var looksFake = host.indexOf("xn--") >= 0 && isBank;
+    if (!looksFake && reg) {
+      for (var bi = 0; bi < REAL_BANKS.length; bi++) {
+        var rb = REAL_BANKS[bi];
+        if (reg !== rb && !host.endsWith("." + rb) && lev(reg, rb) <= 2) { looksFake = true; break; }
+      }
+    }
+    if (looksFake) {
+      addEventListener("DOMContentLoaded", function () {
+        if (document.getElementById("sps-bank-phish")) return;
+        var d = document.createElement("div"); d.id = "sps-bank-phish";
+        d.setAttribute("style", "all:initial;position:fixed;inset:0;z-index:2147483647;background:#7f1d1d;color:#fff;font:15px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px");
+        d.innerHTML = '<div style="max-width:520px"><h1 style="all:unset;display:block;font:700 24px system-ui;margin-bottom:10px">Possible Banking Lookalike Site</h1><p style="opacity:.9;line-height:1.5">This address (<b>' + host + '</b>) closely mimics a known banking or payment domain or uses deceptive Punycode. Do not enter passwords, OTPs, or card numbers.</p><button id="sbp-back" style="all:unset;cursor:pointer;background:#fff;color:#7f1d1d;padding:10px 18px;border-radius:10px;font-weight:700;margin-right:8px">Go Back Safely</button><button id="sbp-go" style="all:unset;cursor:pointer;opacity:.8;text-decoration:underline;padding:10px">Proceed Anyway</button></div>';
+        document.documentElement.appendChild(d);
+        d.querySelector("#sbp-back").onclick = function () { if (history.length > 1) history.back(); else location.href = "about:blank"; };
+        d.querySelector("#sbp-go").onclick = function () { d.remove(); };
+      });
+    }
+
+    // 2. Banking Session Hardening: block screen capture & protect sensitive inputs
+    if (isBank) {
+      if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+        navigator.mediaDevices.getDisplayMedia = nativeLike(function () {
+          return Promise.reject(new DOMException("Screen capture blocked by SPS Banking Shield", "NotAllowedError"));
+        }, "getDisplayMedia");
+      }
+      // Protect password / card inputs from paste-jacking
+      document.addEventListener("paste", function (e) {
+        var el = e.target;
+        if (el && el.tagName === "INPUT" && (el.type === "password" || /card|cvv|otp|pin/i.test((el.name || "") + (el.id || "")))) {
+          e.stopPropagation();
+        }
+      }, true);
+      // Show unobtrusive Bank-Safe Active badge
+      addEventListener("load", function () {
+        if (document.getElementById("sps-bank-badge")) return;
+        var b = document.createElement("div"); b.id = "sps-bank-badge";
+        b.textContent = "Bank-Safe Active";
+        b.setAttribute("style", "all:initial;position:fixed;bottom:14px;left:14px;z-index:2147483646;background:#14532d;color:#dcfce7;font:600 11.5px system-ui,sans-serif;padding:5px 11px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.25);pointer-events:none;opacity:.92");
+        (document.body || document.documentElement).appendChild(b);
+        setTimeout(function () { if (b.parentNode) b.style.opacity = "0.35"; }, 4500);
+      });
+    }
+  });
+
 })(__SPS_CFG__);
