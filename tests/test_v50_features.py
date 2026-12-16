@@ -326,7 +326,7 @@ def test_downloads_history_print_fixes():
     st = (ROOT / "cpp" / "shell_tools.cc").read_text(encoding="utf-8")
     assert 'active->internal == "print" && print_source_ > 0' in st
     ss = (ROOT / "cpp" / "shell_settings.cc").read_text(encoding="utf-8")
-    assert 'EmitTo(pb, "printArea"' in ss and 'name == "areaCancel"' in ss
+    assert 'EmitTo(pt->view, "printArea"' in ss and 'name == "areaCancel"' in ss
 
 
 

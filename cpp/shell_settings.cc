@@ -651,7 +651,7 @@ void Shell::OnPageCommand(CefRefPtr<CefBrowser> b, const std::string& name) {
       if (print_tab_id) {
         print_area_pending_ = false;
         ActivateTab(print_tab_id);
-        if (auto pb = BrowserOf(ById(print_tab_id))) EmitTo(pb, "printArea", JsonEscape(print_area_));
+        if (Tab* pt = ById(print_tab_id)) EmitTo(pt->view, "printArea", JsonEscape(print_area_));
       } else {
         OpenPrintTab();
       }
