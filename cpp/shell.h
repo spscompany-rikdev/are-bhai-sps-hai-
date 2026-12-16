@@ -210,6 +210,10 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool HasMultipleProfiles();                            // more than one profile exists
   CefRefPtr<CefBrowserView> overlay_view() { return overlay_view_; }
   void SetOverlayController(CefRefPtr<CefOverlayController> c) { overlay_ctrl_ = c; if (overlay_ctrl_) overlay_ctrl_->SetVisible(false); }
+  CefRefPtr<CefBrowserView> side_fly_view() { return side_fly_view_; }
+  void SetSideFlyController(CefRefPtr<CefOverlayController> c) { side_fly_ctrl_ = c; if (side_fly_ctrl_) side_fly_ctrl_->SetVisible(false); }
+  void ShowSideFlyout(bool on);
+  void ResizeSideFlyout();
   void ShowOverlay(const std::string& kind, const std::string& html, int x, int y, int w, int h, const std::string& align, bool focus, const std::string& cls = "");
   void ResizeOverlay(int w, int h);
   void HideOverlay(bool notify_chrome = true);
@@ -301,11 +305,11 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   int cdp_port_;
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> root_, body_, content_, devtools_panel_;
-  CefRefPtr<CefBrowserView> chrome_view_, overlay_view_, panel_view_, side_view_, status_view_, devtools_view_;
+  CefRefPtr<CefBrowserView> chrome_view_, overlay_view_, panel_view_, side_view_, side_fly_view_, status_view_, devtools_view_;
   int devtools_tab_id_ = 0;
-  CefRefPtr<CefOverlayController> overlay_ctrl_;
+  CefRefPtr<CefOverlayController> overlay_ctrl_, side_fly_ctrl_;
   CefRefPtr<CefBoxLayout> content_layout_;
-  bool sidebar_open_ = false, html_fs_ = false, close_confirmed_ = false;
+  bool sidebar_open_ = false, vert_pinned_ = false, side_fly_open_ = false, html_fs_ = false, close_confirmed_ = false;
   int split_id_ = 0, pending_close_id_ = 0;
   CefRefPtr<CefClient> client_;
   CefRefPtr<CefMessageRouterBrowserSide> router_;
@@ -355,6 +359,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void AutoGroup(Tab* t);
   void ApplyLayout();                      // side bar, status bar, focus mode, full screen, split view
   int SideWidth() const;
+  int SideExpandedWidth() const;
   void AddContentView(CefRefPtr<CefBrowserView> v);
   void OnHtmlFullscreen(CefRefPtr<CefBrowser> b, bool on);
   void OnLinkHover(const std::string& text);

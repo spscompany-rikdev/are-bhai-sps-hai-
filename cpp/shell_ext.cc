@@ -47,6 +47,9 @@ std::string RandomHex(int n) {
 const char* kPopupShim = R"SHIM((function () {
   if (window.__spsShim) return; window.__spsShim = 1;
   var ID = @ID@, MAN = @MAN@, MSG = @MSG@, BASE = @BASE@, pending = {}, seq = 0, lastErr;
+  function memStore() { var m = {}; return { getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { m = {}; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; } }; }
+  try { void window.localStorage.length; } catch (e) { try { Object.defineProperty(window, 'localStorage', { value: memStore(), configurable: true }); } catch (x) { } }
+  try { void window.sessionStorage.length; } catch (e) { try { Object.defineProperty(window, 'sessionStorage', { value: memStore(), configurable: true }); } catch (x) { } }
   function call(op, args) { return new Promise(function (res) { var n = ++seq; pending[n] = res; try { parent.postMessage({ sps: 1, id: ID, n: n, op: op, args: args || {} }, '*'); } catch (e) { res(undefined); } }); }
   addEventListener('message', function (e) { var d = e.data; if (d && d.spsr && pending[d.n]) { var f = pending[d.n]; delete pending[d.n]; f(d.v); } });
   function cb(p, f) { if (typeof f === 'function') { p.then(function (v) { try { f(v); } catch (e) { console.error(e); } }); return undefined; } return p; }
@@ -54,7 +57,7 @@ const char* kPopupShim = R"SHIM((function () {
   var changed = ev();
   function area(name) {
     return {
-      get: function (k, f) { if (typeof k === 'function') { f = k; k = null; } return cb(call('stGet', { area: name, keys: k === undefined ? null : k }), f); },
+      get: function (k, f) { if (typeof k === 'function') { f = k; k = null; } return cb(call('stGet', { area: name, keys: k === undefined ? null : k }).then(function (v) { return (v && typeof v === 'object') ? v : {}; }), f); },
       set: function (o, f) { return cb(call('stSet', { area: name, items: o }).then(function (ch) { if (ch) changed._fire(ch, name); }), f); },
       remove: function (k, f) { return cb(call('stRemove', { area: name, keys: k }), f); },
       clear: function (f) { return cb(call('stClear', { area: name }), f); },
@@ -79,24 +82,24 @@ const char* kPopupShim = R"SHIM((function () {
       onMessage: ev(), onConnect: ev(), onInstalled: ev(), onStartup: ev(), onMessageExternal: ev(),
       connect: function () { return { postMessage: function () { }, disconnect: function () { }, onMessage: ev(), onDisconnect: ev(), name: '' }; },
       openOptionsPage: function (f) { return cb(call('options'), f); }, getPlatformInfo: function (f) { return cb(Promise.resolve({ os: 'win', arch: 'x86-64' }), f); },
-      setUninstallURL: noop, reload: function () { location.reload(); }
+      setUninstallURL: noop, reload: function () { location.reload(); }, getContexts: function (o, f) { if (typeof o === 'function') { f = o; } return cb(Promise.resolve([]), f); }
     },
     storage: { local: area('local'), sync: area('sync'), session: area('session'), managed: area('managed'), onChanged: changed },
     i18n: { getMessage: msg, getUILanguage: function () { return navigator.language; }, getAcceptLanguages: function (f) { return cb(Promise.resolve([navigator.language]), f); }, detectLanguage: noop },
     tabs: {
-      query: function (q, f) { return cb(tabInfo(), f); }, get: function (id, f) { return cb(tabInfo().then(function (l) { return l[0]; }), f); }, getCurrent: function (f) { return cb(Promise.resolve(undefined), f); },
+      query: function (q, f) { return cb(tabInfo(), f); }, get: function (id, f) { return cb(tabInfo().then(function (l) { return l[0]; }), f); }, getCurrent: function (f) { return cb(Promise.resolve(undefined), f); }, getSelected: function (w, f) { if (typeof w === 'function') f = w; return cb(tabInfo().then(function (l) { return l[0]; }), f); }, detectLanguage: function (t, f) { if (typeof t === 'function') f = t; return cb(Promise.resolve('en'), f); }, executeScript: function (t, o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve([]), f); }, insertCSS: noop,
       create: function (o, f) { return cb(call('tabCreate', { url: o && o.url }), f); }, update: function (id, o, f) { if (typeof id === 'object') { o = id; } if (o && o.url) call('tabCreate', { url: o.url }); return cb(tabInfo().then(function (l) { return l[0]; }), f); },
       sendMessage: function () { var f = arguments[arguments.length - 1]; return cb(Promise.resolve(undefined), f); },
       onUpdated: ev(), onActivated: ev(), onRemoved: ev(), onCreated: ev(), reload: noop, remove: noop
     },
     windows: { getCurrent: function (f) { return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getAll: function (f) { return cb(Promise.resolve([{ id: 1 }]), f); }, create: function (o, f) { if (o && o.url) call('tabCreate', { url: o.url }); return cb(Promise.resolve({ id: 2 }), f); }, onFocusChanged: ev(), WINDOW_ID_NONE: -1 },
-    action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: noop, enable: noop, disable: noop, onClicked: ev() },
+    action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(''), f); }, getUserSettings: function (f) { return cb(Promise.resolve({ isOnToolbar: true }), f); }, enable: noop, disable: noop, onClicked: ev() },
     browserAction: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: noop, enable: noop, disable: noop, onClicked: ev() },
     pageAction: { setTitle: noop, setIcon: noop, setPopup: noop, show: noop, hide: noop, onClicked: ev() },
     permissions: { contains: function (p, f) { return cb(Promise.resolve(true), f); }, request: function (p, f) { return cb(Promise.resolve(true), f); }, getAll: function (f) { return cb(Promise.resolve({ permissions: [], origins: [] }), f); }, onAdded: ev(), onRemoved: ev() },
     scripting: { executeScript: function () { return Promise.resolve([]); }, insertCSS: noop, removeCSS: noop },
     extension: { getURL: function (p) { return BASE + String(p || '').replace(/^\//, ''); }, getBackgroundPage: function (f) { return cb(Promise.resolve(null), f); }, isAllowedIncognitoAccess: function (f) { return cb(Promise.resolve(false), f); } },
-    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); } },
+    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); }, getSessionRules: function (f) { return cb(Promise.resolve([]), f); }, isRegexSupported: function (r, f) { return cb(Promise.resolve({ isSupported: true }), f); } },
     webNavigation: { onCommitted: ev(), onCompleted: ev(), onBeforeNavigate: ev(), getAllFrames: function (o, f) { return cb(Promise.resolve([]), f); } },
     webRequest: { onBeforeRequest: ev(), onCompleted: ev(), onErrorOccurred: ev(), onHeadersReceived: ev(), onBeforeSendHeaders: ev() },
     alarms: { create: noop, clear: noop, get: noop, getAll: function (f) { return cb(Promise.resolve([]), f); }, onAlarm: ev() },
@@ -105,7 +108,12 @@ const char* kPopupShim = R"SHIM((function () {
     notifications: { create: noop, clear: noop, onClicked: ev() },
     cookies: { get: function (d, f) { return cb(Promise.resolve(null), f); }, getAll: function (d, f) { return cb(Promise.resolve([]), f); }, set: noop, remove: noop },
     idle: { queryState: function (s, f) { return cb(Promise.resolve('active'), f); }, onStateChanged: ev() },
-    management: { getSelf: function (f) { return cb(Promise.resolve({ id: ID, name: MAN.name, version: MAN.version }), f); } }
+    management: { getSelf: function (f) { return cb(Promise.resolve({ id: ID, name: MAN.name, version: MAN.version }), f); } },
+    sidePanel: { open: noop, setOptions: noop, setPanelBehavior: noop },
+    offscreen: { createDocument: noop, closeDocument: noop, hasDocument: function (f) { return cb(Promise.resolve(false), f); } },
+    browsingData: { remove: noop },
+    power: { requestKeepAwake: noop, releaseKeepAwake: noop },
+    privacy: { network: {}, services: {}, websites: {} }
   };
   window.chrome = chrome; window.browser = chrome;
   window.close = function () { call('close'); };
@@ -622,22 +630,54 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     if (man->HasKey("default_locale") && man->GetType("default_locale") == VTYPE_STRING) locale = man->GetString("default_locale");
     html = LocalizeAll(dir, html, locale);
     std::string msgs = ReadAll(dir + "/_locales/" + locale + "/messages.json", 1u << 20);
+    for (const char* fb : {"en", "en_US", "en_GB"}) { if (msgs.empty()) msgs = ReadAll(dir + "/_locales/" + std::string(fb) + "/messages.json", 1u << 20); }
     if (msgs.empty()) msgs = "{}";
     CefRefPtr<CefValue> chk = CefParseJSON(msgs, JSON_PARSER_RFC);
     if (!chk || chk->GetType() != VTYPE_DICTIONARY) msgs = "{}";
+    const std::string root_base = FileUrlOf(dir) + "/";
     std::string shim = kPopupShim;
     auto put = [&](const char* k, const std::string& v) { const size_t at = shim.find(k); if (at != std::string::npos) shim.replace(at, strlen(k), v); };
     put("@ID@", JsonEscape(id));
     put("@MAN@", CefWriteJSON(mv, JSON_WRITER_DEFAULT).ToString());
     put("@MSG@", msgs);
-    put("@BASE@", JsonEscape(FileUrlOf(dir) + "/"));
+    put("@BASE@", JsonEscape(root_base));
     std::ofstream(dir + "/__sps_shim.js", std::ios::binary | std::ios::trunc) << shim;
-    const std::string tag = "<script src=\"" + FileUrlOf(dir + "/__sps_shim.js") + "\"></script>";
+    // Strip restrictive <meta http-equiv="Content-Security-Policy"> tags that can block local shim/assets on file://
+    {
+      std::string low = Lower(html);
+      size_t pos = 0;
+      while ((pos = low.find("content-security-policy", pos)) != std::string::npos) {
+        const size_t open = low.rfind("<meta", pos);
+        const size_t close = low.find('>', pos);
+        if (open != std::string::npos && close != std::string::npos && (pos - open) < 200) {
+          html.erase(open, close - open + 1);
+          low.erase(open, close - open + 1);
+          pos = open;
+        } else {
+          pos += 23;
+        }
+      }
+    }
+    // Rewrite root-relative asset URLs (src="/...", href="/...") to the extension root directory
+    for (const std::string& attr : {std::string("src=\""), std::string("href=\""), std::string("src='"), std::string("href='")}) {
+      size_t pos = 0;
+      while ((pos = html.find(attr, pos)) != std::string::npos) {
+        const size_t v = pos + attr.size();
+        if (v < html.size() && html[v] == '/' && (v + 1 >= html.size() || html[v + 1] != '/')) {
+          html.replace(v, 1, root_base);
+          pos = v + root_base.size();
+        } else {
+          pos = v;
+        }
+      }
+    }
+    const size_t slash = page.rfind('/');
+    const std::string page_base = FileUrlOf(slash == std::string::npos ? dir : dir + "/" + page.substr(0, slash)) + "/";
+    const std::string tag = "<script src=\"" + FileUrlOf(dir + "/__sps_shim.js") + "\"></script><base href=\"" + page_base + "\">";
     size_t at = std::string::npos;
     { std::string low = Lower(html); const size_t h = low.find("<head"); if (h != std::string::npos) { const size_t e = low.find('>', h); if (e != std::string::npos) at = e + 1; } }
     if (at == std::string::npos) at = 0;
     html.insert(at, tag);
-    const size_t slash = page.rfind('/');
     const std::string wrap = (slash == std::string::npos ? "" : page.substr(0, slash + 1)) + "__sps_page.html";
     std::ofstream(dir + "/" + wrap, std::ios::binary | std::ios::trunc) << html;
     std::string name = id;

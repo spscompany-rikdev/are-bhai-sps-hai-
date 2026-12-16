@@ -30,9 +30,13 @@ void Shell::AddContentView(CefRefPtr<CefBrowserView> v) {
   if (content_layout_) content_layout_->SetFlexForView(v, 1);   // two visible views (split view) share the width
 }
 
-int Shell::SideWidth() const {
+int Shell::SideExpandedWidth() const {
   const double w = const_cast<Shell*>(this)->SettingNum("sidebar_width");
   return static_cast<int>(std::max(160.0, std::min(600.0, w > 0 ? w : 230.0)));
+}
+int Shell::SideWidth() const {
+  if (const_cast<Shell*>(this)->SettingBool("vertical_tabs") && !vert_pinned_ && !sidebar_open_) return 54;
+  return SideExpandedWidth();
 }
 
 // One place decides what is visible.  Called after any change of: settings, full screen, focus mode, panel, split view.
@@ -55,6 +59,8 @@ void Shell::ApplyLayout() {
   root_->Layout();
   if (content_) content_->Layout();
   if (overlay_open_) ResizeOverlay(ov_w_, ov_h_);
+  if (!side || vert_pinned_ || !SettingBool("vertical_tabs")) ShowSideFlyout(false);
+  else if (side_fly_open_) ResizeSideFlyout();
   PushState();
 }
 
@@ -152,6 +158,8 @@ bool Shell::HandleUiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
   auto ok = [&](const std::string& body = "{}") { cb->Success(body); return true; };
   if (cmd == "focusMode") { ToggleFocusMode(); return ok(); }
   if (cmd == "sidebarToggle") { sidebar_open_ = !sidebar_open_; ApplyLayout(); return ok(); }
+  if (cmd == "sideHover") { ShowSideFlyout(m->HasKey("on") && m->GetBool("on")); return ok(); }
+  if (cmd == "sidePin") { vert_pinned_ = !vert_pinned_; if (vert_pinned_) ShowSideFlyout(false); ApplyLayout(); return ok(); }
   if (cmd == "splitView") { SetSplit(m->GetType("id") == VTYPE_INT ? m->GetInt("id") : 0); return ok(); }
   if (cmd == "closeDuplicates") {   // same address twice: keep one (the active one when close_duplicate_keep_active is on)
     std::map<std::string, std::vector<int>> by;

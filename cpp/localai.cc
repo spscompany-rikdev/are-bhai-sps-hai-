@@ -111,7 +111,8 @@ bool SpawnProc(const std::vector<std::string>& argv, const std::string& log, lon
     std::vector<char*> av; for (auto& a : argv) av.push_back(const_cast<char*>(a.c_str())); av.push_back(nullptr);
     execv(av[0], av.data()); _exit(127);
   }
-  if (out_pid) *out_pid = pid; if (out_handle) *out_handle = nullptr;
+  if (out_pid) *out_pid = pid;
+  if (out_handle) *out_handle = nullptr;
 #endif
   return true;
 }
@@ -336,7 +337,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       "echo 'Checking latest llama.cpp release...'\n"
       "if [ \"$(uname -s)\" = Darwin ]; then if [ \"$arch\" = arm64 ]; then pat='bin-macos-arm64'; else pat='bin-macos-x64'; fi\n"
       "else if [ \"$arch\" = x86_64 ]; then pat='bin-ubuntu-x64'; else pat='bin-ubuntu-arm64'; fi; fi\n"
-      "url=$(curl -fsSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | grep browser_download_url | grep \"$pat\" | grep -E 'tar\.gz|zip' | head -1 | cut -d'\"' -f4)\n"
+      "url=$(curl -fsSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | grep browser_download_url | grep \"$pat\" | grep -E 'tar\\.gz|zip' | head -1 | cut -d'\"' -f4)\n"
       "[ -n \"$url\" ] || { echo 'No compatible llama.cpp build found in the latest release.'; exit 1; }\n"
       "echo \"Downloading $(basename \"$url\")...\"\n"
       "t=$(mktemp -d); curl -fsSL \"$url\" -o \"$t/pkg\"; mkdir \"$t/x\"\n"

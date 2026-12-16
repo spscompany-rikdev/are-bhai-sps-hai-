@@ -560,6 +560,7 @@ void Shell::OnSettingChangedLocal(const std::string& key) {
     EmitTo(chrome_view_, "settings", sj);
     if (overlay_ready_) EmitTo(overlay_view_, "settings", sj);
     EmitTo(side_view_, "settings", sj);
+    if (side_fly_view_) EmitTo(side_fly_view_, "settings", sj);
     EmitTo(status_view_, "settings", sj);
     if (panel_open_ && panel_ready_) EmitTo(panel_view_, "settings", sj);
   }

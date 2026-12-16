@@ -10,6 +10,7 @@
 #include "include/base/cef_callback.h"
 #include "include/cef_app.h"
 #include "include/cef_parser.h"
+#include "include/cef_request_context_handler.h"
 #include "include/cef_task.h"
 #include "include/cef_version.h"
 #include "include/views/cef_box_layout.h"
@@ -158,6 +159,9 @@ class WindowDel : public CefWindowDelegate {
     for (const auto& k : keys) w->SetAccelerator(k.cmd, k.key, k.shift, k.ctrl, k.alt, true);
     if (auto ov = shell_->overlay_view()) {
       shell_->SetOverlayController(w->AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, true));
+    }
+    if (auto sf = shell_->side_fly_view()) {
+      shell_->SetSideFlyController(w->AddOverlayView(sf, CEF_DOCKING_MODE_CUSTOM, false));
     }
     w->Show();
     shell_->Start();
@@ -569,6 +573,19 @@ void Shell::SetWindow(CefRefPtr<CefWindow> w) {
   if (!png.empty() && icon->AddPNG(1.0f, png.data(), png.size())) { w->SetWindowIcon(icon); w->SetWindowAppIcon(icon); }
 }
 
+class OverlayContextHandler : public CefRequestContextHandler {
+ public:
+  void OnRequestContextInitialized(CefRefPtr<CefRequestContext> ctx) override {
+    if (!ctx) return;
+    CefString err;
+    auto b = [](bool v) { auto x = CefValue::Create(); x->SetBool(v); return x; };
+    ctx->SetPreference("webkit.webprefs.allow_file_access_from_file_urls", b(true), err);
+    ctx->SetPreference("webkit.webprefs.allow_universal_access_from_file_urls", b(true), err);
+    ctx->SetPreference("webkit.webprefs.local_storage_enabled", b(true), err);
+  }
+  IMPLEMENT_REFCOUNTING(OverlayContextHandler);
+};
+
 void Shell::Create() {
   CEF_REQUIRE_UI_THREAD();
   g_shells.push_back(this);
@@ -584,10 +601,14 @@ void Shell::Create() {
   CefBrowserSettings bs;
   bs.background_color = CefColorSetARGB(255, 233, 236, 242);
   chrome_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "chrome.html", bs, nullptr, nullptr, new UiViewDel(this, 100, 90, true));
-  overlay_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "overlay.html", bs, nullptr, nullptr, new UiViewDel(this, 400, 400));
+  CefRequestContextSettings ov_rs;
+  CefRefPtr<CefRequestContext> ov_ctx = CefRequestContext::CreateContext(ov_rs, new OverlayContextHandler());
+  overlay_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "overlay.html", bs, nullptr, ov_ctx, new UiViewDel(this, 400, 400));
   overlay_view_->SetVisible(false);
   panel_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "panel.html", bs, nullptr, nullptr, new UiViewDel(this, 392, 100));
   side_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "side.html", bs, nullptr, nullptr, new UiViewDel(this, -1, 100));
+  side_fly_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "side.html#fly", bs, nullptr, nullptr, new UiViewDel(this, 230, 100));
+  side_fly_view_->SetVisible(false);
   status_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "status.html", bs, nullptr, nullptr, new UiViewDel(this, 100, 26));
   content_ = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings crow;
@@ -790,7 +811,7 @@ Shell::Tab* Shell::ByBrowser(CefRefPtr<CefBrowser> b) {
   return nullptr;
 }
 bool Shell::IsTrusted(CefRefPtr<CefBrowser> b) {
-  for (auto v : {chrome_view_, overlay_view_, panel_view_, side_view_, status_view_}) { auto ub = v ? v->GetBrowser() : nullptr; if (ub && b && ub->IsSame(b)) return true; }
+  for (auto v : {chrome_view_, overlay_view_, panel_view_, side_view_, side_fly_view_, status_view_}) { auto ub = v ? v->GetBrowser() : nullptr; if (ub && b && ub->IsSame(b)) return true; }
   return false;
 }
 
@@ -970,7 +991,7 @@ std::string Shell::StateJson() {
       for (size_t i = 0; i < bv->GetList()->GetSize(); ++i) if (bv->GetList()->GetDictionary(i)->GetString("url") == shown) bookmarked = true;
   }
   o << "\"nav\":{\"back\":" << (a && a->can_back ? "true" : "false") << ",\"fwd\":" << (a && a->can_fwd ? "true" : "false") << ",\"loading\":" << (a && a->loading ? "true" : "false")
-    << "},\"address\":" << JsonEscape(address) << ",\"bookmarked\":" << (bookmarked ? "true" : "false") << ",\"panel\":" << JsonEscape(panel_open_ ? panel_name_ : "") << ",\"blocked\":" << (a ? a->blocked : 0) << ",\"priv\":" << (a && a->priv ? "true" : "false")
+    << "},\"vertPinned\":" << (vert_pinned_ ? "true" : "false") << ",\"address\":" << JsonEscape(address) << ",\"bookmarked\":" << (bookmarked ? "true" : "false") << ",\"panel\":" << JsonEscape(panel_open_ ? panel_name_ : "") << ",\"blocked\":" << (a ? a->blocked : 0) << ",\"priv\":" << (a && a->priv ? "true" : "false")
     << ",\"lockdown\":" << (Setting("lockdown_mode", false) ? "true" : "false") << ",\"lockReason\":" << JsonEscape(Setting("lockdown_mode", false) && store_.Dict("settings")->HasKey("lockdown_reason") ? store_.Dict("settings")->GetString("lockdown_reason").ToString() : "")
     << ",\"siteBlocker\":" << (a && AdBlockEnabledFor(HostOf(a->url)) ? "true" : "false") << ",\"downloads\":" << downloads_.size() << ",\"chip\":";
   if (!notice_.empty()) {
@@ -1000,6 +1021,7 @@ void Shell::PushState() {
   EmitTo(chrome_view_, "state", s);
   if (overlay_ready_) EmitTo(overlay_view_, "state", s);
   EmitTo(side_view_, "state", s);
+  if (side_fly_view_) EmitTo(side_fly_view_, "state", s);
   EmitTo(status_view_, "state", s);
   if (panel_open_ && panel_ready_) EmitTo(panel_view_, "state", s);
   UpdateWindowTitle();
@@ -1356,7 +1378,7 @@ void Shell::OnWindowGone() {
   agent_.Stop();
   tabs_.clear();
   dev_pending_.clear();
-  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; overlay_view_ = nullptr; overlay_ctrl_ = nullptr; panel_view_ = nullptr; side_view_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
+  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; overlay_view_ = nullptr; overlay_ctrl_ = nullptr; panel_view_ = nullptr; side_view_ = nullptr; side_fly_view_ = nullptr; side_fly_ctrl_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
   if (last) { sync_pass_.assign(sync_pass_.size(), '\0'); CefQuitMessageLoop(); }
   else if (sibling_) CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> self) { g_keep.erase(std::remove(g_keep.begin(), g_keep.end(), self), g_keep.end()); }, CefRefPtr<Shell>(this)));
 }
@@ -1473,6 +1495,26 @@ void Shell::HideOverlay(bool notify_chrome) {
   if (overlay_view_) overlay_view_->SetVisible(false);
   EmitTo(overlay_view_, "overlayClear", "{}");
   if (notify_chrome && chrome_view_) EmitTo(chrome_view_, "overlayClosed", "{\"kind\":" + JsonEscape(k) + "}");
+}
+void Shell::ShowSideFlyout(bool on) {
+  if (!side_fly_ctrl_ || !side_fly_view_ || !root_ || !body_) return;
+  const bool allow = on && SettingBool("vertical_tabs") && SettingBool("sidebar_visible") && !vert_pinned_ && !sidebar_open_ && !app_mode_;
+  side_fly_open_ = allow;
+  if (allow) {
+    ResizeSideFlyout();
+    side_fly_ctrl_->SetVisible(true);
+    side_fly_view_->SetVisible(true);
+  } else {
+    side_fly_ctrl_->SetVisible(false);
+    side_fly_view_->SetVisible(false);
+  }
+}
+void Shell::ResizeSideFlyout() {
+  if (!side_fly_ctrl_ || !root_ || !body_) return;
+  const CefRect bb = body_->GetBounds();
+  const int w = SideExpandedWidth();
+  const int h = std::max(120, bb.height);
+  side_fly_ctrl_->SetBounds(CefRect(bb.x, bb.y, w, h));
 }
 void Shell::OpenPopupWindow(CefRefPtr<CefBrowserView> popup) {
   CefRefPtr<CefBrowser> b = popup->GetBrowser();

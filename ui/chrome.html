@@ -238,9 +238,10 @@ window.addEventListener("message",function(e){if(e.data&&e.data.spsmenu==="close
   else if(d.op==="stSet")sps.send("extStorage",{id:id,op:"set",area:a.area,items:a.items}).then(rep,function(){rep(null)});
   else if(d.op==="stRemove")sps.send("extStorage",{id:id,op:"remove",area:a.area,keys:a.keys}).then(rep,function(){rep(null)});
   else if(d.op==="stClear")sps.send("extStorage",{id:id,op:"clear",area:a.area}).then(rep,function(){rep(null)});
-  else if(d.op==="tabs"){var t=S.tabs.filter(function(y){return y.active})[0];rep(t?[{id:t.id,index:0,windowId:1,active:true,url:t.url,title:t.title,incognito:!!t.priv}]:[])}
+  else if(d.op==="tabs"){var t=S.tabs.filter(function(y){return y.active})[0];rep(t?[{id:t.id,index:0,windowId:1,active:true,url:t.url,title:t.title,incognito:!!t.priv,status:"complete"}]:[])}
   else if(d.op==="tabCreate"){if(a.url&&/^https?:/i.test(a.url))send("openUrl",{url:a.url});rep(null)}
   else if(d.op==="options"){var xo=EXT.filter(function(y){return y.id===id})[0];if(xo)openExtPop(xo,"options");rep(null)}
+  else if(d.op==="msg"){rep({})}
   else if(d.op==="close"){closeDrop();rep(null)}
   else rep(undefined)});
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(dropKind)closeDrop();else if($("find").classList.contains("on"))closeFind()}});

@@ -186,6 +186,30 @@ if (/mask|url\(/.test(css)) throw new Error('icons.css must not use masks or bit
     assert "fn teardown(&self, s: &mut State, keep_block: bool) -> Option<Tunnel>" in rm, "manager.rs teardown must return Option<Tunnel>"
     assert "if let Some(mut t) = old {" in rm and "t.stop();" in rm, "manager.rs must stop tunnel after dropping lock"
 
+
+
+def test_v55_ext_popup_and_vertical_tabs():
+    # 1. Extension popup: OverlayContextHandler + root-relative rewrite + CSP strip + localStorage polyfill + {} msg reply
+    sc = (ROOT / "cpp" / "shell.cc").read_text(encoding="utf-8")
+    for m in ["OverlayContextHandler", "allow_file_access_from_file_urls", "side_fly_view_", "ShowSideFlyout", "ResizeSideFlyout"]:
+        assert m in sc, f"shell.cc missing {m}"
+
+    se = (ROOT / "cpp" / "shell_ext.cc").read_text(encoding="utf-8")
+    for m in ["memStore()", "getContexts", "content-security-policy", "<base href=", "root_base"]:
+        assert m in se, f"shell_ext.cc missing {m}"
+
+    ov = (ROOT / "ui" / "overlay.html").read_text(encoding="utf-8")
+    assert 'else if(d.op==="msg"){rep({})}' in ov, "overlay.html must return {} for msg"
+
+    # 2. Vertical tabs: 54px compact rail + hover flyout + pin toggle
+    su = (ROOT / "cpp" / "shell_ui.cc").read_text(encoding="utf-8")
+    for m in ["SideExpandedWidth()", "return 54;", "sideHover", "sidePin"]:
+        assert m in su, f"shell_ui.cc missing {m}"
+
+    sd = (ROOT / "ui" / "side.html").read_text(encoding="utf-8")
+    for m in ["body.rail", "IS_FLY", "sideHover", "sidePin", "vertPinned"]:
+        assert m in sd, f"side.html missing {m}"
+
 if __name__ == "__main__":
     test_settings_generated()
     test_guard_shims()
@@ -195,4 +219,5 @@ if __name__ == "__main__":
     test_android_power_suite()
     test_v51_e2ee_and_banking()
     test_v54_icons_static_and_vpn_crash_fixes()
+    test_v55_ext_popup_and_vertical_tabs()
     print("OK all v50 free feature parity tests passed")
