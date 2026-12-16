@@ -457,7 +457,7 @@ $("url").addEventListener("keydown",function(e){
     r.onresult=function(ev){var t=ev.results[0][0].transcript;$("url").value=t;send("navigate",{text:t})};
     r.onerror=function(ev){send("notice",{text:"Voice search failed",tip:String(ev.error||"error"),bad:true})};
     r.onend=function(){mic.classList.remove("on")};try{r.start()}catch(e){mic.classList.remove("on")}}})();
-$("url").addEventListener("focus",function(){this.select()});
+$("url").addEventListener("focus",function(){if(dropKind!=="omni"&&!$("omni").classList.contains("editing"))this.select();else{var L=this.value.length;try{this.setSelectionRange(L,L)}catch(e){}}});
 sps.on("focusAddress",function(){$("url").focus();$("url").select()});
 document.addEventListener("click",function(e){if((dropKind==="tab"||dropKind==="group"||dropKind==="bulk")&&!e.target.closest("#drop"))closeDrop()});
 
@@ -972,58 +972,7 @@ sps.on("overlayAction",function(msg){
   }
   document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("button,.tab"))playUiSound(e.target.closest(".tab")?"tab":"click")},true);
 
-  // 1. Workspaces Bar
-  var WS_KEY="sps_workspaces_v50";
-  var wsState={cur:"Default",list:[{name:"Default",color:"#1a73e8"},{name:"Work",color:"#0f9d58"},{name:"Study",color:"#a142f4"},{name:"Personal",color:"#f4511e"}],tabWs:{}};
-  try{var savedWs=JSON.parse(localStorage.getItem(WS_KEY)||"null");if(savedWs&&savedWs.list)wsState=savedWs;}catch(e){}
-  function saveWs(){try{localStorage.setItem(WS_KEY,JSON.stringify(wsState))}catch(e){}}
-  function ensureWsBar(){
-    var U=window.SPS_UI||{};
-    var bar=$("sps-ws-bar");
-    if(U.workspaces_enabled===false){if(bar)bar.remove();return;}
-    if(!bar){
-      bar=document.createElement("div"); bar.id="sps-ws-bar";
-      bar.style.cssText="display:flex;align-items:center;gap:4px;padding:3px 10px;background:var(--bar);border-bottom:1px solid var(--line);font-size:12px;overflow-x:auto";
-      $("tabs").parentNode.insertBefore(bar,$("tabs"));
-    }
-    bar.innerHTML='<span style="opacity:.65;font-weight:600;margin-right:4px">Spaces:</span>'+
-      wsState.list.map(function(w){
-        var on=w.name===wsState.cur;
-        return '<button data-ws="'+esc(w.name)+'" style="border:1px solid '+(on?w.color:'var(--line)')+';background:'+(on?w.color:'transparent')+';color:'+(on?'#fff':'var(--fg)')+';border-radius:999px;padding:2px 9px;font:600 11.5px var(--font);cursor:pointer">'+esc(w.name)+'</button>';
-      }).join("")+
-      '<button id="sps-ws-add" title="Add Workspace" style="border:1px dashed var(--line);background:transparent;color:var(--fg);border-radius:999px;padding:2px 8px;font-size:11.5px;cursor:pointer">+ Space</button>'+
-      '<span style="flex:1"></span>'+
-      '<button id="sps-tile-btn" title="Multi-Pane Tab Tiling (2 / 3 / 4)" style="border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:6px;padding:2px 8px;font-size:11.5px;cursor:pointer">Tile View</button>'+
-      '<button id="sps-arch-btn" title="Archived Tabs" style="border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:6px;padding:2px 8px;font-size:11.5px;cursor:pointer">Archived (<span id="sps-arch-cnt">0</span>)</button>';
-    bar.querySelectorAll("[data-ws]").forEach(function(b){
-      b.onclick=function(){
-        wsState.cur=b.dataset.ws; saveWs(); ensureWsBar();
-        if(S.tabs){var first=S.tabs.filter(function(t){return (wsState.tabWs[t.id]||"Default")===wsState.cur})[0];if(first)send("activate",{id:first.id});}
-      };
-    });
-    var addB=$("sps-ws-add");
-    if(addB)addB.onclick=function(){
-      var nm=prompt("New Workspace name:","");
-      if(nm&&nm.trim()){wsState.list.push({name:nm.trim().slice(0,20),color:"#"+((Math.random()*0xffffff)|0).toString(16).padStart(6,"0")});wsState.cur=nm.trim().slice(0,20);saveWs();ensureWsBar();}
-    };
-    var tileB=$("sps-tile-btn");
-    if(tileB)tileB.onclick=function(){
-      openDrop("tile",'<div style="padding:12px"><b>Multi-Pane Tab Tiling</b><div style="font-size:12px;opacity:.75;margin:6px 0 10px">Tile open tabs side-by-side or in a grid:</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" data-tmode="2">2-Pane Split</button><button class="dlbtn" data-tmode="3">3-Pane Split</button><button class="dlbtn" data-tmode="4">4-Pane Grid</button><button class="dlbtn" data-tmode="1">Single View</button></div></div>',{width:320});
-      setTimeout(function(){document.querySelectorAll("[data-tmode]").forEach(function(tb){tb.onclick=function(){var n=+tb.dataset.tmode;send("setSetting",{key:"split_view_enabled",value:n>1});if(n>1&&S.tabs.length>1)send("splitView",{id:S.tabs[1]?S.tabs[1].id:0});closeDrop();};});},40);
-    };
-    var arch=JSON.parse(localStorage.getItem("sps_archived_tabs")||"[]");
-    var ac=$("sps-arch-cnt"); if(ac)ac.textContent=String(arch.length);
-    var archB=$("sps-arch-btn");
-    if(archB)archB.onclick=function(){
-      var list=JSON.parse(localStorage.getItem("sps_archived_tabs")||"[]");
-      var html='<div style="padding:12px;max-height:360px;overflow:auto"><b>Archived Tabs ('+list.length+')</b><div style="margin-top:8px">'+
-        (list.length?list.map(function(it,i){return '<div class="dlcard" style="display:flex;align-items:center;gap:8px"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(it.title||it.url)+'</span><button class="dlbtn" data-ar="'+i+'">Restore</button></div>';}).join(""):'<div style="opacity:.7">No archived tabs yet.</div>')+
-        '</div></div>';
-      openDrop("arch",html,{width:360});
-      setTimeout(function(){document.querySelectorAll("[data-ar]").forEach(function(rb){rb.onclick=function(){var idx=+rb.dataset.ar;var curL=JSON.parse(localStorage.getItem("sps_archived_tabs")||"[]");var item=curL.splice(idx,1)[0];localStorage.setItem("sps_archived_tabs",JSON.stringify(curL));if(item&&item.url)send("openInTab",{url:item.url});closeDrop();ensureWsBar();};});},40);
-    };
-  }
-  setTimeout(ensureWsBar,300);
+  var _wsb=$("sps-ws-bar");if(_wsb)_wsb.remove();
 
   // 2. Fire Button (DuckDuckGo-style animated data wipe)
   var fb=$("b-fire");

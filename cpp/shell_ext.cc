@@ -92,7 +92,7 @@ const char* kPopupShim = R"SHIM((function () {
       sendMessage: function () { var f = arguments[arguments.length - 1]; return cb(Promise.resolve(undefined), f); },
       onUpdated: ev(), onActivated: ev(), onRemoved: ev(), onCreated: ev(), reload: noop, remove: noop
     },
-    windows: { getCurrent: function (f) { return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getAll: function (f) { return cb(Promise.resolve([{ id: 1 }]), f); }, create: function (o, f) { if (o && o.url) call('tabCreate', { url: o.url }); return cb(Promise.resolve({ id: 2 }), f); }, onFocusChanged: ev(), WINDOW_ID_NONE: -1 },
+    windows: { getCurrent: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getLastFocused: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, get: function (id, o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getAll: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve([{ id: 1 }]), f); }, create: function (o, f) { if (o && o.url) call('tabCreate', { url: o.url }); return cb(Promise.resolve({ id: 2 }), f); }, onFocusChanged: ev(), WINDOW_ID_NONE: -1 },
     action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(''), f); }, getUserSettings: function (f) { return cb(Promise.resolve({ isOnToolbar: true }), f); }, enable: noop, disable: noop, onClicked: ev() },
     browserAction: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: noop, enable: noop, disable: noop, onClicked: ev() },
     pageAction: { setTitle: noop, setIcon: noop, setPopup: noop, show: noop, hide: noop, onClicked: ev() },
@@ -117,6 +117,33 @@ const char* kPopupShim = R"SHIM((function () {
   };
   window.chrome = chrome; window.browser = chrome;
   window.close = function () { call('close'); };
+  var errs = [];
+  window.addEventListener('error', function (e) { if (e && e.message) errs.push(e.message); });
+  window.addEventListener('unhandledrejection', function (e) { if (e && e.reason) errs.push(String(e.reason.message || e.reason)); });
+  setTimeout(function () {
+    try {
+      var b = document.body;
+      if (!b) return;
+      var txt = (b.innerText || '').trim();
+      var vis = b.querySelectorAll('img,svg,canvas,input,button,a,select,textarea').length;
+      if (!txt && vis === 0) {
+        var opts = (MAN.options_ui && MAN.options_ui.page) || MAN.options_page || '';
+        b.style.cssText = 'margin:0;padding:18px;font:13.5px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:#f8fafc;color:#0f172a';
+        b.innerHTML = '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px">' +
+          '<div style="font-weight:700;font-size:15px;margin-bottom:4px">' + String(MAN.name || ID).replace(/</g, '&lt;') + '</div>' +
+          '<div style="font-size:12px;color:#64748b;margin-bottom:10px">v' + String(MAN.version || '1.0').replace(/</g, '&lt;') + '</div>' +
+          '<div style="font-size:13px;color:#334155;margin-bottom:12px">' + (MAN.description ? String(MAN.description).replace(/</g, '&lt;') + '<br><br>' : '') +
+          'This extension popup requires a background service worker (Manifest V3) which SPS Browser isolates for security. Content scripts and ad/tracker rules remain active.</div>' +
+          (errs.length ? '<div style="font-size:11.5px;color:#b91c1c;background:#fef2f2;padding:8px;border-radius:8px;margin-bottom:12px">' + String(errs[0]).replace(/</g, '&lt;') + '</div>' : '') +
+          '<div style="display:flex;gap:8px">' +
+          (opts ? '<button id="__sps_opt" style="padding:7px 12px;border-radius:8px;border:0;background:#1a73e8;color:#fff;font-weight:600;cursor:pointer">Open Options</button>' : '') +
+          '<button id="__sps_rel" style="padding:7px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer">Reload</button>' +
+          '</div></div>';
+        var ob = document.getElementById('__sps_opt'); if (ob) ob.onclick = function () { call('options'); };
+        var rb = document.getElementById('__sps_rel'); if (rb) rb.onclick = function () { location.reload(); };
+      }
+    } catch (e) { }
+  }, 850);
 })();
 )SHIM";
 

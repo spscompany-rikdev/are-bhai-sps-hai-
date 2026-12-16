@@ -210,6 +210,20 @@ def test_v55_ext_popup_and_vertical_tabs():
     for m in ["body.rail", "IS_FLY", "sideHover", "sidePin", "vertPinned"]:
         assert m in sd, f"side.html missing {m}"
 
+
+
+def test_v57_chrome_bar_omni_and_llama():
+    ch = (ROOT / "ui" / "chrome.html").read_text(encoding="utf-8")
+    assert "Spaces:</span>" not in ch, "chrome.html must not render the extra top Spaces bar"
+    assert 'dropKind!=="omni"&&!$("omni").classList.contains("editing")' in ch, "chrome.html must not re-select #url while typing in omnibox"
+
+    la = (ROOT / "cpp" / "localai.cc").read_text(encoding="utf-8")
+    assert r"tar\\.gz|zip" in la, "localai.cc must escape \\. in Linux regex"
+    assert "curl.exe -fSL" in la, "localai.cc Windows installer should include curl.exe fallback"
+
+    se = (ROOT / "cpp" / "shell_ext.cc").read_text(encoding="utf-8")
+    assert "__sps_opt" in se and "getLastFocused" in se, "shell_ext.cc missing blank-popup fallback or getLastFocused"
+
 if __name__ == "__main__":
     test_settings_generated()
     test_guard_shims()
@@ -220,4 +234,5 @@ if __name__ == "__main__":
     test_v51_e2ee_and_banking()
     test_v54_icons_static_and_vpn_crash_fixes()
     test_v55_ext_popup_and_vertical_tabs()
+    test_v57_chrome_bar_omni_and_llama()
     print("OK all v50 free feature parity tests passed")

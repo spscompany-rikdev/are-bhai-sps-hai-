@@ -300,11 +300,12 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     std::vector<std::string> argv;
 #if defined(_WIN32)
     script =
-      "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12\r\n"
+      "$ErrorActionPreference='Stop'; try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12 -bor 3072 } catch { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12 }\r\n"
+      "try {\r\n"
       "$dest='" + PsQuote(dest) + "'; $arm=($env:PROCESSOR_ARCHITECTURE -eq 'ARM64'); $tmp=Join-Path $env:TEMP 'sps_llama'; Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null\r\n"
       "Write-Output 'Checking latest llama.cpp release...'\r\n"
       "$url=''; $name=''\r\n"
-      "$pats=if($arm){@('*-bin-win-cpu-arm64.zip','*-bin-win-arm64*.zip','*-bin-win-*arm64*.zip')}else{@('*-bin-win-cpu-x64.zip','*-bin-win-avx2-x64.zip','*-bin-win-vulkan-x64.zip','*-bin-win-noavx-x64.zip','*-bin-win-*x64*.zip')}\r\n"
+      "$pats=if($arm){@('*-bin-win-cpu-arm64.zip','*-bin-win-arm64*.zip','*-bin-win-*arm64*.zip','*win*arm64*.zip')}else{@('*-bin-win-cpu-x64.zip','*-bin-win-avx2-x64.zip','*-bin-win-vulkan-x64.zip','*-bin-win-noavx-x64.zip','*-bin-win-*x64*.zip','*win*x64*.zip','*win64*.zip')}\r\n"
       "try {\r\n"
       "  $r=Invoke-RestMethod 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest' -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 25\r\n"
       "  foreach($pat in $pats){ $a=$r.assets | Where-Object { $_.name -like $pat -and $_.name -notlike '*cudart*' -and $_.name -notlike '*sycl*' } | Select-Object -First 1; if($a){ $url=$a.browser_download_url; $name=$a.name; break } }\r\n"
@@ -313,21 +314,26 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       "  $resp=Invoke-WebRequest 'https://github.com/ggml-org/llama.cpp/releases/latest' -MaximumRedirection 5 -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 25\r\n"
       "  $tag=($resp.BaseResponse.ResponseUri.AbsolutePath -split '/')[-1]\r\n"
       "  $exp=Invoke-WebRequest ('https://github.com/ggml-org/llama.cpp/releases/expanded_assets/' + $tag) -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 25\r\n"
-      "  $links=[regex]::Matches($exp.Content,'href=\"([^\"]+\.zip)\"') | ForEach-Object { $_.Groups[1].Value }\r\n"
+      "  $links=[regex]::Matches($exp.Content,'href=\"([^\"]+\\.zip)\"') | ForEach-Object { $_.Groups[1].Value }\r\n"
       "  foreach($pat in $pats){ $rx='^' + [regex]::Escape($pat).Replace('\\*','.*') + '$'; $m=$links | Where-Object { ($_.Split('/')[-1]) -match $rx -and $_ -notmatch 'cudart|sycl' } | Select-Object -First 1; if($m){ $url=if($m -match '^http'){$m}else{'https://github.com'+$m}; $name=$m.Split('/')[-1]; break } }\r\n"
       "}\r\n"
       "if(-not $url){ throw 'No compatible llama.cpp Windows build found in the latest release.' }\r\n"
       "Write-Output ('Downloading ' + $name + '...')\r\n"
-      "$zip=Join-Path $tmp 'e.zip'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest $url -OutFile $zip -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 300\r\n"
+      "$zip=Join-Path $tmp 'e.zip'; $ProgressPreference='SilentlyContinue'\r\n"
+      "try { Invoke-WebRequest $url -OutFile $zip -UseBasicParsing -Headers @{'User-Agent'='SPS-Browser'} -TimeoutSec 300 } catch { if(Get-Command curl.exe -ErrorAction SilentlyContinue){ & curl.exe -fSL --retry 2 $url -o $zip; if($LASTEXITCODE -ne 0){ throw 'Download failed' } } else { throw } }\r\n"
       "Write-Output 'Extracting llama.cpp...'\r\n"
       "Expand-Archive -Force $zip (Join-Path $tmp 'x'); $f=Get-ChildItem -Recurse (Join-Path $tmp 'x') -Filter llama-server.exe | Select-Object -First 1\r\n"
+      "if(-not $f){ $f=Get-ChildItem -Recurse (Join-Path $tmp 'x') -Filter server.exe | Select-Object -First 1 }\r\n"
       "if(-not $f){ throw 'llama-server.exe was not found in the downloaded archive.' }\r\n"
       "Write-Output 'Installing llama-server and runtime libraries...'\r\n"
-      "Copy-Item -Force -Recurse (Join-Path $f.Directory.FullName '*') (Join-Path $dest 'bin')\r\n"
-      "$installed=Join-Path (Join-Path $dest 'bin') 'llama-server.exe'\r\n"
+      "$binDir=Join-Path $dest 'bin'; New-Item -ItemType Directory -Force $binDir | Out-Null\r\n"
+      "Copy-Item -Force -Recurse (Join-Path $f.Directory.FullName '*') $binDir\r\n"
+      "if($f.Name -ne 'llama-server.exe'){ Copy-Item -Force $f.FullName (Join-Path $binDir 'llama-server.exe') }\r\n"
+      "$installed=Join-Path $binDir 'llama-server.exe'\r\n"
       "if(-not (Test-Path $installed) -or (Get-Item $installed).Length -lt 100000){ throw 'llama-server.exe verification failed.' }\r\n"
       "Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue\r\n"
-      "Write-Output 'llama.cpp installed and verified.'\r\n";
+      "Write-Output 'llama.cpp installed and verified.'\r\n"
+      "} catch { Write-Output ('ERROR: ' + $_.Exception.Message); exit 1 }\r\n";
     const std::string sf = dest + "/install_engine.ps1";
     { std::ofstream(sf, std::ios::binary | std::ios::trunc) << script; }
     argv = {"powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", sf};
