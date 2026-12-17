@@ -15,7 +15,7 @@ fn field(j: &str, key: &str) -> String {
     let pat = format!("\"{}\":", key);
     let i = j.find(&pat).unwrap_or_else(|| panic!("no {} in {}", key, j)) + pat.len();
     let rest = &j[i..];
-    let end = if rest.starts_with('"') { rest[1..].find('"').map(|e| e + 2).unwrap() } else { rest.find(|ch| ch == ',' || ch == '}').unwrap() };
+    let end = if let Some(s) = rest.strip_prefix('"') { s.find('"').map(|e| e + 2).unwrap() } else { rest.find([',', '}']).unwrap() };
     rest[..end].trim_matches('"').to_string()
 }
 

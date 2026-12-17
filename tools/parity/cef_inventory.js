@@ -4,4 +4,4 @@ const { chromium } = require('playwright'); const path=require('path'); const fs
  let p=await mk('chrome.html'); out.palette=await p.evaluate(()=>CMDS.map(c=>c[0]));
  p=await mk('panel.html'); out.panelRows=await p.evaluate(()=>{const t=document.body.innerHTML;return [...t.matchAll(/<b>([^<]{3,60})<\/b>|class="t">([^<]{3,60})</g)].map(m=>m[1]||m[2])});
  out.panelText=await p.evaluate(()=>document.body.innerText);
- fs.writeFileSync(path.join(require('os').tmpdir(),'cef_runtime_'+process.pid+'.json'),JSON.stringify(out,null,1));console.log(out.palette.length);await b.close()})()
+ const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'sps-cef-inv-'));fs.writeFileSync(path.join(dir,'cef_runtime.json'),JSON.stringify(out,null,1));console.log(out.palette.length);await b.close()})()

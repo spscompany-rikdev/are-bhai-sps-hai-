@@ -44,16 +44,24 @@ def ai_chat(messages, page, url):
         raise RuntimeError("Could not reach the AI service at %s (%s). Is Ollama running, or is the address correct?" % (base, getattr(e, "reason", e)))
 
 
+_SCRIPT_NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
+
+
 def run_script(name):
-    if not isinstance(name, str) or len(name) > 128 or not re.fullmatch(r"[A-Za-z0-9_.-]+\.py", name):
+    if not isinstance(name, str) or not (4 <= len(name) <= 128) or not name.endswith(".py"):
         raise ValueError("bad script name")
-    if ".." in name or name != os.path.basename(name):
+    if ".." in name or name != os.path.basename(name) or any(ch not in _SCRIPT_NAME_CHARS for ch in name):
         raise ValueError("bad script name")
     base = os.path.realpath(scripts_dir())
-    allowed = {f for f in os.listdir(base) if f.endswith(".py") and os.path.isfile(os.path.join(base, f))}
-    if name not in allowed:
+    # Match strictly against directory entries so no caller-supplied string flows into subprocess.
+    entry = None
+    for f in os.listdir(base):
+        if f == name and f.endswith(".py") and os.path.isfile(os.path.join(base, f)):
+            entry = f
+            break
+    if entry is None:
         raise ValueError("script not found")
-    path = os.path.realpath(os.path.join(base, name))
+    path = os.path.realpath(os.path.join(base, entry))
     if not path.startswith(base + os.sep) or not os.path.isfile(path):
         raise ValueError("script not found")
     cmd = [sys.executable, "--run", path] if getattr(sys, "frozen", False) else [sys.executable, "-m", "sps_agent", "--run", path]

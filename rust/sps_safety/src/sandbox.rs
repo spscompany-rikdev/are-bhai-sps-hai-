@@ -243,7 +243,7 @@ mod tests {
             assert_eq!(ins(0), (0x20, 0, 0, 4));
             assert_eq!(ins(n - 2).3, RET_ALLOW);
             assert_eq!(ins(n - 1).3, RET_EPERM);
-            for i in 0..n { let (code, jt, jf, _) = ins(i); if code & 7 == 5 { assert!(i + 1 + jt as usize < n && i + 1 + jf as usize < n, "jump out of range at {}", i); } }
+            for i in 0..n { let (code, jt, jf, _) = ins(i); if code & 7 == 5 { assert!(i + 1 + (jt as usize) < n && i + 1 + (jf as usize) < n, "jump out of range at {}", i); } }
             let nrs: Vec<u32> = (0..n).filter(|&i| ins(i).0 == 0x15).map(|i| ins(i).3).collect();
             let expect_ptrace = if arch == "x86_64" { 101 } else { 117 };
             assert_eq!(nrs.contains(&expect_ptrace), lvl >= 2, "ptrace only in strict level");
