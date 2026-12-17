@@ -39,7 +39,7 @@ label.f{display:block;font-size:12.5px;color:var(--mut);margin:12px 0 5px}
   <p class="sub">Install extensions from the Chrome Web Store, add your own files, or write an extension right here.</p>
   <div class="tabs" role="tablist"><button class="tab on" data-p="list" role="tab">Installed</button><button class="tab" data-p="add" role="tab">Add</button><button class="tab" data-p="write" role="tab" id="tabw">Write your own</button></div>
 
-  <section class="pane on" id="p-list"><div class="row" style="margin-bottom:12px"><button class="b" id="upd"><span data-i="download" data-s="16"></span>Check for updates</button><span class="hint" id="updm" style="margin:0"></span></div><div id="list"></div></section>
+  <section class="pane on" id="p-list"><div class="row" style="margin-bottom:12px"><button class="b pri" id="storeopen2"><span data-i="external" data-s="16"></span>Get more extensions</button><button class="b" id="upd"><span data-i="download" data-s="16"></span>Check for updates</button><span class="hint" id="updm" style="margin:0"></span></div><div id="list"></div></section>
 
   <section class="pane" id="p-add">
     <div class="card"><h2>Chrome Web Store</h2>
@@ -154,6 +154,7 @@ function download(name, text) {
 
 // ---- add ----
 $("storeopen").addEventListener("click", function () { sps.send("openUrl", { url: "https://chromewebstore.google.com/" }); });
+if ($("storeopen2")) $("storeopen2").addEventListener("click", function () { sps.send("openUrl", { url: "https://chromewebstore.google.com/" }); });
 function installFrom(cmd, args, btn) {
   btn.disabled = true; toast("Working \u2026");
   return sps.send(cmd, args).then(function (r) { reply(r); btn.disabled = false; if (r && r.ok) load(); return r; }).catch(function () { btn.disabled = false; toast("That did not work.", true); });

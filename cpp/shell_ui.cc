@@ -31,10 +31,12 @@ void Shell::AddContentView(CefRefPtr<CefBrowserView> v) {
 }
 
 int Shell::SideExpandedWidth() const {
+  if (gone_) return 230;
   const double w = const_cast<Shell*>(this)->SettingNum("sidebar_width");
   return static_cast<int>(std::max(160.0, std::min(600.0, w > 0 ? w : 230.0)));
 }
 int Shell::SideWidth() const {
+  if (gone_) return 54;
   if (const_cast<Shell*>(this)->SettingBool("vertical_tabs") && !vert_pinned_ && !sidebar_open_) return 54;
   return SideExpandedWidth();
 }

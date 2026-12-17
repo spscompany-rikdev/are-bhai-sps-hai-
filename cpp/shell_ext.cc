@@ -50,6 +50,7 @@ const char* kPopupShim = R"SHIM((function () {
   function memStore() { var m = {}; return { getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { m = {}; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; } }; }
   try { void window.localStorage.length; } catch (e) { try { Object.defineProperty(window, 'localStorage', { value: memStore(), configurable: true }); } catch (x) { } }
   try { void window.sessionStorage.length; } catch (e) { try { Object.defineProperty(window, 'sessionStorage', { value: memStore(), configurable: true }); } catch (x) { } }
+  try { var _ps = history.pushState, _rs = history.replaceState; history.pushState = function () { try { return _ps.apply(history, arguments); } catch (e) { } }; history.replaceState = function () { try { return _rs.apply(history, arguments); } catch (e) { } }; } catch (e) { }
   function call(op, args) { return new Promise(function (res) { var n = ++seq; pending[n] = res; try { parent.postMessage({ sps: 1, id: ID, n: n, op: op, args: args || {} }, '*'); } catch (e) { res(undefined); } }); }
   addEventListener('message', function (e) { var d = e.data; if (d && d.spsr && pending[d.n]) { var f = pending[d.n]; delete pending[d.n]; f(d.v); } });
   function cb(p, f) { if (typeof f === 'function') { p.then(function (v) { try { f(v); } catch (e) { console.error(e); } }); return undefined; } return p; }
@@ -97,7 +98,7 @@ const char* kPopupShim = R"SHIM((function () {
         return port;
       },
       openOptionsPage: function (f) { return cb(call('options'), f); }, getPlatformInfo: function (f) { return cb(Promise.resolve({ os: 'win', arch: 'x86-64' }), f); },
-      setUninstallURL: noop, reload: function () { location.reload(); }, getContexts: function (o, f) { if (typeof o === 'function') { f = o; } return cb(Promise.resolve([]), f); }
+      setUninstallURL: noop, reload: function () { location.reload(); }, getContexts: function (o, f) { if (typeof o === 'function') { f = o; } return cb(Promise.resolve([]), f); }, onUpdateAvailable: ev(), onSuspend: ev(), requestUpdateCheck: function (f) { return cb(Promise.resolve({ status: 'no_update' }), f); }
     },
     storage: { local: area('local'), sync: area('sync'), session: area('session'), managed: area('managed'), onChanged: changed },
     i18n: { getMessage: msg, getUILanguage: function () { return navigator.language; }, getAcceptLanguages: function (f) { return cb(Promise.resolve([navigator.language]), f); }, detectLanguage: noop },
@@ -108,7 +109,7 @@ const char* kPopupShim = R"SHIM((function () {
       onUpdated: ev(), onActivated: ev(), onRemoved: ev(), onCreated: ev(), reload: noop, remove: noop
     },
     windows: { getCurrent: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getLastFocused: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, get: function (id, o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getAll: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve([{ id: 1 }]), f); }, create: function (o, f) { if (o && o.url) call('tabCreate', { url: o.url }); return cb(Promise.resolve({ id: 2 }), f); }, onFocusChanged: ev(), WINDOW_ID_NONE: -1 },
-    action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(''), f); }, getUserSettings: function (f) { return cb(Promise.resolve({ isOnToolbar: true }), f); }, enable: noop, disable: noop, onClicked: ev() },
+    action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getTitle: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve((MAN.action && MAN.action.default_title) || MAN.name || ''), f); }, getPopup: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve((MAN.action && MAN.action.default_popup) || ''), f); }, isEnabled: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(true), f); }, getBadgeText: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(''), f); }, getUserSettings: function (f) { return cb(Promise.resolve({ isOnToolbar: true }), f); }, enable: noop, disable: noop, onClicked: ev() },
     browserAction: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: noop, enable: noop, disable: noop, onClicked: ev() },
     pageAction: { setTitle: noop, setIcon: noop, setPopup: noop, show: noop, hide: noop, onClicked: ev() },
     permissions: { contains: function (p, f) { return cb(Promise.resolve(true), f); }, request: function (p, f) { return cb(Promise.resolve(true), f); }, getAll: function (f) { return cb(Promise.resolve({ permissions: [], origins: [] }), f); }, onAdded: ev(), onRemoved: ev() },
@@ -138,13 +139,15 @@ const char* kPopupShim = R"SHIM((function () {
   var errs = [];
   window.addEventListener('error', function (e) { if (e && e.message) errs.push(e.message); });
   window.addEventListener('unhandledrejection', function (e) { if (e && e.reason) errs.push(String(e.reason.message || e.reason)); });
-  setTimeout(function () {
+  if (!window.__spsBgFrame && location.pathname.indexOf('__sps_bg.html') < 0) setTimeout(function () {
     try {
+      if (document.readyState !== 'complete') return;
       var b = document.body;
       if (!b) return;
       var txt = (b.innerText || '').trim();
-      var vis = b.querySelectorAll('img,svg,canvas,input,button,a,select,textarea').length;
-      if (!txt && vis === 0) {
+      var vis = b.querySelectorAll('img,svg,canvas,input,button,a,select,textarea,iframe,video').length;
+      var rect = b.getBoundingClientRect ? b.getBoundingClientRect() : { height: 0 };
+      if (!txt && vis === 0 && (rect.height || 0) < 20) {
         var opts = (MAN.options_ui && MAN.options_ui.page) || MAN.options_page || '';
         b.style.cssText = 'margin:0;padding:18px;font:13.5px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:#f8fafc;color:#0f172a';
         b.innerHTML = '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px">' +
@@ -156,12 +159,14 @@ const char* kPopupShim = R"SHIM((function () {
           '<div style="display:flex;gap:8px">' +
           (opts ? '<button id="__sps_opt" style="padding:7px 12px;border-radius:8px;border:0;background:#1a73e8;color:#fff;font-weight:600;cursor:pointer">Open Options</button>' : '') +
           '<button id="__sps_rel" style="padding:7px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer">Reload</button>' +
+          '<button id="__sps_st" style="padding:7px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer">Get More Extensions</button>' +
           '</div></div>';
         var ob = document.getElementById('__sps_opt'); if (ob) ob.onclick = function () { call('options'); };
         var rb = document.getElementById('__sps_rel'); if (rb) rb.onclick = function () { location.reload(); };
+        var sb = document.getElementById('__sps_st'); if (sb) sb.onclick = function () { call('store'); };
       }
     } catch (e) { }
-  }, 850);
+  }, 3500);
 })();
 )SHIM";
 
@@ -660,7 +665,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     const std::string id = Str(m, "id");
     if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok(Msg("Extension not found.", false));
     const std::string dir = data_dir_ + "/extensions/" + id;
-    CefRefPtr<CefValue> mv = CefParseJSON(ReadAll(dir + "/manifest.json", 1u << 20), JSON_PARSER_RFC);
+    CefRefPtr<CefValue> mv = CefParseJSON(ReadAll(dir + "/manifest.json", 1u << 20), JSON_PARSER_ALLOW_TRAILING_COMMAS);
     if (!mv || mv->GetType() != VTYPE_DICTIONARY) return ok(Msg("This extension has no readable manifest.", false));
     CefRefPtr<CefDictionaryValue> man = mv->GetDictionary();
     const bool opt = Str(m, "page") == "options";
@@ -713,16 +718,21 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
         }
       }
     }
+    bool bg_module = false;
+    if (man->HasKey("background") && man->GetType("background") == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> bg = man->GetDictionary("background");
+      if (bg->HasKey("type") && bg->GetType("type") == VTYPE_STRING && bg->GetString("type").ToString() == "module") bg_module = true;
+    }
     if (!bg_scripts.empty()) {
-      std::string bgh = "<!doctype html><html><head><meta charset=utf-8><script src=\"__sps_shim.js\"></script>"
+      std::string bgh = "<!doctype html><html><head><meta charset=utf-8><script>window.__spsBgFrame=1;</script><script src=\"__sps_shim.js\"></script>"
                         "<script>window.self=window;window.importScripts=function(){};"
                         "if(window.parent&&window.parent!==window){window.chrome=window.parent.chrome;window.browser=window.parent.browser;"
                         "window.parent.__spsBgBus={dispatch:function(m,snd,cb){chrome.runtime.onMessage._l.forEach(function(fn){try{fn(m,snd,cb)}catch(e){}})},connect:function(p){chrome.runtime.onConnect._l.forEach(function(fn){try{fn(p)}catch(e){}})},portMsg:function(p,m){p.onMessage._fire(m)}};}"
                         "</script>";
-      for (const std::string& sc : bg_scripts) bgh += "<script src=\"" + sc + "\"></script>";
+      for (const std::string& sc : bg_scripts) bgh += std::string("<script ") + (bg_module ? "type=\"module\" " : "") + "src=\"" + sc + "\"></script>";
       bgh += "<script>try{chrome.runtime.onInstalled._fire({reason:'install'});chrome.runtime.onStartup._fire()}catch(e){}</script></head><body></body></html>";
       std::ofstream(dir + "/__sps_bg.html", std::ios::binary | std::ios::trunc) << bgh;
-      shim += "\n;(function(){try{var f=document.createElement('iframe');f.src='" + root_base + "__sps_bg.html';f.style.cssText='display:none;width:0;height:0;border:0';(document.documentElement||document.head).appendChild(f)}catch(e){}})();\n";
+      shim += "\n;(function(){try{if(window.__spsBgFrame||location.pathname.indexOf('__sps_bg.html')>=0)return;var f=document.createElement('iframe');f.src='" + root_base + "__sps_bg.html';f.style.cssText='display:none;width:0;height:0;border:0';(document.documentElement||document.head).appendChild(f)}catch(e){}})();\n";
     }
     std::ofstream(dir + "/__sps_shim.js", std::ios::binary | std::ios::trunc) << shim;
     // Strip restrictive <meta http-equiv="Content-Security-Policy"> tags that can block local shim/assets on file://

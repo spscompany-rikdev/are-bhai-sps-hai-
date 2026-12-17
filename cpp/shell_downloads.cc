@@ -291,19 +291,23 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
   static long long last_emit_ms = 0;
   if (ended || state_changed || now_ms - last_emit_ms >= 250) {
     last_emit_ms = now_ms;
-    std::ostringstream o;
-    o << "[";
-    for (size_t i = 0; i < downloads_.size(); ++i) {
-      const Dl& d = downloads_[i];
-      o << (i ? "," : "") << "{\"id\":" << d.id << ",\"name\":" << JsonEscape(d.name) << ",\"url\":" << JsonEscape(d.url) << ",\"state\":" << JsonEscape(d.state) << ",\"percent\":" << d.percent
-        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"speedBps\":" << d.speed_bps << ",\"etaSec\":" << d.eta_sec
-        << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
-    }
-    o << "]";
-    EmitTo(chrome_view_, "downloads", o.str());
-    if (panel_open_ && panel_name_ == "downloads") EmitTo(panel_view_, "downloads", o.str());
-    if (overlay_open_ && overlay_ready_) EmitTo(overlay_view_, "downloads", o.str());
+    EmitDownloads();
   }
+}
+
+void Shell::EmitDownloads() {
+  std::ostringstream o;
+  o << "[";
+  for (size_t i = 0; i < downloads_.size(); ++i) {
+    const Dl& d = downloads_[i];
+    o << (i ? "," : "") << "{\"id\":" << d.id << ",\"name\":" << JsonEscape(d.name) << ",\"url\":" << JsonEscape(d.url) << ",\"state\":" << JsonEscape(d.state) << ",\"percent\":" << d.percent
+      << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"speedBps\":" << d.speed_bps << ",\"etaSec\":" << d.eta_sec
+      << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
+  }
+  o << "]";
+  EmitTo(chrome_view_, "downloads", o.str());
+  if (panel_open_ && panel_name_ == "downloads") EmitTo(panel_view_, "downloads", o.str());
+  if (overlay_open_ && overlay_ready_) EmitTo(overlay_view_, "downloads", o.str());
 }
 
 // What happens when a file is saved and (if it was scanned) found clean.

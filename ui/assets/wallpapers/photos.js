@@ -30,5 +30,29 @@ window.SPS_PHOTOS=[
     ["https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1920&q=85","Morning Mist"],
     ["https://images.unsplash.com/photo-1465146344425-f00d5f5c8f07?auto=format&fit=crop&w=1920&q=85","Wildflowers"],
     ["https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?auto=format&fit=crop&w=1920&q=85","Pine Ridge"]
+  ]},
+  {id:"photo_space",title:"Space & Cosmos",items:[
+    ["https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=1920&q=85","Deep Nebula"],
+    ["https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1920&q=85","Earth Horizon"],
+    ["https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=1920&q=85","Orbital Glow"],
+    ["https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?auto=format&fit=crop&w=1920&q=85","Starfield Night"],
+    ["https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?auto=format&fit=crop&w=1920&q=85","Cosmic Dust"],
+    ["https://images.unsplash.com/photo-1444703686981-a3abbc4d4fe3?auto=format&fit=crop&w=1920&q=85","Night Sky"]
+  ]},
+  {id:"photo_minimal",title:"Minimalist & Aesthetic",items:[
+    ["https://images.unsplash.com/photo-1557683316-973673baf926?auto=format&fit=crop&w=1920&q=85","Violet Gradient"],
+    ["https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1920&q=85","Pastel Prism"],
+    ["https://images.unsplash.com/photo-1558591710-4b4a1ae0f04d?auto=format&fit=crop&w=1920&q=85","Marble Silk"],
+    ["https://images.unsplash.com/photo-1518640467707-6811f4a6ab73?auto=format&fit=crop&w=1920&q=85","Clean Horizon"],
+    ["https://images.unsplash.com/photo-1508739773434-c26b3d09e071?auto=format&fit=crop&w=1920&q=85","Dusk Reflection"],
+    ["https://images.unsplash.com/photo-1493246507139-91e8fad9978e?auto=format&fit=crop&w=1920&q=85","Serene Alpine"]
+  ]},
+  {id:"photo_seasons",title:"Mountains & Seasons",items:[
+    ["https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1920&q=85","Starry Summit"],
+    ["https://images.unsplash.com/photo-1454496522488-7a8e488e8606?auto=format&fit=crop&w=1920&q=85","Snowy Crest"],
+    ["https://images.unsplash.com/photo-1483728642387-6c3bdd6c93e5?auto=format&fit=crop&w=1920&q=85","Winter Ridge"],
+    ["https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=1920&q=85","Green Valley"],
+    ["https://images.unsplash.com/photo-1505765050516-f72dcac9c60e?auto=format&fit=crop&w=1920&q=85","Emerald Forest"],
+    ["https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1920&q=85","Golden Ridge"]
   ]}
 ];

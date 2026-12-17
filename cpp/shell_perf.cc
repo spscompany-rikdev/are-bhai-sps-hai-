@@ -161,6 +161,7 @@ void Shell::WatchdogRestart(const std::string& why) {
 }
 
 void Shell::PerfTick() {
+  if (gone_) return;
   const long long now = Now();
   MemoryWatchdog();
   Tab* act = ById(active_);
@@ -200,7 +201,7 @@ void Shell::PerfTick() {
       ping_pending_ = true; ping_tab_ = act->id; ping_sent_ms_ = now;
       const int id = act->id;
       Evaluate(act, "1", [this, id, now](bool good, const std::string&) {
-        if (!ping_pending_ || ping_tab_ != id) return;
+        if (gone_ || !ping_pending_ || ping_tab_ != id) return;
         ping_pending_ = false;
         const long long rtt = Now() - now;
         lag_strikes_ = good && rtt > 6000 ? lag_strikes_ + 1 : 0;

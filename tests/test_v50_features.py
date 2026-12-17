@@ -248,7 +248,7 @@ def test_v58_fixes():
     # 3. DevTools client_ non-null & DoClose guard
     sc = (ROOT / "cpp" / "shell.cc").read_text(encoding="utf-8")
     assert "ShowDevTools(CefWindowInfo(), client_, CefBrowserSettings(), CefPoint())" in sc, "shell.cc ShowDevTools must pass client_"
-    assert "|| !shell_->ByBrowser(b)" in sc, "shell.cc DoClose must guard non-tab browsers"
+    assert "if (shell_->IsDevToolsBrowser(b) || shell_->IsPopupWinBrowser(b)) return false; return !shell_->WindowCloseRequested();" in sc, "shell.cc DoClose must guard DevTools/popup browsers without closing main window on tab close"
 
     # 4. PiP & videoFullscreen with userGesture:true
     sp = (ROOT / "cpp" / "shell_perf.cc").read_text(encoding="utf-8")

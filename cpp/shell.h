@@ -346,7 +346,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   std::string target_for_;
   // shell_downloads.cc
   struct BigDl { CefRefPtr<CefBeforeDownloadCallback> cb; Dl dl; std::string path; bool ask = false; };
-  void DownloadBegin(BigDl b);                    // limits, location, queue; called once the download is allowed
+  void DownloadBegin(BigDl b);
+  void EmitDownloads();                    // limits, location, queue; called once the download is allowed
   void DownloadBigAnswer(const std::string& action);
   void FinishDownload(uint32_t id);               // after the scan: open folder / open file / start queued ones
   void ResumeQueued();

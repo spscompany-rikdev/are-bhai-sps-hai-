@@ -36,8 +36,9 @@ void Store::Load(const std::string& path) {
   CefRefPtr<CefValue> v = CefParseJSON(ss.str(), JSON_PARSER_RFC);
   if (v && v->GetType() == VTYPE_DICTIONARY) root_ = v->GetDictionary()->Copy(false);
 }
-CefRefPtr<CefValue> Store::Get(const std::string& key) { return root_->HasKey(key) ? root_->GetValue(key) : nullptr; }
+CefRefPtr<CefValue> Store::Get(const std::string& key) { if (!root_) root_ = CefDictionaryValue::Create(); return root_->HasKey(key) ? root_->GetValue(key) : nullptr; }
 bool Store::Set(const std::string& key, CefRefPtr<CefValue> v) {
+  if (!root_) root_ = CefDictionaryValue::Create();
   if (key.empty() || key.size() > 64) return false;
   if (CefWriteJSON(v, JSON_WRITER_DEFAULT).size() > 5 * 1024 * 1024) return false;
   root_->SetValue(key, v->Copy());
@@ -45,10 +46,12 @@ bool Store::Set(const std::string& key, CefRefPtr<CefValue> v) {
   return true;
 }
 CefRefPtr<CefDictionaryValue> Store::Dict(const std::string& key) {
+  if (!root_) root_ = CefDictionaryValue::Create();
   if (!root_->HasKey(key) || root_->GetType(key) != VTYPE_DICTIONARY) root_->SetDictionary(key, CefDictionaryValue::Create());
   return root_->GetDictionary(key);
 }
 void Store::Save() {
+  if (!root_) root_ = CefDictionaryValue::Create();
   CefRefPtr<CefValue> v = CefValue::Create();
   v->SetDictionary(root_);
   std::ofstream f(path_ + ".tmp", std::ios::binary | std::ios::trunc);
@@ -387,7 +390,7 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   }
   // A tab was closed (not the window): without this, the default (false) makes CEF send a close request to the whole window as soon as the tab is
   // ready to close - possibly seconds later, after the guard in CanCloseAll has expired - and the browser closes, freezes and crashes with every tab inside.
-  bool DoClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsDevToolsBrowser(b) || shell_->IsPopupWinBrowser(b) || !shell_->ByBrowser(b)) return false; return !shell_->WindowCloseRequested(); }
+  bool DoClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsDevToolsBrowser(b) || shell_->IsPopupWinBrowser(b)) return false; return !shell_->WindowCloseRequested(); }
   void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (shell_->IsDevToolsBrowser(b)) shell_->DevToolsClosed(b); if (shell_->IsPopupWinBrowser(b)) shell_->PopupBrowserClosed(b); if (auto r = shell_->router()) r->OnBeforeClose(b); }   // router_ is already gone when the window closed first (crash at every quit)
 
   void OnAddressChange(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, const CefString& url) override {
@@ -883,7 +886,7 @@ void Shell::ActivateTab(int id) {
 void Shell::DetachAndClose(CefRefPtr<CefBrowserView> view) {
   if (!view) return;
   CefRefPtr<CefBrowser> b = view->GetBrowser();
-  no_window_close_until_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 2000;
+  no_window_close_until_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 5000;
   if (content_) content_->RemoveChildView(view);
   if (b) b->GetHost()->CloseBrowser(true);
 }

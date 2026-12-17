@@ -227,7 +227,7 @@ sps.on("overlayClosed",function(){clearInterval(easyT);dropKind="";dropExtId="";
 function openExtPop(x,page){send("extPopup",{id:x.id,page:page||""}).then(function(r){
   if(!r||!r.ok){if(r&&r.none&&!page){xDrop([x]);return}xToast(r||{ok:false,message:"This extension has no page to show."});return}
   dropExtId=x.id;
-  openDrop("extpop","<span class=xph>"+esc(r.name||x.name||"")+"</span><div class=xpw><iframe id=xpf class=xpf src=\""+esc(r.url)+"\"></iframe></div><div class=xpm><button class=xmb data-a=xmore data-id=\""+esc(x.id)+"\">Manage</button></div>",{cls:"xp",align:"right",w:410,h:600,focus:true})})}
+  openDrop("extpop","<span class=xph>"+esc(r.name||x.name||"")+"</span><div class=xpw><iframe id=xpf class=xpf src=\""+esc(r.url)+"\"></iframe></div><div class=xpm style=\"display:flex;gap:8px;justify-content:flex-end\"><button class=xmb data-a=xget>Get more extensions</button><button class=xmb data-a=xmore data-id=\""+esc(x.id)+"\">Manage</button></div>",{cls:"xp",align:"right",w:410,h:600,focus:true})})}
 /* our own pages (settings, themes, help, ...) open as an overlay panel under the toolbar instead of a tab */
 sps.on("dropPage",function(r){if(!r||!r.url)return;
   openDrop("page","<span class=xph>"+esc(r.title||"")+"</span><div class=xpw><iframe class=xpf src=\""+esc(r.url)+"\"></iframe></div><div class=xpm><button class=xmb data-a=pgtab data-u=\""+esc(r.tab||"")+"\">Open in a tab</button><button class=xmb data-a=pgx>Close</button></div>",{cls:"xp",align:"center",w:900,h:680,focus:true})});
@@ -372,6 +372,7 @@ function dlStatusText(d){
 var dlLastList=[],dlDropSig="";
 function dlHtml(L){
   dlLastList=L||[];
+  dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
   var hasDone=dlLastList.some(function(d){return d.state!=="progress"&&d.state!=="paused"});
   var h='<div class="dlhead"><b>Downloads</b><button class="dlbtn" data-a="dlPanel" title="Open full Downloads manager">All downloads</button>'+(hasDone?'<button class="dlbtn" data-a="dlClear">Clear finished</button>':'')+'<button class="dlbtn" data-a="dlFolder" title="Open Downloads folder">'+icon("folder",14)+'</button></div>';
   if(!dlLastList.length)return h+'<div class="note">No downloads yet. Files you download appear here.</div>';
@@ -551,6 +552,7 @@ function xDrop(list){
       '<span class="xa">'+(run?b("xrun","play","Run on this page"):'')+(U.extOverflow===false?'':b("xpin","pin",pinned?"Unpin from the toolbar":"Pin to the toolbar",pinned?' on':''))+(x.custom?b("xedit","edit","Edit"):'')+b("xdel","trash","Remove")+
       '<button class="sw'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" data-a="xtog" data-id="'+esc(x.id)+'" data-on="'+(on?1:0)+'" title="'+(on?"Turn off":"Turn on")+'"><i></i></button></span></div>'}).join(""):
     '<div class="it" style="cursor:default"><span class="mut">No extensions yet. Add one from the Chrome Web Store, or write your own.</span></div>';
+  if(list.length<EXT.length)h+='<hr><div class="it" data-a="xall">'+icon("puzzle",16)+'<span>Show all '+EXT.length+' extensions</span></div>';
   h+='<hr><div class="it" data-a="xget">'+icon("external",16)+'<span>Get extensions from the Chrome Web Store</span></div><div class="it" data-a="xnew">'+icon("code",16)+'<span>Write your own extension</span></div><div class="it" data-a="xman">'+icon("gear",16)+'<span>Manage extensions</span></div>';
   openDrop("ext",h);
 }
@@ -604,6 +606,7 @@ $("drop").addEventListener("click",function(e){
   if(dropKind==="page"&&a.dataset.a==="pgx"){closeDrop();return}
   if(dropKind==="page"&&a.dataset.a==="pgtab"){var pu=a.dataset.u;closeDrop();if(pu)send("openInTab",{url:pu});return}
   if(dropKind==="extpop"&&a.dataset.a==="xmore"){e.preventDefault();var xm=EXT.filter(function(y){return y.id===a.dataset.id})[0];closeDrop();if(xm)xDrop([xm]);return}
+  if(dropKind==="extpop"&&a.dataset.a==="xget"){e.preventDefault();closeDrop();send("openUrl",{url:"https://chromewebstore.google.com/"});return}
   if(dropKind==="ext"&&a.dataset.a==="xopen"){e.preventDefault();var xo2=EXT.filter(function(y){return y.id===a.dataset.id})[0];closeDrop();if(xo2){if(xo2.enabled!==false&&!xo2.custom)openExtPop(xo2);else xDrop([xo2])}return}
   if(dropKind==="ext"){e.preventDefault();var id=a.dataset.id,U=window.SPS_UI||{},pin=(U.pinned||[]).slice(),act=a.dataset.a;
     if(act==="xtog")send("extToggle",{id:id,enabled:a.dataset.on!=="1"}).then(function(){loadExt();closeDrop()});
@@ -614,6 +617,7 @@ $("drop").addEventListener("click",function(e){
     else if(act==="xstore"){closeDrop();xToast({ok:true,message:"Adding the extension …"});send("extInstallStore",{text:a.dataset.u}).then(function(r){xToast(r);loadExt()})}
     else if(act==="xget"){closeDrop();send("openUrl",{url:"https://chromewebstore.google.com/"})}
     else if(act==="xnew"){closeDrop();send("navigate",{text:"sps://extensions#new"})}
+    else if(act==="xall"){closeDrop();xDrop(EXT)}
     else if(act==="xman"){closeDrop();send("navigate",{text:"sps://extensions"})}}
   if(dropKind==="tcount"&&a.dataset.a==="tgo"){closeDrop();send("activate",{id:+a.dataset.id})}
   if(dropKind==="custom"&&a.dataset.a==="ctog"){var tid=a.dataset.id,ix=HID.indexOf(tid);if(ix>=0)HID.splice(ix,1);else HID.push(tid);store.set("toolbar_hidden",HID);applyFlags();a.querySelector("input").checked=HID.indexOf(tid)<0}
@@ -937,8 +941,8 @@ sps.on("overlayAction",function(msg){
       return;
     }
     if(k==="fire"){
-      if(act==="fire-tab"){playUiSound("fire");closeDrop();send("clearSiteData",{});send("notice",{text:"Current tab data burned",tip:"",bad:false});}
-      else if(act==="fire-all"){playUiSound("fire");closeDrop();send("clearData",{history:true,downloads:true,forms:true,cookies:true,cache:true,range:"all"});send("notice",{text:"All browsing data burned",tip:"",bad:false});}
+      if(act==="fire-tab"){if(window.playUiSound)playUiSound("fire");closeDrop();send("clearSiteData",{});}
+      else if(act==="fire-all"){if(window.playUiSound)playUiSound("fire");closeDrop();send("clearData",{history:true,downloads:true,forms:true,cookies:true,cache:true,range:"all"}).then(function(){send("notice",{text:"All browsing data burned",tip:"",bad:false})});}
       else if(act==="fire-ephem"){closeDrop();send("newPrivate",{});}
       return;
     }
@@ -957,6 +961,7 @@ sps.on("overlayAction",function(msg){
     if(k==="page"&&act==="pgx"){closeDrop();return}
     if(k==="page"&&act==="pgtab"){var pu=ds.u;closeDrop();if(pu)send("openInTab",{url:pu});return}
     if(k==="extpop"&&act==="xmore"){var xm=EXT.filter(function(y){return y.id===ds.id})[0];closeDrop();if(xm)xDrop([xm]);return}
+    if(k==="extpop"&&act==="xget"){closeDrop();send("openUrl",{url:"https://chromewebstore.google.com/"});return}
     if(k==="ext"&&act==="xopen"){var xo2=EXT.filter(function(y){return y.id===ds.id})[0];closeDrop();if(xo2){if(xo2.enabled!==false&&!xo2.custom)openExtPop(xo2);else xDrop([xo2])}return}
     if(k==="ext"){var eid=ds.id,U=window.SPS_UI||{},pin=(U.pinned||[]).slice();
       if(act==="xtog")send("extToggle",{id:eid,enabled:ds.on!=="1"}).then(function(){loadExt();closeDrop()});
@@ -967,6 +972,7 @@ sps.on("overlayAction",function(msg){
       else if(act==="xstore"){closeDrop();xToast({ok:true,message:"Adding the extension \u2026"});send("extInstallStore",{text:ds.u}).then(function(r){xToast(r);loadExt()})}
       else if(act==="xget"){closeDrop();send("openUrl",{url:"https://chromewebstore.google.com/"})}
       else if(act==="xnew"){closeDrop();send("navigate",{text:"sps://extensions#new"})}
+      else if(act==="xall"){closeDrop();xDrop(EXT)}
       else if(act==="xman"){closeDrop();send("navigate",{text:"sps://extensions"})}
       return;
     }
@@ -996,6 +1002,7 @@ sps.on("overlayAction",function(msg){
       o.start(); o.stop(audioCtx.currentTime+0.065);
     }catch(e){}
   }
+  window.playUiSound=playUiSound;
   document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("button,.tab"))playUiSound(e.target.closest(".tab")?"tab":"click")},true);
 
   var _wsb=$("sps-ws-bar");if(_wsb)_wsb.remove();
@@ -1010,7 +1017,7 @@ sps.on("overlayAction",function(msg){
       '<button class="dlbtn" data-a="fire-all">Burn All Browser Data & Tabs</button>'+
       '<button class="dlbtn" data-a="fire-ephem">Open New Ephemeral Fire Tab</button>'+
       '</div></div>';
-    openDrop("fire",html,{width:310});
+    openDrop("fire",html,{w:320,h:240});
   };
 
   // 3. Panic Button (F12 instant mute + hide tabs)

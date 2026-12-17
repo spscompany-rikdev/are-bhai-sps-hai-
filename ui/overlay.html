@@ -152,7 +152,8 @@ window.addEventListener("message",function(e){
   else if(d.op==="stRemove")sps.send("extStorage",{id:id,op:"remove",area:a.area,keys:a.keys}).then(rep,function(){rep(null)});
   else if(d.op==="stClear")sps.send("extStorage",{id:id,op:"clear",area:a.area}).then(rep,function(){rep(null)});
   else if(d.op==="tabs"){var t=(S.tabs||[]).filter(function(y){return y.active})[0];rep(t?[{id:t.id,index:0,windowId:1,active:true,url:t.url,title:t.title,incognito:!!t.priv,status:"complete"}]:[])}
-  else if(d.op==="tabCreate"){if(a.url&&/^https?:/i.test(a.url))sps.send("openUrl",{url:a.url});rep(null)}
+  else if(d.op==="tabCreate"){if(a.url&&/^https?:/i.test(a.url))sps.send("openUrl",{url:a.url});rep({id:2,url:a.url||""})}
+  else if(d.op==="store"){sps.send("openUrl",{url:"https://chromewebstore.google.com/"});sps.send("closeOverlay");rep(null)}
   else if(d.op==="msg"){rep({})}
   else if(d.op==="options"){sps.send("overlayAction",{op:"extOptions",id:id});rep(null)}
   else if(d.op==="close"){sps.send("closeOverlay");rep(null)}
