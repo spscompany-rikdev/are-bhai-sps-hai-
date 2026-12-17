@@ -89,7 +89,9 @@ def download(url, workdir, cancel=None):
     import requests
     if not url.lower().startswith("https://"):
         raise ExtError("only https:// links are accepted")
-    if "chromewebstore.google.com" in url.lower() or "chrome.google.com/webstore" in url.lower():
+    from urllib.parse import urlparse as _up
+    _pu = _up(url); _ph = (_pu.hostname or "").lower()
+    if _ph == "chromewebstore.google.com" or (_ph == "chrome.google.com" and _pu.path.startswith("/webstore")):
         raise ExtError("this is a Chrome Web Store page, not a package. Download the extension's .zip/.crx from its developer "
                        "(for example GitHub Releases) and add that link or file")
     os.makedirs(workdir, exist_ok=True)

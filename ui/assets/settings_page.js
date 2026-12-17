@@ -177,7 +177,7 @@
       var items = c.items.filter(function (it) { return matches(it, q, fs, ch); });
       if (!items.length) return;
       h += '<h2 class="cat page-in">' + esc(c.title) + "</h2>";
-      if (!filtering && PANELS[c.id]) h += PANELS[c.id]();
+      if (!filtering && Object.prototype.hasOwnProperty.call(PANELS, c.id) && typeof PANELS[c.id] === "function") h += PANELS[c.id]();
       var sub = null, open = false;
       items.forEach(function (it) {
         if (it.sub !== sub) { if (open) h += "</div>"; sub = it.sub; h += (sub ? '<h3 class="sub">' + esc(sub) + "</h3>" : "") + '<div class="group">'; open = true; }
@@ -187,7 +187,7 @@
     });
     $("content").innerHTML = h || '<div class="empty">No setting matches.</div>';
     nav();
-    if (!filtering && AFTER[cur]) AFTER[cur]();
+    if (!filtering && Object.prototype.hasOwnProperty.call(AFTER, cur) && typeof AFTER[cur] === "function") AFTER[cur]();
   }
   document.addEventListener("click", function (e) {
     var n = e.target.closest("[data-c]"); if (n) { cur = n.dataset.c; $("q").value = ""; location.hash = cur; render(); window.scrollTo(0, 0); return; }

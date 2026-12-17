@@ -245,7 +245,7 @@ _J_BOOST = """(function(){
   var host=location.hostname.toLowerCase();
   var d=document.createElement('div'); d.id=id;
   d.setAttribute('style','all:initial;position:fixed;bottom:16px;right:16px;z-index:2147483647;background:#1e222b;color:#fff;font:13px system-ui,sans-serif;padding:14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);width:250px');
-  d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>Page Boost ('+host+')</b><button id="sbx" style="all:unset;cursor:pointer;padding:2px 6px">✕</button></div>'+
+  d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>Page Boost ('+encodeURIComponent(host)+')</b><button id="sbx" style="all:unset;cursor:pointer;padding:2px 6px">✕</button></div>'+
     '<label style="display:block;margin:6px 0">Bg <input id="sbbg" type="color" value="#ffffff"> Text <input id="sbfg" type="color" value="#111111"></label>'+
     '<label style="display:block;margin:6px 0">Font <select id="sbft" style="background:#2b313d;color:#fff;border:0;padding:3px 6px;border-radius:6px"><option value="">Default</option><option value="system-ui,sans-serif">Sans</option><option value="Georgia,serif">Serif</option><option value="ui-monospace,monospace">Mono</option></select></label>'+
     '<label style="display:block;margin:6px 0">Zoom <input id="sbzm" type="range" min="80" max="150" value="100"></label>'+
@@ -289,11 +289,11 @@ _J_RESPONSIVE = """(function(){
   var id='sps-resp-ov', ex=document.getElementById(id); if(ex){ex.remove();return 'Responsive Tester closed';}
   var ov=document.createElement('div'); ov.id=id;
   ov.setAttribute('style','all:initial;position:fixed;inset:0;z-index:2147483647;background:#111318;color:#fff;font:13px system-ui,sans-serif;display:flex;flex-direction:column;padding:12px;gap:10px;overflow:auto');
-  ov.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b>Multi-Viewport Responsive Tester — '+location.href.slice(0,70)+'</b><button id="srx" style="all:unset;cursor:pointer;background:#e11;padding:6px 12px;border-radius:8px;font-weight:600">Close</button></div>'+
+  ov.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b>Multi-Viewport Responsive Tester — '+location.href.slice(0,70).replace(/[<>&\"']/g,'')+'</b><button id="srx" style="all:unset;cursor:pointer;background:#e11;padding:6px 12px;border-radius:8px;font-weight:600">Close</button></div>'+
     '<div style="display:flex;gap:14px;align-items:flex-start;overflow:auto;flex:1">'+
-    '<div><div style="margin-bottom:4px;opacity:.8">Mobile (375×667)</div><iframe src="'+location.href+'" style="width:375px;height:667px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
-    '<div><div style="margin-bottom:4px;opacity:.8">Tablet (768×800)</div><iframe src="'+location.href+'" style="width:768px;height:800px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
-    '<div><div style="margin-bottom:4px;opacity:.8">Desktop (1280×800)</div><iframe src="'+location.href+'" style="width:1280px;height:800px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
+    '<div><div style="margin-bottom:4px;opacity:.8">Mobile (375×667)</div><iframe src="'+location.href.replace(/[<>&\"']/g,'')+'" style="width:375px;height:667px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
+    '<div><div style="margin-bottom:4px;opacity:.8">Tablet (768×800)</div><iframe src="'+location.href.replace(/[<>&\"']/g,'')+'" style="width:768px;height:800px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
+    '<div><div style="margin-bottom:4px;opacity:.8">Desktop (1280×800)</div><iframe src="'+location.href.replace(/[<>&\"']/g,'')+'" style="width:1280px;height:800px;border:2px solid #333;border-radius:12px;background:#fff"></iframe></div>'+
     '</div>';
   document.body.appendChild(ov);
   ov.querySelector('#srx').onclick=function(){ov.remove();};

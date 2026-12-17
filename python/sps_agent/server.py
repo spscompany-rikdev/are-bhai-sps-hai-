@@ -45,13 +45,19 @@ def ai_chat(messages, page, url):
 
 
 def run_script(name):
-    if not re.fullmatch(r"[\w\-. ]+\.py", name or "") or name != os.path.basename(name):
+    if not isinstance(name, str) or len(name) > 128 or not re.fullmatch(r"[A-Za-z0-9_.-]+\.py", name):
         raise ValueError("bad script name")
-    path = os.path.join(scripts_dir(), name)
-    if not os.path.isfile(path):
+    if ".." in name or name != os.path.basename(name):
+        raise ValueError("bad script name")
+    base = os.path.realpath(scripts_dir())
+    allowed = {f for f in os.listdir(base) if f.endswith(".py") and os.path.isfile(os.path.join(base, f))}
+    if name not in allowed:
+        raise ValueError("script not found")
+    path = os.path.realpath(os.path.join(base, name))
+    if not path.startswith(base + os.sep) or not os.path.isfile(path):
         raise ValueError("script not found")
     cmd = [sys.executable, "--run", path] if getattr(sys, "frozen", False) else [sys.executable, "-m", "sps_agent", "--run", path]
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=120, cwd=scripts_dir(), env=dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=120, cwd=base, env=dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     return {"code": p.returncode, "stdout": p.stdout[-20000:], "stderr": p.stderr[-20000:]}
 
 

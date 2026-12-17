@@ -29,9 +29,16 @@ if info["sha1"] and h != info["sha1"]:
     sys.exit("SHA-1 mismatch for %s: got %s expected %s" % (info["file"], h, info["sha1"]))
 with tarfile.open(arc, "r:bz2") as t:
     base = os.path.realpath(a.out)
-    for m in t.getmembers():                                  # refuse path traversal
-        if not os.path.realpath(os.path.join(a.out, m.name)).startswith(base + os.sep):
+    safe_members = []
+    for m in t.getmembers():                                  # refuse path traversal and unsafe links
+        norm = m.name.replace("\\", "/")
+        if os.path.isabs(m.name) or ".." in norm.split("/") or m.issym() or m.islnk():
             sys.exit("unsafe path in archive: " + m.name)
-    t.extractall(a.out)
+        dest = os.path.realpath(os.path.join(base, norm))
+        if not (dest == base or dest.startswith(base + os.sep)):
+            sys.exit("unsafe path in archive: " + m.name)
+        safe_members.append(m)
+    for m in safe_members:
+        t.extract(m, base, filter="data") if sys.version_info >= (3, 12) else t.extract(m, base)
 os.remove(arc)                                                # keep the runner's disk small
 print(os.path.join(a.out, info["file"].replace(".tar.bz2", "")))

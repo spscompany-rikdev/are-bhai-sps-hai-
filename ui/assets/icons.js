@@ -107,10 +107,11 @@
 "zap": "M13 3 5 14h6l-1 7 8-11h-6z"
 };
   w.icon = function (n, s) {
-    var d = P[n];
-    if (!d) { (w.__iconMissing = w.__iconMissing || []).push(String(n)); if (w.console) console.error("icon: unknown name " + n); return ""; }
-    s = s || 18;
-    return '<svg class="ic ic-' + n + '" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" style="--s:' + s + 'px" aria-hidden="true" focusable="false"><path d="' + d + '"/></svg>';
+    var key = String(n || "");
+    if (!Object.prototype.hasOwnProperty.call(P, key)) { (w.__iconMissing = w.__iconMissing || []).push(key); if (w.console) console.error("icon: unknown name " + key); return ""; }
+    var d = P[key];
+    s = Math.max(8, Math.min(128, parseInt(s, 10) || 18));
+    return '<svg class="ic ic-' + key.replace(/[^a-z0-9_-]/gi, "") + '" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" style="--s:' + s + 'px" aria-hidden="true" focusable="false"><path d="' + d + '"/></svg>';
   };
   w.fillIcons = function (root) {
     (root || document).querySelectorAll("[data-i]").forEach(function (e) { e.innerHTML = w.icon(e.getAttribute("data-i"), +e.getAttribute("data-s") || 18); });

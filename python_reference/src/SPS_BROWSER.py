@@ -1762,7 +1762,7 @@ def sps_safe_search_redirect(url):
         want = None
         if re.search(r"(^|\.)google\.[a-z.]{2,6}$", h) and p.path == "/search":
             want = ("safe", "active")
-        elif h.endswith("bing.com") and p.path == "/search":
+        elif (h == "bing.com" or h.endswith(".bing.com")) and p.path == "/search":
             want = ("adlt", "strict")
         elif h in ("duckduckgo.com", "www.duckduckgo.com", "html.duckduckgo.com") and "q" in q:
             want = ("kp", "1")
@@ -8050,7 +8050,8 @@ def _ws_add(results, seen, url, title, snippet, num):
     if len(results) >= num or not url.startswith(("http://", "https://")) or not title:
         return
     low = url.lower()
-    if "duckduckgo.com/y.js" in low or "bing.com/aclick" in low or "doubleclick.net" in low:
+    _lp = urllib.parse.urlparse(low); _lh = _lp.hostname or ""
+    if (_lh in ("duckduckgo.com", "www.duckduckgo.com") and _lp.path.startswith("/y.js")) or (_lh in ("bing.com", "www.bing.com") and _lp.path.startswith("/aclick")) or _lh == "doubleclick.net" or _lh.endswith(".doubleclick.net"):
         return                                           # adverts
     key = re.sub(r"^https?://(?:www\.)?", "", low).rstrip("/")
     if key in seen:
@@ -8148,7 +8149,7 @@ def _local_ai_fetch_url(url, max_chars=4000):
         return "Blocked: only public http/https pages can be read (not this PC or your local network)."
     try:
         r = requests.get(url, timeout=12, headers={"User-Agent": "Mozilla/5.0"})
-        text = re.sub(r'<script[^>]*>.*?</script>', '', r.text, flags=re.DOTALL)
+        text = re.sub(r'<script\b[^>]*>.*?</script\b[^>]*>', '', r.text, flags=re.DOTALL | re.IGNORECASE)
         text = re.sub(r'<style[^>]*>.*?</style>', '', text, flags=re.DOTALL)
         text = re.sub(r'<[^>]+>', ' ', text)
         text = re.sub(r'\s+', ' ', html.unescape(text)).strip()

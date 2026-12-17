@@ -291,7 +291,7 @@ def _read_browser_bookmarks(src):
     elif src["type"] == "firefox":
         # Read from places.sqlite using sqlite3
         import sqlite3, tempfile, shutil
-        tmp = tempfile.mktemp(suffix=".sqlite")
+        _fd, tmp = tempfile.mkstemp(suffix=".sqlite"); os.close(_fd)
         shutil.copy2(src["path"], tmp)
         try:
             conn = sqlite3.connect(tmp)

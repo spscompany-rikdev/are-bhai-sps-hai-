@@ -8,7 +8,7 @@ wireproxy  (ISC licence)   https://github.com/windtf/wireproxy   (moved from puf
 Tor expert bundle (BSD)    https://www.torproject.org            (SHA-256 verified against the published list)
 WireGuard MSI (Windows)    https://download.wireguard.com        (Authenticode "WireGuard LLC" is verified again before install)
 """
-import hashlib, io, json, os, platform, re, shutil, sys, tarfile, time, urllib.request, zipfile
+import hashlib, io, json, os, platform, re, shutil, sys, tarfile, time, urllib.parse, urllib.request, zipfile
 
 UA = {"User-Agent": "SPS-Browser-helper-download"}
 WIREPROXY_REPOS = ("windtf/wireproxy", "pufferffish/wireproxy")
@@ -20,7 +20,7 @@ def _get(url, timeout=120, tries=3):
         try:
             headers = dict(UA)
             tok = os.environ.get("GITHUB_TOKEN")
-            if tok and "api.github.com" in url:
+            if tok and urllib.parse.urlparse(url).hostname == "api.github.com":
                 headers["Authorization"] = "Bearer " + tok
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
                 return r.read()
@@ -88,7 +88,7 @@ def fetch_wireproxy(dest_dir):
     tmp = path + ".part"
     with open(tmp, "wb") as f:
         f.write(blob)
-    os.chmod(tmp, 0o755)
+    os.chmod(tmp, 0o700)
     os.replace(tmp, path)
     return path
 
