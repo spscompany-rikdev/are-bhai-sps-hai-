@@ -110,6 +110,7 @@ document.addEventListener("keydown",function(e){
     }
   }
 });
+$("dc").addEventListener("mousedown",function(e){if(dropKind==="omni")e.preventDefault()});
 $("dc").addEventListener("click",function(e){
   var a=e.target.closest("[data-a]");
   if(!a)return;

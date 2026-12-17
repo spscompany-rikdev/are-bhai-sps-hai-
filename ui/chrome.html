@@ -184,10 +184,10 @@ var lastH=0,bmShown=false;
 var HAS_OVERLAY=false;
 function reportHeight(){var U=window.SPS_UI||{};var base=(U.vertical?0:42)+48+(bmShown?32:0);var dh=(!HAS_OVERLAY&&$("drop")&&$("drop").classList.contains("on"))?Math.min($("drop").offsetHeight,640):0;var h=base+($("find").classList.contains("on")?40:0)+($("nbar").classList.contains("on")?40:0)+dh;if(h!==lastH){lastH=h;send("chromeHeight",{h:h})}}
 /* ---- drop-down overlay (menus, palette, omnibox, extension popups, drop-pages) ---- */
-var dropKind="",dropExtId="";
+var dropKind="",dropExtId="",omniOpenTs=0;
 function closeDrop(){clearInterval(easyT);if(dropKind==="omni")$("omni").classList.remove("editing");dropKind="";dropExtId="";if(HAS_OVERLAY){send("closeOverlay");return}var d=$("drop");if(d){d.classList.remove("on","xp");d.innerHTML="";reportHeight()}}
 function openDrop(kind,html,opts){
-  opts=opts||{};dropKind=kind;
+  opts=opts||{};var wasOmni=(dropKind==="omni");dropKind=kind;if(kind==="omni"&&!wasOmni)omniOpenTs=Date.now();
   if(HAS_OVERLAY){
     var om=$("omni")?$("omni").getBoundingClientRect():{left:120,width:480};
     var def={
@@ -335,7 +335,7 @@ sps.on("state",function(s){
   S=Object.assign(S,s);drawTabs();
   $("back").disabled=!S.nav.back;$("fwd").disabled=!S.nav.fwd;
   $("reload").innerHTML=icon(S.nav.loading?'stop':'reload');$("reload").title=S.nav.loading?"Stop":"Reload (F5)";
-  if(document.activeElement!==$("url"))$("url").value=S.address||"";
+  if(document.activeElement!==$("url")&&dropKind!=="omni"&&!$("omni").classList.contains("editing"))$("url").value=S.address||"";
   drawEtld();
   var c=S.chip,ch=$("chip");
   if(!c){ch.hidden=true}else{ch.hidden=false;ch.className=c.level;ch.title=c.tip||"";$("chipi").innerHTML=icon(c.level==="high"||c.level==="medium"?'warn':(c.bank?'bank':'lock'),14);$("chipt").textContent=c.text}
@@ -454,7 +454,9 @@ function omniPick(n){
   send("navigate",{text:x.url||x.text||x.label});$("url").blur();
 }
 $("url").addEventListener("input",function(){clearTimeout(omniTimer);omniTimer=setTimeout(omniUpdate,110)});
-$("url").addEventListener("blur",function(){if(dropKind!=="omni")$("omni").classList.remove("editing");setTimeout(function(){if(document.activeElement!==$("url")&&dropKind==="omni")omniClose()},180)});
+function keepOmniCursor(){var u=$("url");if(!u)return;if(document.activeElement!==u)u.focus();var L=u.value.length;try{u.setSelectionRange(L,L)}catch(e){}}
+sps.on("keepOmniFocus",function(){if(dropKind==="omni")keepOmniCursor()});
+$("url").addEventListener("blur",function(){if(dropKind==="omni"&&(Date.now()-omniOpenTs)<450){setTimeout(function(){if(dropKind==="omni")keepOmniCursor()},0);return}if(dropKind!=="omni")$("omni").classList.remove("editing");setTimeout(function(){if(document.activeElement!==$("url")&&dropKind==="omni"&&(Date.now()-omniOpenTs)>=450)omniClose()},180)});
 $("url").addEventListener("focus",function(){$("omni").classList.add("editing");if(!omniData.h.length&&!omniData.b.length){store.get("history",[]).then(function(v){omniData.h=Array.isArray(v)?v.slice(-400):[]});store.get("bookmarks",[]).then(function(v){omniData.b=Array.isArray(v)?v:[]});send("omniKeywords").then(function(v){omniData.k=Array.isArray(v)?v:[]}).catch(function(){})}});
 $("url").addEventListener("paste",function(e){   /* smart paste: a pasted address with tracking junk or surrounding text is cleaned */
   if(!(window.SPS_UI&&SPS_UI.smartPaste))return;var t=(e.clipboardData||window.clipboardData).getData("text");if(!t)return;
@@ -477,7 +479,7 @@ $("url").addEventListener("keydown",function(e){
     r.onresult=function(ev){var t=ev.results[0][0].transcript;$("url").value=t;send("navigate",{text:t})};
     r.onerror=function(ev){send("notice",{text:"Voice search failed",tip:String(ev.error||"error"),bad:true})};
     r.onend=function(){mic.classList.remove("on")};try{r.start()}catch(e){mic.classList.remove("on")}}})();
-$("url").addEventListener("focus",function(){if(dropKind!=="omni"&&!$("omni").classList.contains("editing"))this.select();else{var L=this.value.length;try{this.setSelectionRange(L,L)}catch(e){}}});
+$("url").addEventListener("focus",function(){if(dropKind!=="omni"&&!$("omni").classList.contains("editing")&&(Date.now()-omniOpenTs)>=450)this.select();else{var L=this.value.length;try{this.setSelectionRange(L,L)}catch(e){}}});
 sps.on("focusAddress",function(){$("url").focus();$("url").select()});
 document.addEventListener("click",function(e){if((dropKind==="tab"||dropKind==="group"||dropKind==="bulk")&&!e.target.closest("#drop"))closeDrop()});
 

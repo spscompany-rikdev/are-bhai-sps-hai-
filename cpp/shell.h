@@ -218,6 +218,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void ResizeOverlay(int w, int h);
   void HideOverlay(bool notify_chrome = true);
   bool OverlayOpen() const { return overlay_open_; }
+  const std::string& OverlayKind() const { return ov_kind_; }
   bool ShowInDropdown(const std::string& file_url, const std::string& title, const std::string& tab_url);   // false = open a tab instead
   bool force_tab_ = false;
   void OpenSearchTab(const std::string& text);

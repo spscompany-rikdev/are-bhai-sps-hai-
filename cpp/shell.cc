@@ -1475,8 +1475,22 @@ void Shell::ShowOverlay(const std::string& kind, const std::string& html, int x,
     overlay_view_->SetVisible(true);
   }
   EmitTo(overlay_view_, "overlayOpen", "{\"kind\":" + JsonEscape(kind) + ",\"html\":" + JsonEscape(html) + ",\"cls\":" + JsonEscape(cls) + "}");
-  if (focus) overlay_view_->RequestFocus();
-  else if (!same_omni && chrome_view_) chrome_view_->RequestFocus();
+  if (focus) {
+    overlay_view_->RequestFocus();
+  } else if (!same_omni && chrome_view_) {
+    chrome_view_->RequestFocus();
+    if (kind == "omni") {
+      EmitTo(chrome_view_, "keepOmniFocus", "{}");
+      auto restore = [](CefRefPtr<Shell> s) {
+        if (!s || s->gone_ || !s->overlay_open_ || s->ov_kind_ != "omni" || !s->chrome_view_) return;
+        s->chrome_view_->RequestFocus();
+        s->EmitTo(s->chrome_view_, "keepOmniFocus", "{}");
+      };
+      CefPostTask(TID_UI, base::BindOnce(restore, CefRefPtr<Shell>(this)));
+      CefPostDelayedTask(TID_UI, base::BindOnce(restore, CefRefPtr<Shell>(this)), 45);
+      CefPostDelayedTask(TID_UI, base::BindOnce(restore, CefRefPtr<Shell>(this)), 120);
+    }
+  }
 }
 void Shell::ResizeOverlay(int w, int h) {
   if (!overlay_ctrl_ || !root_) return;
