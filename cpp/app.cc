@@ -13,6 +13,7 @@
 #include "include/base/cef_callback.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "pages.h"
 #include "platform.h"
 
 namespace sps {
@@ -190,9 +191,25 @@ static bool IsOwnUi(CefRefPtr<CefFrame> f) {
   std::string u = f->GetURL();
   const size_t q = u.find_first_of("?#");
   if (q != std::string::npos) u.resize(q);
-  if (u.find("..") != std::string::npos || u.find('%') != std::string::npos) return false;
   const std::string prefix = platform::FileUrl(platform::ExeDir() + "/ui/");
-  return !prefix.empty() && u.rfind(prefix, 0) == 0;
+  if (prefix.empty()) return false;
+  // Decode both sides so spaces (%20), parentheses, or Unicode in the install path match Chromium's file:/// URL.
+  std::string du = PctDecode(u);
+  std::string dp = PctDecode(prefix);
+  if (du.size() <= dp.size()) return false;
+#if defined(_WIN32)
+  // On Windows, Chromium may normalize drive letter case (file:///c:/ vs file:///C:/).
+  for (size_t i = 0; i < dp.size(); ++i) {
+    if (std::tolower(static_cast<unsigned char>(du[i])) != std::tolower(static_cast<unsigned char>(dp[i]))) return false;
+  }
+#else
+  if (du.compare(0, dp.size(), dp) != 0) return false;
+#endif
+  // Block traversal ("..", backslashes, NUL bytes, or encoded slashes) inside ui/.
+  if (du.find('\0') != std::string::npos) return false;
+  const std::string rel = du.substr(dp.size());
+  if (rel.find("..") != std::string::npos || rel.find('\\') != std::string::npos) return false;
+  return true;
 }
 namespace {
 // Called by the page hook below; forwards (url, user, pass) to the browser process.
