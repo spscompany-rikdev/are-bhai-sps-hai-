@@ -164,7 +164,7 @@ class WindowDel : public CefWindowDelegate {
         {Shell::kTab1 + 6, '7', false, true, false}, {Shell::kTab1 + 7, '8', false, true, false}, {Shell::kTab1 + 8, '9', false, true, false}};
     for (const auto& k : keys) w->SetAccelerator(k.cmd, k.key, k.shift, k.ctrl, k.alt, true);
     if (auto ov = shell_->overlay_view()) {
-      shell_->SetOverlayController(w->AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, true));
+      shell_->SetOverlayController(w->AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, false));
     }
     if (auto sf = shell_->side_fly_view()) {
       shell_->SetSideFlyController(w->AddOverlayView(sf, CEF_DOCKING_MODE_CUSTOM, false));

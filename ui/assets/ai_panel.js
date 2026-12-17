@@ -203,7 +203,7 @@
           ? (m.phase ? esc(m.phase) : 'Working…')
           : (errN ? 'Finished with ' + errN + ' issue' + (errN === 1 ? '' : 's') : ((m.steps && m.steps.length) ? 'Completed ' + m.steps.length + ' step' + (m.steps.length === 1 ? '' : 's') + (elapsed ? ' · ' + elapsed : '') : 'Thought through the request'));
         h += '<details class="ag-run"' + (m.live ? ' open' : '') + '><summary class="ag-sum"><span>' + hdText + '</span><span class="ag-chev">▾</span></summary><div class="ag-body">';
-        if (m.think) h += '<div class="ag-think">' + esc(m.think) + '</div>';
+        if (m.think) h += '<div class="aith ag-think">' + esc(m.think) + '</div>';
         (m.steps || []).forEach(function (s) {
           var st = s.status || 'running';
           var isPc = /search|fetch|page|url|tab|bookmark|find|scroll|click|fill/i.test(s.name || '');
@@ -221,7 +221,7 @@
       (m.images || []).forEach(function (im) { h += '<div class="aifile" style="display:block"><img alt="' + esc(im.prompt) + '" referrerpolicy="no-referrer" src="' + esc(im.url) + '" style="max-width:100%;border-radius:12px"></div>'; });
       (m.files || []).forEach(function (f) {
         var ext = (String(f.path || '').split('.').pop() || 'FILE').toUpperCase().slice(0, 6);
-        h += '<div class="ag-fcard"><span class="ag-fic">' + icon('file', 16) + '</span><span class="ag-fmeta"><b class="ag-fname">' + esc(f.path) + '</b><small>' + esc(ext) + ' · ' + f.bytes + ' B</small></span><button type="button" class="ag-fdl" data-save="' + esc(f.path) + '" title="Save to Downloads">' + agIcon('dl') + '</button></div>';
+        h += '<div class="aifile ag-fcard"><span class="ag-fic">' + icon('file', 16) + '</span><span class="ag-fmeta"><b class="ag-fname">' + esc(f.path) + '</b><small>' + esc(ext) + ' · ' + f.bytes + ' B</small></span><button type="button" class="ag-fdl" data-save="' + esc(f.path) + '" title="Save to Downloads">' + agIcon('dl') + '</button></div>';
       });
       if (m.ask) h += '<div class="aiask"><b>' + esc(m.ask.tool) + '</b> — ' + esc(m.ask.why) + '<pre>' + esc(JSON.stringify(m.ask.args)) + '</pre><button class="primary" data-ans="1">Allow</button> <button class="ghost" data-ans="0">Deny</button></div>';
       if (m.error) h += '<div class="aierr">' + esc(m.error) + '</div>';
@@ -533,7 +533,7 @@
       '.ag-sum{display:inline-flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-weight:500;color:#5c584e;padding:2px 0;user-select:none}' +
       '.ag-sum::-webkit-details-marker{display:none}.ag-sum:hover{color:#29261e}.ag-chev{font-size:11px;transition:transform .15s}.ag-run[open]>.ag-sum .ag-chev{transform:rotate(180deg)}' +
       '.ag-body{margin:6px 0 0 2px;display:flex;flex-direction:column;gap:5px}' +
-      '.ag-think{border-left:1.5px solid #d9d5c9;padding:2px 0 2px 12px;margin:2px 0 4px 6px;color:#78746a;font-size:12.5px;white-space:pre-wrap;line-height:1.5}' +
+      '.aith.ag-think{border-left:1.5px solid #d9d5c9;padding:2px 0 2px 12px;margin:2px 0 4px 6px;color:#78746a;font-size:12.5px;white-space:pre-wrap;line-height:1.5}' +
       '.ag-step summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;color:#6f6b60;padding:2px 4px;border-radius:6px}' +
       '.ag-step summary::-webkit-details-marker{display:none}.ag-step summary:hover{background:#f0eee6;color:#29261e}' +
       '.ag-step summary svg{flex:none;opacity:.8}.ag-st-txt{white-space:nowrap;color:#555148;font-weight:500}.ag-st-arg{color:#949084;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-size:11.5px}' +
@@ -542,7 +542,7 @@
       '.ag-tasks-hd{display:flex;align-items:center;gap:6px;margin-bottom:5px;color:#29261e}.ag-tasks-cnt{margin-left:auto;color:#78746a;font-size:11px}' +
       '.ag-task{display:flex;align-items:center;gap:7px;padding:2px 0;color:#4e4a41}.ag-task.done{color:#8a867b;text-decoration:line-through}.ag-task.run{color:#c96442;font-weight:600}' +
       '.ag-chk{width:14px;height:14px;border:1px solid #d0cbc0;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;flex:none}.ag-task.done .ag-chk{background:#157f3b;border-color:#157f3b;color:#fff}' +
-      '.ag-fcard{display:flex;align-items:center;gap:10px;background:#f3f1ec;border:1px solid #e6e2d6;border-radius:14px;padding:9px 12px;margin:8px 0;max-width:300px;font-family:"Segoe UI",system-ui,sans-serif}' +
+      '.aifile.ag-fcard{display:flex;align-items:center;gap:10px;background:#f3f1ec;border:1px solid #e6e2d6;border-radius:14px;padding:9px 12px;margin:8px 0;max-width:300px;font-family:"Segoe UI",system-ui,sans-serif}' +
       '.ag-fic{width:30px;height:30px;border-radius:8px;background:#e7e4dc;display:inline-flex;align-items:center;justify-content:center;color:#555148;flex:none}' +
       '.ag-fmeta{flex:1;min-width:0;display:flex;flex-direction:column}.ag-fname{font-size:12.5px;color:#29261e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ag-fmeta small{font-size:10.5px;color:#78746a}' +
       '.ag-fdl{width:30px;height:30px;border-radius:50%;border:1px solid #d9d5c9;background:#fff;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.ag-fdl:hover{background:#e7e4dc}'; document.head.appendChild(st); }
