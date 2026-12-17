@@ -116,11 +116,13 @@ $("dc").addEventListener("click",function(e){
   if(!a)return;
   if(a.tagName==="A")e.preventDefault();
   if(dropKind==="webpanel"){
-    var act=a.dataset.a,fr=$("wp-frame"),ttl=$("wp-ttl");
-    if(act==="wp-go"&&fr){fr.src=a.dataset.wp||"";if(ttl)ttl.textContent=a.dataset.wt||"Web Panel";return}
-    if(act==="wp-tab"&&fr){sps.send("openUrl",{url:fr.src});sps.send("closeOverlay");return}
-    if(act==="wp-add-tog"){var r=$("wp-add-row");if(r){r.style.display=r.style.display==="none"?"flex":"none";var inp=$("wp-url-in");if(inp&&r.style.display==="flex")inp.focus()}return}
-    if(act==="wp-add"&&fr){var inp=$("wp-url-in"),u=((inp&&inp.value)||"").trim();if(u&&!/^https?:\/\//i.test(u))u="https://"+u;if(/^https?:\/\//i.test(u)){fr.src=u;if(ttl)ttl.textContent=u.replace(/^https?:\/\//,"").split("/")[0];var r=$("wp-add-row");if(r)r.style.display="none"}return}
+    var act=a.dataset.a,ttl=$("wp-ttl"),root=$("dc").querySelector("[data-wp-cur]");
+    var cur=(root&&root.getAttribute("data-wp-cur"))||"";
+    if(act==="wp-go"){var nu=a.dataset.wp||"";if(root)root.setAttribute("data-wp-cur",nu);if(ttl)ttl.textContent=a.dataset.wt||"Web Panel";sps.send("webPanel",{op:"open",url:nu});return}
+    if(act==="wp-tab"){sps.send("webPanel",{op:"openTab",url:cur});return}
+    if(act==="wp-cls"){sps.send("webPanel",{op:"close"});sps.send("closeOverlay");return}
+    if(act==="wp-add-tog"){var r=$("wp-add-row");if(r){r.style.display=r.style.display==="none"?"flex":"none";var inp=$("wp-url-in");if(inp&&r.style.display==="flex")inp.focus();setTimeout(syncSize,20)}return}
+    if(act==="wp-add"){var inp=$("wp-url-in"),u=((inp&&inp.value)||"").trim();if(u&&!/^https?:\/\//i.test(u))u="https://"+u;if(/^https?:\/\//i.test(u)){if(root)root.setAttribute("data-wp-cur",u);if(ttl)ttl.textContent=u.replace(/^https?:\/\//,"").split("/")[0];sps.send("webPanel",{op:"open",url:u});var r=$("wp-add-row");if(r)r.style.display="none";setTimeout(syncSize,20)}return}
   }
   var ds={};for(var k in a.dataset)ds[k]=a.dataset[k];
   var extra={};

@@ -103,7 +103,10 @@ function drawDownloads(L){
   $("dll").querySelectorAll("[data-dl]").forEach(function(b){b.onclick=function(e){e.stopPropagation();var a=b.dataset.dl;var run=function(){send(a,{id:+b.dataset.id}).then(function(){if(a==="dlRemove"||a==="dlDelete"||a==="dlPause"||a==="dlResume"||a==="dlCancel"||a==="dlRetry")send("dlList").then(drawDownloads)}).catch(function(e){toast(e.message)})};if(a==="dlDelete")ask("Delete this file from your computer?",run);else run()}});
   var c=$("dlclr");if(c)c.onclick=function(){var chain=Promise.resolve();L.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){chain=chain.then(function(){return send("dlRemove",{id:d.id})})});chain.then(function(){send("dlList").then(drawDownloads)})};
 }
-function vDownloads(){dlSig="";dlFilter="all";dlQuery="";send("dlList").then(function(L){drawDownloads(L||[])})}
+var dlPollT=0;
+function stopDlPoll(){if(dlPollT){clearInterval(dlPollT);dlPollT=0}}
+function startDlPoll(){stopDlPoll();dlPollT=setInterval(function(){if(cur!=="downloads"){stopDlPoll();return}if(dlCache.some(function(d){return d.state==="progress"||d.state==="paused"}))send("dlList").then(function(L){if(cur==="downloads")drawDownloads(L||[])})},500)}
+function vDownloads(){dlSig="";dlFilter="all";dlQuery="";send("dlList").then(function(L){drawDownloads(L||[]);startDlPoll()})}
 sps.on("downloads",function(L){if(cur==="downloads")drawDownloads(L)});
 
 /* ---------- passwords ---------- */

@@ -53,6 +53,7 @@ void Shell::ApplyLayout() {
   if (status_view_) status_view_->SetVisible(!hide_chrome && SettingBool("show_status_bar"));
   if (devtools_panel_) devtools_panel_->SetVisible(devtools_view_ != nullptr && !focus && !html_fs_ && !app_mode_);
   if (panel_view_) panel_view_->SetVisible(panel_open_ && !focus && !html_fs_ && !app_mode_);
+  if (wp_view_) wp_view_->SetVisible(wp_open_ && !focus && !html_fs_ && !app_mode_);
   if (split_id_ && !SettingBool("split_view_enabled")) split_id_ = 0;
   for (auto& x : tabs_) if (x.view) x.view->SetVisible(x.id == active_ || (split_id_ && x.id == split_id_));
   if (hide_chrome && overlay_open_) HideOverlay(true);

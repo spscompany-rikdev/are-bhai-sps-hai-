@@ -152,7 +152,7 @@ assert 'devtools_panel_' in shell_h and 'AttachDevToolsView' in shell_h and 'IsD
 shell_cc = Path("cpp/shell.cc").read_text()
 assert 'if (is_devtools) { shell_->AttachDevToolsView(opener, popup); return true; }' in shell_cc
 assert 'IsDevToolsBrowser(b)' in shell_cc
-assert 'else if (cmd == "devtools") { HideOverlay(true); Command(kDevTools); ok(); }' in shell_cc
+assert 'else if (cmd == "devtools") { HideOverlay(true); CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { if (s && !s->gone_) s->Command(kDevTools); }, CefRefPtr<Shell>(this))); ok(); }' in shell_cc
 panel_html = Path("ui/panel.html").read_text()
 assert 'spsmenu:"close"' in panel_html and 'send("devtools")' in panel_html
 

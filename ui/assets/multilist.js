@@ -8,7 +8,7 @@
     var sel = {}, last = null;
     var bar = document.createElement("div");
     bar.className = "mbar"; bar.hidden = true;
-    bar.style.cssText = "position:sticky;top:0;z-index:5;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px;margin-bottom:6px;border-radius:10px;background:var(--bg2,#222);border:1px solid var(--line,#444)";
+    bar.style.cssText = "position:sticky;top:0;z-index:5;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px;margin-bottom:8px;border-radius:10px;background:var(--card,#fff);color:var(--fg,#1f2937);border:1px solid var(--line,#d8dee9);box-shadow:0 4px 14px rgba(0,0,0,.08)";
     root.parentNode.insertBefore(bar, root);
     function rows(){ return [].slice.call(root.querySelectorAll(".row[data-id]")); }
     function ids(){ return rows().map(function(r){ return r.dataset.id; }).filter(function(i){ return sel[i]; }); }
@@ -21,10 +21,11 @@
         var c = r.querySelector("input.mchk"); if (c) c.checked = on;
       });
       bar.hidden = n === 0;
-      bar.innerHTML = '<b style="margin-right:4px">' + n + ' selected</b>' +
-        '<button class="ghost" data-m="all">Select all</button>' +
-        (o.actions || []).map(function(a){ return '<button class="ghost" data-m="' + a.id + '">' + a.label + '</button>'; }).join("") +
-        '<button class="ghost" data-m="none" aria-label="Clear selection" style="margin-left:auto">✕</button>';
+      var bs = 'style="color:var(--fg,#1f2937);border-color:var(--line,#d8dee9);background:var(--bg,#f8fafc)"';
+      bar.innerHTML = '<b style="margin-right:4px;color:var(--fg,#1f2937)">' + n + ' selected</b>' +
+        '<button class="ghost" ' + bs + ' data-m="all">Select all</button>' +
+        (o.actions || []).map(function(a){ return '<button class="ghost" ' + bs + ' data-m="' + a.id + '">' + a.label + '</button>'; }).join("") +
+        '<button class="ghost" data-m="none" aria-label="Clear selection" style="margin-left:auto;color:var(--fg,#1f2937);border-color:var(--line,#d8dee9);background:var(--bg,#f8fafc)">✕</button>';
     }
     function setRange(a, b, on){
       var rs = rows(), i = -1, j = -1;

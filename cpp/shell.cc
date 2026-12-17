@@ -120,10 +120,12 @@ class DevToolsPanelDel : public CefPanelDelegate {
 
 class PopupWinDel : public CefWindowDelegate {
  public:
-  PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h) : shell_(s), view_(v), w_(w), h_(h) {}
+  PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h, const std::string& title = "Sign in - SPS Browser")
+      : shell_(s), view_(v), w_(w), h_(h), title_(title) {}
   void OnWindowCreated(CefRefPtr<CefWindow> w) override {
+    if (!view_) return;
     w->AddChildView(view_);
-    w->SetTitle("Sign in - SPS Browser");
+    w->SetTitle(title_);
     w->CenterWindow(CefSize(w_, h_));
     w->Show();
     w->Activate();
@@ -135,6 +137,7 @@ class PopupWinDel : public CefWindowDelegate {
   CefRefPtr<Shell> shell_;
   CefRefPtr<CefBrowserView> view_;
   int w_, h_;
+  std::string title_;
   IMPLEMENT_REFCOUNTING(PopupWinDel);
 };
 
@@ -613,6 +616,8 @@ void Shell::Create() {
   overlay_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "overlay.html", bs, nullptr, ov_ctx, new UiViewDel(this, 400, 400));
   overlay_view_->SetVisible(false);
   panel_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "panel.html", bs, nullptr, nullptr, new UiViewDel(this, 392, 100));
+  wp_view_ = CefBrowserView::CreateBrowserView(client_, "about:blank", bs, nullptr, nullptr, new UiViewDel(this, 420, 100));
+  wp_view_->SetVisible(false);
   side_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "side.html", bs, nullptr, nullptr, new UiViewDel(this, -1, 100));
   side_fly_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "side.html#fly", bs, nullptr, nullptr, new UiViewDel(this, 230, 100));
   side_fly_view_->SetVisible(false);
@@ -638,6 +643,7 @@ void Shell::Create() {
   body_->AddChildView(content_);
   body_->AddChildView(devtools_panel_);
   body_->AddChildView(panel_view_);
+  body_->AddChildView(wp_view_);
   row_layout->SetFlexForView(content_, 1);
   panel_view_->SetVisible(false);
   side_view_->SetVisible(!app_mode_ && !picker_ && SettingBool("sidebar_visible") && SettingBool("vertical_tabs"));
@@ -1153,6 +1159,20 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
     ResizeOverlay(m->HasKey("w") ? m->GetInt("w") : ov_w_, m->HasKey("h") ? m->GetInt("h") : ov_h_);
     ok();
   }
+  else if (cmd == "webPanel") {
+    const std::string op = Str(m, "op");
+    if (op == "close") ShowWebPanel("");
+    else if (op == "openTab") {
+      const std::string u = Str(m, "url");
+      const std::string go = u.empty() ? wp_url_ : u;
+      ShowWebPanel("");
+      HideOverlay(true);
+      if (!go.empty() && IsWeb(go)) OpenTab(go);
+    } else {
+      ShowWebPanel(Str(m, "url"));
+    }
+    ok();
+  }
   else if (cmd == "closeOverlay") { HideOverlay(true); ok(); }
   else if (cmd == "patchOverlay") {
     CefRefPtr<CefValue> mv = CefValue::Create();
@@ -1179,7 +1199,7 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   else if (cmd == "home") { if (auto b = BrowserOf(Active())) b->GetMainFrame()->LoadURL(ui_prefix_ + "newtab.html"); ok(); }
   else if (cmd == "panel") { ShowPanel(Str(m, "name")); ok(); }
   else if (cmd == "bookmark") { Command(kBookmark); ok(); }
-  else if (cmd == "devtools") { HideOverlay(true); Command(kDevTools); ok(); }
+  else if (cmd == "devtools") { HideOverlay(true); CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { if (s && !s->gone_) s->Command(kDevTools); }, CefRefPtr<Shell>(this))); ok(); }
   else if (cmd == "print") { Command(kPrint); ok(); }
   else if (cmd == "updateInfo") {
     CefRefPtr<CefValue> u = store_.Get("update"), c = store_.Get("update_check");
@@ -1336,7 +1356,8 @@ void Shell::Command(int cmd) {
       t->zoom = z; b->GetHost()->SetZoomLevel(z);
       CefRefPtr<CefDictionaryValue> zd = store_.Dict("zoom");
       if (!t->priv) { if (std::fabs(z - DefaultZoomLevel()) < 0.01) zd->Remove(HostOf(t->url)); else zd->SetDouble(HostOf(t->url), z); store_.Save(); }
-      Notice("Zoom " + std::to_string(static_cast<int>(100 * std::pow(1.2, z) + 0.5)) + "%", "", false);
+      const int zpct = static_cast<int>(100 * std::pow(1.2, z) + 0.5);
+      if (chrome_view_) EmitTo(chrome_view_, "zoomChanged", "{\"pct\":" + std::to_string(zpct) + "}");
     } break;
     case kClearData: ShowPanel("privacy"); break;
     case kDownloads: if (chrome_view_) EmitTo(chrome_view_, "openDownloadsDrop", "null"); break;
@@ -1385,7 +1406,7 @@ void Shell::OnWindowGone() {
   agent_.Stop();
   tabs_.clear();
   dev_pending_.clear();
-  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; overlay_view_ = nullptr; overlay_ctrl_ = nullptr; panel_view_ = nullptr; side_view_ = nullptr; side_fly_view_ = nullptr; side_fly_ctrl_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
+  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; overlay_view_ = nullptr; overlay_ctrl_ = nullptr; panel_view_ = nullptr; wp_view_ = nullptr; side_view_ = nullptr; side_fly_view_ = nullptr; side_fly_ctrl_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
   if (last) { sync_pass_.assign(sync_pass_.size(), '\0'); CefQuitMessageLoop(); }
   else if (sibling_) CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> self) { g_keep.erase(std::remove(g_keep.begin(), g_keep.end(), self), g_keep.end()); }, CefRefPtr<Shell>(this)));
 }
@@ -1582,7 +1603,7 @@ void Shell::OpenSearchTab(const std::string& text) {
   OpenTab(engine + CefURIEncode(text, false).ToString(), true, t && t->priv);
 }
 void Shell::InspectAt(CefRefPtr<CefBrowser> b, int x, int y) {
-  if (!b) return;
+  if (!b || gone_) return;
   HideOverlay(true);
   Tab* t = ByBrowser(b);
   const int tid = t ? t->id : 0;
@@ -1590,26 +1611,20 @@ void Shell::InspectAt(CefRefPtr<CefBrowser> b, int x, int y) {
   devtools_tab_id_ = tid;
   ApplyDevToolsLook(b);
   b->GetHost()->ShowDevTools(CefWindowInfo(), client_, CefBrowserSettings(), CefPoint(x, y));
-  if (devtools_view_) {
-    if (devtools_panel_) devtools_panel_->SetVisible(true);
-    ApplyLayout();
-    devtools_view_->RequestFocus();
-  }
 }
 void Shell::AttachDevToolsView(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup) {
-  if (!devtools_panel_ || !popup) return;
-  if (devtools_view_) devtools_panel_->RemoveChildView(devtools_view_);
+  if (!popup || gone_) return;
+  if (devtools_view_) CloseDevToolsPanel();
   devtools_view_ = popup;
   if (opener) {
     if (Tab* ot = ByBrowser(opener->GetBrowser())) devtools_tab_id_ = ot->id;
   }
-  devtools_panel_->AddChildView(popup);
-  if (auto lay = devtools_panel_->GetLayout()) {
-    if (auto box = lay->AsBoxLayout()) box->SetFlexForView(popup, 1);
-  }
-  devtools_panel_->SetVisible(true);
-  ApplyLayout();
-  popup->RequestFocus();
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> p) {
+    if (!s || s->gone_ || !p) return;
+    CefRefPtr<CefBrowser> b = p->GetBrowser();
+    CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(new PopupWinDel(s, p, 1100, 720, "DevTools - SPS Browser"));
+    if (b && w) s->popup_wins_[b->GetIdentifier()] = w;
+  }, CefRefPtr<Shell>(this), popup));
 }
 bool Shell::IsDevToolsBrowser(CefRefPtr<CefBrowser> b) {
   if (!b || !devtools_view_) return false;
@@ -1618,21 +1633,43 @@ bool Shell::IsDevToolsBrowser(CefRefPtr<CefBrowser> b) {
 }
 void Shell::DevToolsClosed(CefRefPtr<CefBrowser> b) {
   if (!IsDevToolsBrowser(b)) return;
-  if (devtools_panel_ && devtools_view_) devtools_panel_->RemoveChildView(devtools_view_);
   devtools_view_ = nullptr;
   devtools_tab_id_ = 0;
-  if (devtools_panel_) devtools_panel_->SetVisible(false);
-  ApplyLayout();
 }
 void Shell::CloseDevToolsPanel() {
+  if (devtools_view_) {
+    if (auto db = devtools_view_->GetBrowser()) {
+      auto it = popup_wins_.find(db->GetIdentifier());
+      if (it != popup_wins_.end()) {
+        CefRefPtr<CefWindow> w = it->second;
+        popup_wins_.erase(it);
+        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> x) { if (x) x->Close(); }, w));
+      }
+    }
+  }
   if (Tab* dt = ById(devtools_tab_id_)) {
     if (auto db = BrowserOf(dt)) db->GetHost()->CloseDevTools();
   }
-  if (devtools_panel_ && devtools_view_) devtools_panel_->RemoveChildView(devtools_view_);
   devtools_view_ = nullptr;
   devtools_tab_id_ = 0;
   if (devtools_panel_) devtools_panel_->SetVisible(false);
+}
+void Shell::ShowWebPanel(const std::string& url) {
+  if (!wp_view_ || gone_) return;
+  if (url.empty()) {
+    wp_open_ = false;
+    wp_view_->SetVisible(false);
+    ApplyLayout();
+    return;
+  }
+  if (!IsWeb(url)) return;
+  wp_open_ = true;
+  if (wp_url_ != url) {
+    wp_url_ = url;
+    if (auto b = wp_view_->GetBrowser()) b->GetMainFrame()->LoadURL(url);
+  }
   ApplyLayout();
+  wp_view_->RequestFocus();
 }
 void Shell::OpenProfilePicker() {
   for (Shell* x : g_shells) if (x->picker_) { if (x->window_) { x->window_->Show(); x->window_->Activate(); } return; }

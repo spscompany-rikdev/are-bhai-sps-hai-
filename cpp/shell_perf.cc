@@ -192,7 +192,11 @@ void Shell::PerfTick() {
       else if (now - ping_sent_ms_ > static_cast<long long>(hang_s) * 1000) {
         ping_pending_ = false;
         LogError("Page did not answer for " + std::to_string(hang_s) + " seconds: " + (act->priv ? "private tab" : act->url));
-        if (SettingBool("auto_restart_on_hang")) {
+        static int s_last_reload_tab = 0;
+        static long long s_last_reload_ms = 0;
+        const bool can_reload = (act->id != s_last_reload_tab) || (now - s_last_reload_ms > 60000);
+        if (SettingBool("auto_restart_on_hang") && can_reload && act->url.rfind("chrome-error://", 0) != 0 && act->url.rfind("data:", 0) != 0) {
+          s_last_reload_tab = act->id; s_last_reload_ms = now;
           if (auto br = act->view->GetBrowser()) br->ReloadIgnoreCache();
           Notice("A page stopped responding", "It was reloaded.", false);
         }
@@ -209,7 +213,15 @@ void Shell::PerfTick() {
           lag_strikes_ = 0;
           LogError("Page is very slow (answer took " + std::to_string(rtt) + " ms).");
           Tab* x = ById(id);
-          if (SettingBool("auto_restart_on_lag") && x && x->view) { if (auto br = x->view->GetBrowser()) br->ReloadIgnoreCache(); Notice("A page was very slow", "It was reloaded.", false); }
+          static int s_lag_reload_tab = 0;
+          static long long s_lag_reload_ms = 0;
+          const long long lnow = Now();
+          const bool lag_ok = x && ((x->id != s_lag_reload_tab) || (lnow - s_lag_reload_ms > 60000));
+          if (SettingBool("auto_restart_on_lag") && lag_ok && x->view && x->url.rfind("chrome-error://", 0) != 0 && x->url.rfind("data:", 0) != 0) {
+            s_lag_reload_tab = x->id; s_lag_reload_ms = lnow;
+            if (auto br = x->view->GetBrowser()) br->ReloadIgnoreCache();
+            Notice("A page was very slow", "It was reloaded.", false);
+          }
         }
       });
     }
@@ -271,7 +283,7 @@ void Shell::ApplyDevToolsLook(CefRefPtr<CefBrowser> b) {
   if (CefRefPtr<CefValue> cur = rc->GetPreference("devtools.preferences")) if (cur->GetType() == VTYPE_DICTIONARY) prefs = cur->GetDictionary()->Copy(false);
   std::string theme = LowerOf(SettingStr("devtools_theme")), dock = LowerOf(SettingStr("devtools_dock"));
   theme = theme == "dark" ? "dark" : theme == "light" ? "default" : "systemPreferred";
-  dock = dock == "right" ? "right" : dock == "left" ? "left" : dock == "undocked" || dock == "window" || dock == "separate" ? "undocked" : "bottom";
+  dock = "undocked";
   prefs->SetString("uiTheme", "\"" + theme + "\"");
   prefs->SetString("currentDockState", "\"" + dock + "\"");
   CefRefPtr<CefValue> v = CefValue::Create();

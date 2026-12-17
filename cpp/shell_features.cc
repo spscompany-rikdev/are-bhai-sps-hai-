@@ -977,8 +977,13 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     if (cmd == "dlPause" && it->cb) { it->state = "paused"; it->cb->Pause(); it->speed_bps = 0; it->eta_sec = -1; EmitDownloads(); }
     else if (cmd == "dlResume") {
       it->held = false; it->queued = false; it->prev_ms = 0; it->prev_bytes = it->bytes; it->speed_bps = 0; it->eta_sec = -1;
-      if (it->cb) { it->state = "progress"; it->cb->Resume(); }
-      else if (!it->url.empty()) { const std::string u = it->url; downloads_.erase(it); if (b) b->GetHost()->StartDownload(u); else if (auto br = BrowserOf(Active())) br->GetHost()->StartDownload(u); }
+      if (it->cb && it->state == "paused") { it->state = "progress"; it->cb->Resume(); }
+      else if (!it->url.empty()) {
+        const std::string u = it->url;
+        downloads_.erase(it);
+        if (auto br = BrowserOf(Active())) br->GetHost()->StartDownload(u);
+        else if (b) b->GetHost()->StartDownload(u);
+      }
       EmitDownloads();
     }
     else if (cmd == "dlCancel" && it->cb) { it->cb->Cancel(); EmitDownloads(); }
@@ -990,7 +995,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     else if (cmd == "dlShow" && !it->path.empty()) platform::ShowInFolder(it->path);
     else if (cmd == "dlRemove") { downloads_.erase(it); EmitDownloads(); }
     else if (cmd == "dlDelete") { if (!it->path.empty()) std::remove(it->path.c_str()); downloads_.erase(it); EmitDownloads(); }
-    else if (cmd == "dlRetry") { const std::string u = it->url; downloads_.erase(it); if (b && !u.empty()) b->GetHost()->StartDownload(u); else if (auto br = BrowserOf(Active())) br->GetHost()->StartDownload(u); EmitDownloads(); }
+    else if (cmd == "dlRetry") { const std::string u = it->url; downloads_.erase(it); if (!u.empty()) { if (auto br = BrowserOf(Active())) br->GetHost()->StartDownload(u); else if (b) b->GetHost()->StartDownload(u); } EmitDownloads(); }
     return ok();
   }
 
