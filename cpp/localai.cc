@@ -93,7 +93,17 @@ struct InstallProc {
 bool SpawnProc(const std::vector<std::string>& argv, const std::string& log, long* out_pid, void** out_handle, std::string* err) {
 #if defined(_WIN32)
   std::string cmd;
-  for (auto& a : argv) { cmd += "\"" + a + "\" "; }
+  for (auto& a : argv) {
+    cmd.push_back('"');
+    size_t bs = 0;
+    for (char c : a) {
+      if (c == '\\') { ++bs; }
+      else if (c == '"') { cmd.append(bs * 2 + 1, '\\'); cmd.push_back('"'); bs = 0; }
+      else { if (bs) { cmd.append(bs, '\\'); bs = 0; } cmd.push_back(c); }
+    }
+    if (bs) cmd.append(bs * 2, '\\');
+    cmd += "\" ";
+  }
   STARTUPINFOA si = {}; si.cb = sizeof(si); PROCESS_INFORMATION pi = {};
   SECURITY_ATTRIBUTES sa = {sizeof(sa), nullptr, TRUE};
   HANDLE lg = CreateFileA(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

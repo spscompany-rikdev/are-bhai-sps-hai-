@@ -84,13 +84,13 @@ void SetContentRule(C&, const std::string&, int, int, long) {}
 // ---------------------------------------------------------------- reading
 bool Shell::SettingBool(const std::string& key) {
   CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
-  if (s->HasKey(key) && s->GetType(key) == VTYPE_BOOL) return s->GetBool(key);
+  if (s && s->HasKey(key) && s->GetType(key) == VTYPE_BOOL) return s->GetBool(key);
   const SettingDef* d = FindDef(key);
   return d ? d->defb : false;
 }
 double Shell::SettingNum(const std::string& key) {
   CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
-  if (s->HasKey(key)) {
+  if (s && s->HasKey(key)) {
     if (s->GetType(key) == VTYPE_INT) return s->GetInt(key);
     if (s->GetType(key) == VTYPE_DOUBLE) return s->GetDouble(key);
   }
@@ -99,7 +99,7 @@ double Shell::SettingNum(const std::string& key) {
 }
 std::string Shell::SettingStr(const std::string& key) {
   CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
-  if (s->HasKey(key) && s->GetType(key) == VTYPE_STRING) return s->GetString(key).ToString();
+  if (s && s->HasKey(key) && s->GetType(key) == VTYPE_STRING) return s->GetString(key).ToString();
   const SettingDef* d = FindDef(key);
   return d ? d->defs : "";
 }

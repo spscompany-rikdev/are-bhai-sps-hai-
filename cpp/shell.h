@@ -3,6 +3,7 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <map>
 #include <set>
 #include <chrono>
@@ -36,6 +37,7 @@ class Store {  // tiny JSON key/value file (bookmarks, history, settings)
   CefRefPtr<CefDictionaryValue> Dict(const std::string& key);  // creates when missing
   void Save();
  private:
+  mutable std::recursive_mutex mu_;
   std::string path_;
   CefRefPtr<CefDictionaryValue> root_;
 };

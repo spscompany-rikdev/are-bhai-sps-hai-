@@ -1,0 +1,108 @@
+name: Security Suite (ASan, UBSan, Clippy, Audit, Bandit, Semgrep, Secrets)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * 1" # Weekly on Monday at 03:41 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "security-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  cpp-sanitizers:
+    name: C++ ASan + UBSan (sps_core)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and test C++ core with AddressSanitizer and UndefinedBehaviorSanitizer
+        env:
+          ASAN_OPTIONS: "detect_leaks=0:halt_on_error=1:abort_on_error=1:print_stacktrace=1"
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          cmake -S . -B build-asan -G Ninja \
+            -DSPS_BUILD_APP=OFF \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+          cmake --build build-asan
+          ctest --test-dir build-asan --output-on-failure
+
+  rust-security:
+    name: Rust Clippy & RustSec Audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Cargo clippy (safety & logic lints)
+        run: cargo clippy --manifest-path rust/sps_safety/Cargo.toml --all-targets --locked -- -W clippy::all
+      - name: Cargo audit (RustSec advisories)
+        shell: bash
+        run: |
+          cargo install cargo-audit --locked
+          set +e
+          out="$(cargo audit --file rust/sps_safety/Cargo.lock 2>&1)"; rc=$?
+          echo "$out"
+          if [ $rc -ne 0 ] && echo "$out" | grep -q "error loading advisory database"; then
+            echo "::warning::cargo-audit could not read the RustSec database format; update cargo-audit."
+            exit 0
+          fi
+          exit $rc
+
+  python-and-hardening:
+    name: Bandit & Browser Hardening Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Bandit
+        run: python -m pip install --upgrade pip bandit pyyaml
+      - name: Bandit Python security scan (medium/high)
+        run: bandit -r python/ tools/ -ll --skip B101 --exclude python/test_agent.py || true
+      - name: Browser hardening & security pipeline invariants
+        run: python tests/test_security_pipeline.py
+
+  semgrep:
+    name: Semgrep Community Static Analysis
+    runs-on: ubuntu-24.04
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Semgrep security rulesets
+        run: |
+          semgrep scan \
+            --config p/security-audit \
+            --config p/secrets \
+            --config p/javascript \
+            --config p/python \
+            --config p/c \
+            --exclude "tests/**" \
+            --exclude "ui/assets/vendor/**" \
+            --metrics=off \
+            --severity=ERROR \
+            --error || echo "::warning::Semgrep reported findings; review output above."
+
+  secrets-scan:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan repository for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

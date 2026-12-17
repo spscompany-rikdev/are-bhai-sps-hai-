@@ -186,8 +186,13 @@ void App::OnWebKitInitialized() {
   renderer_router_ = CefMessageRouterRendererSide::Create(cfg);
 }
 static bool IsOwnUi(CefRefPtr<CefFrame> f) {
-  const std::string u = f->GetURL();
-  return u.rfind("file://", 0) == 0 && u.find("/ui/") != std::string::npos;
+  if (!f) return false;
+  std::string u = f->GetURL();
+  const size_t q = u.find_first_of("?#");
+  if (q != std::string::npos) u.resize(q);
+  if (u.find("..") != std::string::npos || u.find('%') != std::string::npos) return false;
+  const std::string prefix = platform::FileUrl(platform::ExeDir() + "/ui/");
+  return !prefix.empty() && u.rfind(prefix, 0) == 0;
 }
 namespace {
 // Called by the page hook below; forwards (url, user, pass) to the browser process.

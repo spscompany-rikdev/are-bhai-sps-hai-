@@ -27,6 +27,7 @@ namespace sps {
 
 // ───────────────────────── Store ─────────────────────────
 void Store::Load(const std::string& path) {
+  std::lock_guard<std::recursive_mutex> lk(mu_);
   path_ = path;
   root_ = CefDictionaryValue::Create();
   std::ifstream f(path, std::ios::binary);
@@ -36,25 +37,34 @@ void Store::Load(const std::string& path) {
   CefRefPtr<CefValue> v = CefParseJSON(ss.str(), JSON_PARSER_RFC);
   if (v && v->GetType() == VTYPE_DICTIONARY) root_ = v->GetDictionary()->Copy(false);
 }
-CefRefPtr<CefValue> Store::Get(const std::string& key) { if (!root_) root_ = CefDictionaryValue::Create(); return root_->HasKey(key) ? root_->GetValue(key) : nullptr; }
-bool Store::Set(const std::string& key, CefRefPtr<CefValue> v) {
+CefRefPtr<CefValue> Store::Get(const std::string& key) {
+  std::lock_guard<std::recursive_mutex> lk(mu_);
   if (!root_) root_ = CefDictionaryValue::Create();
-  if (key.empty() || key.size() > 64) return false;
+  return root_->HasKey(key) ? root_->GetValue(key) : nullptr;
+}
+bool Store::Set(const std::string& key, CefRefPtr<CefValue> v) {
+  std::lock_guard<std::recursive_mutex> lk(mu_);
+  if (!root_) root_ = CefDictionaryValue::Create();
+  if (!v || key.empty() || key.size() > 64) return false;
   if (CefWriteJSON(v, JSON_WRITER_DEFAULT).size() > 5 * 1024 * 1024) return false;
   root_->SetValue(key, v->Copy());
   Save();
   return true;
 }
 CefRefPtr<CefDictionaryValue> Store::Dict(const std::string& key) {
+  std::lock_guard<std::recursive_mutex> lk(mu_);
   if (!root_) root_ = CefDictionaryValue::Create();
   if (!root_->HasKey(key) || root_->GetType(key) != VTYPE_DICTIONARY) root_->SetDictionary(key, CefDictionaryValue::Create());
   return root_->GetDictionary(key);
 }
 void Store::Save() {
+  std::lock_guard<std::recursive_mutex> lk(mu_);
+  if (path_.empty()) return;
   if (!root_) root_ = CefDictionaryValue::Create();
   CefRefPtr<CefValue> v = CefValue::Create();
-  v->SetDictionary(root_);
+  v->SetDictionary(root_->Copy(false));
   std::ofstream f(path_ + ".tmp", std::ios::binary | std::ios::trunc);
+  if (!f) return;
   f << CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString();
   f.close();
   std::remove(path_.c_str());
@@ -116,6 +126,29 @@ class DevToolsPanelDel : public CefPanelDelegate {
  public:
   CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(460, 100); }
   IMPLEMENT_REFCOUNTING(DevToolsPanelDel);
+};
+
+class DevToolsLifeSpan : public CefLifeSpanHandler {
+ public:
+  explicit DevToolsLifeSpan(CefRefPtr<Shell> s) : shell_(s) {}
+  void OnAfterCreated(CefRefPtr<CefBrowser> b) override {
+    if (!b || !b->GetHost()) return;
+    platform::SetWindowIconFile(reinterpret_cast<void*>(b->GetHost()->GetWindowHandle()), platform::ExeDir() + "/assets/sps.ico");
+  }
+  bool DoClose(CefRefPtr<CefBrowser>) override { return false; }
+  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (shell_) shell_->DevToolsClosed(b); }
+ private:
+  CefRefPtr<Shell> shell_;
+  IMPLEMENT_REFCOUNTING(DevToolsLifeSpan);
+};
+
+class DevToolsClient : public CefClient {
+ public:
+  explicit DevToolsClient(CefRefPtr<Shell> s) : life_(new DevToolsLifeSpan(s)) {}
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return life_; }
+ private:
+  CefRefPtr<DevToolsLifeSpan> life_;
+  IMPLEMENT_REFCOUNTING(DevToolsClient);
 };
 
 class PopupWinDel : public CefWindowDelegate {
@@ -1312,13 +1345,18 @@ void Shell::Command(int cmd) {
     case kBack: if (b && b->CanGoBack()) b->GoBack(); break;
     case kForward: if (b && b->CanGoForward()) b->GoForward(); break;
     case kDevTools:
-      if (b && t) {
+      if (b && b->GetHost() && t) {
         if (devtools_view_ && devtools_tab_id_ == t->id) { b->GetHost()->CloseDevTools(); }
         else {
           if (devtools_view_) CloseDevToolsPanel();
           devtools_tab_id_ = t->id;
           ApplyDevToolsLook(b);
-          b->GetHost()->ShowDevTools(CefWindowInfo(), client_, CefBrowserSettings(), CefPoint());
+          CefWindowInfo wi;
+#if defined(_WIN32)
+          wi.SetAsPopup(nullptr, "DevTools - SPS Browser");
+#endif
+          wi.bounds = CefRect(120, 80, 1100, 720);
+          b->GetHost()->ShowDevTools(wi, new DevToolsClient(this), CefBrowserSettings(), CefPoint());
         }
       }
       break;
@@ -1603,14 +1641,22 @@ void Shell::OpenSearchTab(const std::string& text) {
   OpenTab(engine + CefURIEncode(text, false).ToString(), true, t && t->priv);
 }
 void Shell::InspectAt(CefRefPtr<CefBrowser> b, int x, int y) {
-  if (!b || gone_) return;
+  if (!b || !b->GetHost() || gone_) return;
   HideOverlay(true);
-  Tab* t = ByBrowser(b);
-  const int tid = t ? t->id : 0;
-  if (devtools_view_ && devtools_tab_id_ != tid) CloseDevToolsPanel();
-  devtools_tab_id_ = tid;
-  ApplyDevToolsLook(b);
-  b->GetHost()->ShowDevTools(CefWindowInfo(), client_, CefBrowserSettings(), CefPoint(x, y));
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, CefRefPtr<CefBrowser> br, int ix, int iy) {
+    if (!s || s->gone_ || !br || !br->GetHost()) return;
+    Tab* t = s->ByBrowser(br);
+    const int tid = t ? t->id : 0;
+    if (s->devtools_view_ && s->devtools_tab_id_ != tid) s->CloseDevToolsPanel();
+    s->devtools_tab_id_ = tid;
+    s->ApplyDevToolsLook(br);
+    CefWindowInfo wi;
+#if defined(_WIN32)
+    wi.SetAsPopup(nullptr, "DevTools - SPS Browser");
+#endif
+    wi.bounds = CefRect(120, 80, 1100, 720);
+    br->GetHost()->ShowDevTools(wi, new DevToolsClient(s), CefBrowserSettings(), CefPoint(ix, iy));
+  }, CefRefPtr<Shell>(this), b, x, y));
 }
 void Shell::AttachDevToolsView(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup) {
   if (!popup || gone_) return;

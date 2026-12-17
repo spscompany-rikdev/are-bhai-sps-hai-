@@ -664,12 +664,26 @@ def _math_solve(a, b):
             return f"Discriminant = 0\nx = {-qb / (2 * qa):.6g}"
         re_p = -qb / (2 * qa); im_p = _m.sqrt(-disc) / (2 * qa)
         return f"Complex roots:\nx1 = {re_p:.6g} + {im_p:.6g}i\nx2 = {re_p:.6g} - {im_p:.6g}i"
-    env = {"__builtins__": None, "sqrt": _m.sqrt, "sin": _m.sin, "cos": _m.cos, "tan": _m.tan, "log": _m.log10, "ln": _m.log, "abs": abs, "pow": pow, "pi": _m.pi, "e": _m.e, "round": round}
+    import ast as _ast, operator as _op
+    funcs = {"sqrt": _m.sqrt, "sin": _m.sin, "cos": _m.cos, "tan": _m.tan, "log": _m.log10, "ln": _m.log, "abs": abs, "pow": pow, "round": round}
+    consts = {"pi": _m.pi, "e": _m.e}
+    def _safe_pow(a, b):
+        if abs(b) > 1000: raise ValueError("exponent too large")
+        return _op.pow(a, b)
+    bops = {_ast.Add: _op.add, _ast.Sub: _op.sub, _ast.Mult: _op.mul, _ast.Div: _op.truediv, _ast.FloorDiv: _op.floordiv, _ast.Mod: _op.mod, _ast.Pow: _safe_pow}
+    uops = {_ast.UAdd: _op.pos, _ast.USub: _op.neg}
+    def _eval_node(node):
+        if isinstance(node, _ast.Expression): return _eval_node(node.body)
+        if isinstance(node, _ast.Constant) and isinstance(node.value, (int, float)): return node.value
+        if isinstance(node, _ast.Name) and node.id in consts: return consts[node.id]
+        if isinstance(node, _ast.BinOp) and type(node.op) in bops: return bops[type(node.op)](_eval_node(node.left), _eval_node(node.right))
+        if isinstance(node, _ast.UnaryOp) and type(node.op) in uops: return uops[type(node.op)](_eval_node(node.operand))
+        if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id in funcs and not node.keywords:
+            return funcs[node.func.id](*[_eval_node(a) for a in node.args])
+        raise ValueError("Unsupported expression")
     expr = s.replace("^", "**")
-    if re.search(r"[^0-9a-zA-Z_+\-*/().,\s]", expr):
-        return "Unsupported characters in expression."
     try:
-        val = eval(expr, env, {})
+        val = _eval_node(_ast.parse(expr, mode="eval"))
         return f"{s} = {val}"
     except Exception as ex:
         return f"Error: {ex}"

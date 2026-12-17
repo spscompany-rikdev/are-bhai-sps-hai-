@@ -86,7 +86,15 @@ const char* kPopupShim = R"SHIM((function () {
           return cb(new Promise(function (res) {
             var done = false, r = function (v) { if (!done) { done = true; res(v); } };
             try { window.__spsBgBus.dispatch(m, { id: ID, url: location.href }, r); } catch (e) { r(undefined); }
-            setTimeout(function () { r(undefined); }, 400);
+            setTimeout(function () { r(undefined); }, 600);
+          }), f);
+        }
+        if (window.__spsHasBg) {
+          return cb(new Promise(function (res) {
+            var done = false, r = function (v) { if (!done) { done = true; res(v); } };
+            window.__spsBgPending = window.__spsBgPending || [];
+            window.__spsBgPending.push({ m: m, snd: { id: ID, url: location.href }, r: r });
+            setTimeout(function () { if (!done) { call('msg', { m: m }).then(r, function () { r(undefined); }); } }, 450);
           }), f);
         }
         return cb(call('msg', { m: m }), f);
@@ -109,13 +117,13 @@ const char* kPopupShim = R"SHIM((function () {
       onUpdated: ev(), onActivated: ev(), onRemoved: ev(), onCreated: ev(), reload: noop, remove: noop
     },
     windows: { getCurrent: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getLastFocused: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, get: function (id, o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getAll: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve([{ id: 1 }]), f); }, create: function (o, f) { if (o && o.url) call('tabCreate', { url: o.url }); return cb(Promise.resolve({ id: 2 }), f); }, onFocusChanged: ev(), WINDOW_ID_NONE: -1 },
-    action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getTitle: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve((MAN.action && MAN.action.default_title) || MAN.name || ''), f); }, getPopup: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve((MAN.action && MAN.action.default_popup) || ''), f); }, isEnabled: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(true), f); }, getBadgeText: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(''), f); }, getUserSettings: function (f) { return cb(Promise.resolve({ isOnToolbar: true }), f); }, enable: noop, disable: noop, onClicked: ev() },
+    action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getTitle: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve((MAN.action && MAN.action.default_title) || MAN.name || ''), f); }, getPopup: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve((MAN.action && MAN.action.default_popup) || ''), f); }, isEnabled: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(true), f); }, getBadgeText: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(''), f); }, getBadgeBackgroundColor: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve([0, 0, 0, 0]), f); }, getUserSettings: function (f) { return cb(Promise.resolve({ isOnToolbar: true }), f); }, enable: noop, disable: noop, onClicked: ev() },
     browserAction: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: noop, enable: noop, disable: noop, onClicked: ev() },
     pageAction: { setTitle: noop, setIcon: noop, setPopup: noop, show: noop, hide: noop, onClicked: ev() },
     permissions: { contains: function (p, f) { return cb(Promise.resolve(true), f); }, request: function (p, f) { return cb(Promise.resolve(true), f); }, getAll: function (f) { return cb(Promise.resolve({ permissions: [], origins: [] }), f); }, onAdded: ev(), onRemoved: ev() },
-    scripting: { executeScript: function () { return Promise.resolve([]); }, insertCSS: noop, removeCSS: noop },
+    scripting: { executeScript: function () { return Promise.resolve([]); }, insertCSS: noop, removeCSS: noop, registerContentScripts: noop, unregisterContentScripts: noop, getRegisteredContentScripts: function (q, f) { if (typeof q === 'function') f = q; return cb(Promise.resolve([]), f); } },
     extension: { getURL: function (p) { return BASE + String(p || '').replace(/^\//, ''); }, getBackgroundPage: function (f) { return cb(Promise.resolve(null), f); }, isAllowedIncognitoAccess: function (f) { return cb(Promise.resolve(false), f); } },
-    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, updateSessionRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); }, getSessionRules: function (f) { return cb(Promise.resolve([]), f); }, isRegexSupported: function (r, f) { return cb(Promise.resolve({ isSupported: true }), f); }, MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES: 30000, RuleActionType: { BLOCK: 'block', ALLOW: 'allow', REDIRECT: 'redirect', MODIFY_HEADERS: 'modifyHeaders', UPGRADE_SCHEME: 'upgradeScheme' }, ResourceType: { MAIN_FRAME: 'main_frame', SUB_FRAME: 'sub_frame', SCRIPT: 'script', IMAGE: 'image', XMLHTTPREQUEST: 'xmlhttprequest', OTHER: 'other' } },
+    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, getAvailableStaticRuleCount: function (f) { return cb(Promise.resolve(30000), f); }, testMatchOutcome: function (q, f) { return cb(Promise.resolve({ matchedRules: [] }), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, updateSessionRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); }, getSessionRules: function (f) { return cb(Promise.resolve([]), f); }, isRegexSupported: function (r, f) { return cb(Promise.resolve({ isSupported: true }), f); }, MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES: 30000, RuleActionType: { BLOCK: 'block', ALLOW: 'allow', REDIRECT: 'redirect', MODIFY_HEADERS: 'modifyHeaders', UPGRADE_SCHEME: 'upgradeScheme' }, ResourceType: { MAIN_FRAME: 'main_frame', SUB_FRAME: 'sub_frame', SCRIPT: 'script', IMAGE: 'image', XMLHTTPREQUEST: 'xmlhttprequest', OTHER: 'other' } },
     downloads: { search: function (q, f) { return cb(Promise.resolve([]), f); }, download: function (o, f) { return cb(Promise.resolve(1), f); }, onChanged: ev() },
     bookmarks: { getTree: function (f) { return cb(Promise.resolve([]), f); }, getRecent: function (n, f) { return cb(Promise.resolve([]), f); } },
     history: { search: function (q, f) { return cb(Promise.resolve([]), f); } },
@@ -727,12 +735,12 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
       std::string bgh = "<!doctype html><html><head><meta charset=utf-8><script>window.__spsBgFrame=1;</script><script src=\"__sps_shim.js\"></script>"
                         "<script>window.self=window;window.importScripts=function(){};"
                         "if(window.parent&&window.parent!==window){window.chrome=window.parent.chrome;window.browser=window.parent.browser;"
-                        "window.parent.__spsBgBus={dispatch:function(m,snd,cb){chrome.runtime.onMessage._l.forEach(function(fn){try{fn(m,snd,cb)}catch(e){}})},connect:function(p){chrome.runtime.onConnect._l.forEach(function(fn){try{fn(p)}catch(e){}})},portMsg:function(p,m){p.onMessage._fire(m)}};}"
+                        "window.parent.__spsBgBus={dispatch:function(m,snd,cb){chrome.runtime.onMessage._l.forEach(function(fn){try{fn(m,snd,cb)}catch(e){}})},connect:function(p){chrome.runtime.onConnect._l.forEach(function(fn){try{fn(p)}catch(e){}})},portMsg:function(p,m){p.onMessage._fire(m)}};var _pq=window.parent.__spsBgPending||[];window.parent.__spsBgPending=[];setTimeout(function(){_pq.forEach(function(x){try{window.parent.__spsBgBus.dispatch(x.m,x.snd,x.r)}catch(e){x.r(undefined)}})},0);}"
                         "</script>";
       for (const std::string& sc : bg_scripts) bgh += std::string("<script ") + (bg_module ? "type=\"module\" " : "") + "src=\"" + sc + "\"></script>";
       bgh += "<script>try{chrome.runtime.onInstalled._fire({reason:'install'});chrome.runtime.onStartup._fire()}catch(e){}</script></head><body></body></html>";
       std::ofstream(dir + "/__sps_bg.html", std::ios::binary | std::ios::trunc) << bgh;
-      shim += "\n;(function(){try{if(window.__spsBgFrame||location.pathname.indexOf('__sps_bg.html')>=0)return;var f=document.createElement('iframe');f.src='" + root_base + "__sps_bg.html';f.style.cssText='display:none;width:0;height:0;border:0';(document.documentElement||document.head).appendChild(f)}catch(e){}})();\n";
+      shim += "\nwindow.__spsHasBg=1;;(function(){try{if(window.__spsBgFrame||location.pathname.indexOf('__sps_bg.html')>=0)return;var f=document.createElement('iframe');f.src='" + root_base + "__sps_bg.html';f.style.cssText='display:none;width:0;height:0;border:0';(document.documentElement||document.head).appendChild(f)}catch(e){}})();\n";
     }
     std::ofstream(dir + "/__sps_shim.js", std::ios::binary | std::ios::trunc) << shim;
     // Strip restrictive <meta http-equiv="Content-Security-Policy"> tags that can block local shim/assets on file://
@@ -762,6 +770,13 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
         } else {
           pos = v;
         }
+      }
+    }
+    // Strip crossorigin attributes so local file:/// module/asset loads are not blocked by anonymous CORS checks
+    for (const std::string& co : {std::string(" crossorigin=\"anonymous\""), std::string(" crossorigin='anonymous'"), std::string(" crossorigin=\"use-credentials\""), std::string(" crossorigin='use-credentials'"), std::string(" crossorigin=\"\""), std::string(" crossorigin=''"), std::string(" crossorigin ")}) {
+      size_t cp = 0;
+      while ((cp = html.find(co, cp)) != std::string::npos) {
+        html.replace(cp, co.size(), co.back() == ' ' ? " " : "");
       }
     }
     const size_t slash = page.rfind('/');

@@ -37,7 +37,7 @@
     if (!state.msgs.length) return;
     var c = cur();
     if (!c) { c = { id: state.chatId || (state.chatId = newId()), title: '', pinned: false, ts: 0, mode: state.mode, msgs: [] }; state.chats.unshift(c); }
-    c.mode = state.mode; c.ts = Date.now(); c.msgs = state.msgs.slice(-60).map(function (m) { return { role: m.role, text: m.text, think: m.think, error: m.error, steps: m.steps, taskPlan: m.taskPlan, files: m.files, images: m.images }; });
+    c.mode = state.mode; c.ts = Date.now(); c.msgs = state.msgs.slice(-60).map(function (m) { return { role: m.role, mode: m.mode, text: m.text, think: m.think, error: m.error, steps: m.steps, taskPlan: m.taskPlan, files: m.files, images: m.images }; });
     if (!c.userTitle) c.title = titleOf(c.msgs);
     state.chats = state.chats.slice(0, 200);
     if (opts.saveChats !== false) store('ai_chats', state.chats);
@@ -195,7 +195,8 @@
         });
         h += '</div>';
       }
-      var hasWork = (m.steps && m.steps.length) || m.think;
+      var showThink = m.think && (m.mode === 'think' || (!m.mode && state.mode === 'think'));
+      var hasWork = (m.steps && m.steps.length) || showThink;
       if (hasWork) {
         var errN = (m.steps || []).filter(function (x) { return x.status === 'error' || x.status === 'denied' || x.status === 'blocked'; }).length;
         var elapsed = m.t0 ? (((m.t1 || Date.now()) - m.t0) / 1000).toFixed(1) + 's' : '';
@@ -203,7 +204,7 @@
           ? (m.phase ? esc(m.phase) : 'Working…')
           : (errN ? 'Finished with ' + errN + ' issue' + (errN === 1 ? '' : 's') : ((m.steps && m.steps.length) ? 'Completed ' + m.steps.length + ' step' + (m.steps.length === 1 ? '' : 's') + (elapsed ? ' · ' + elapsed : '') : 'Thought through the request'));
         h += '<details class="ag-run"' + (m.live ? ' open' : '') + '><summary class="ag-sum"><span>' + hdText + '</span><span class="ag-chev">▾</span></summary><div class="ag-body">';
-        if (m.think) h += '<div class="aith ag-think">' + esc(m.think) + '</div>';
+        if (showThink) h += '<div class="aith ag-think">' + esc(m.think) + '</div>';
         (m.steps || []).forEach(function (s) {
           var st = s.status || 'running';
           var isPc = /search|fetch|page|url|tab|bookmark|find|scroll|click|fill/i.test(s.name || '');
@@ -226,7 +227,12 @@
       if (m.ask) h += '<div class="aiask"><b>' + esc(m.ask.tool) + '</b> — ' + esc(m.ask.why) + '<pre>' + esc(JSON.stringify(m.ask.args)) + '</pre><button class="primary" data-ans="1">Allow</button> <button class="ghost" data-ans="0">Deny</button></div>';
       if (m.error) h += '<div class="aierr">' + esc(m.error) + '</div>';
       if (m.text) {
-        h += '<div class="aitxt">' + md(m.text) + (m.live ? '<span class="aicursor"></span>' : '') + '</div>';
+        var txtBody = String(m.text || '');
+        var ansMatch = !m.live && txtBody.length > 90 ? /(?:^|\n)(?:\*\*)?(?:Answer|Key answer|Main answer|Summary):?(?:\*\*)?\s*([^\n]+(?:\n(?![#\-*\d]).+){0,2})/i.exec(txtBody) : null;
+        if (ansMatch && ansMatch[1] && ansMatch[1].trim().length > 6) {
+          h += '<div class="ai-highlight"><b>Answer</b><div>' + md(ansMatch[1].trim()) + '</div></div>';
+        }
+        h += '<div class="aitxt">' + md(txtBody) + (m.live ? '<span class="aicursor"></span>' : '') + '</div>';
       } else if (m.live && !m.error) {
         h += '<div class="aidots" aria-label="Thinking"><span></span><span></span><span></span></div>';
       }
@@ -465,7 +471,7 @@
     if (!text || state.busy) return;
     state.busy = true; $('aisend').textContent = 'Stop';
     state.msgs.push({ role: 'user', text: text });
-    var m = { role: 'assistant', live: true, steps: [], files: [] }; state.msgs.push(m); draw();
+    var m = { role: 'assistant', mode: state.mode, live: true, steps: [], files: [] }; state.msgs.push(m); draw();
     var host = {
       send: function (c, x) { return w.sps.send(c, x); },
       ask: function (info) { m.ask = info; draw(); return new Promise(function (ok) { state.askRes = function (v) { logAct((v ? 'Allowed ' : 'Denied ') + info.tool + ': ' + info.why); ok(v); }; }); },
