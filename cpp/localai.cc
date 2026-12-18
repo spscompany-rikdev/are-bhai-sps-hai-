@@ -231,7 +231,10 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     std::vector<std::pair<std::string, long long>> found;
     for (auto& d : mdirs) {
       std::error_code ec;
-      for (auto& e : fs::directory_iterator(d, ec)) if (e.is_regular_file(ec) && e.path().extension() == ".gguf" && e.file_size(ec) > 50ull * 1024 * 1024) found.push_back({e.path().filename().string(), static_cast<long long>(e.file_size(ec))});
+      for (auto& e : fs::directory_iterator(d, ec)) {
+        const auto fn = e.path().filename().string();
+        if (e.is_regular_file(ec) && (e.path().extension() == ".gguf" || fn == "ggml-base.bin") && e.file_size(ec) > 50ull * 1024 * 1024) found.push_back({fn, static_cast<long long>(e.file_size(ec))});
+      }
     }
     auto have = [&](const std::string& f) { return std::any_of(found.begin(), found.end(), [&](auto& p) { return p.first == f; }); };
     o << "{\"binary\":" << Jb(platform::FileExists(bin)) << ",\"binaryPath\":" << JsonEscape(bin) << ",\"dirs\":[" << JsonEscape(mdirs[0]) << "," << JsonEscape(mdirs[1]) << "],\"catalog\":[";

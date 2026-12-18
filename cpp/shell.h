@@ -145,7 +145,9 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void BankingNote(const std::string& url);
   void ThreatWatchRun(bool manual);                 // daily look at the Chrome security news; protective switches when an attack is active
   void FetchInstaller(const std::string& url, const std::string& sha, long long size, const std::string& version, bool repair, bool install_now);
-  bool LaunchReadyInstaller();
+  static bool IsVersionNewer(const std::string& candidate, const std::string& current);
+  void ClearStaleUpdates();
+  bool LaunchReadyInstaller(bool close_browser = true);
   std::string UpdateNoticeUrl(bool beta);          // signed notice of THIS platform: SPS_UPDATE_<platform>.txt
   void RestartBrowser();                           // starts the same program again and closes every window (after an in-place update)
   void InstallReadyUpdateOnQuit();

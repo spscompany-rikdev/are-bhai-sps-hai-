@@ -54,7 +54,11 @@ std::string ModelUrl(const std::string& file) {
       {"gemma-2-2b-it-Q4_K_M.gguf", "bartowski/gemma-2-2b-it-GGUF"},
       {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "bartowski/Phi-3-mini-4k-instruct-GGUF"},
       {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF"},
-      {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF"}};
+      {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF"},
+      {"UI-TARS-1.5-7B.Q4_K_M.gguf", "mradermacher/UI-TARS-1.5-7B-GGUF"},
+      {"UI-TARS-2B-SFT-Q4_K_M.gguf", "bartowski/UI-TARS-2B-SFT-GGUF"},
+      {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "DhruvalLabs/Qwen2.5-VL-3B-Instruct-GGUF"},
+      {"ggml-base.bin", "ggerganov/whisper.cpp"}};
   for (auto& r : repos) if (file == r.first) return std::string("https://huggingface.co/") + r.second + "/resolve/main/" + file;
   return "";
 }

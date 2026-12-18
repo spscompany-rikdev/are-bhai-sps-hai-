@@ -735,6 +735,7 @@ void Shell::CheckUpdates(bool manual) {
     }
     if (good) {
       self->store_.Set("update", v);
+      self->store_.Save();
       CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
       if (self->SettingBool("auto_update_install")) {   // downloaded and checked in the background; installs when the browser is closed
         self->Notice("Update " + d->GetString("version").ToString() + " is coming", "It downloads now and installs by itself when you close the browser.", false);
@@ -742,6 +743,8 @@ void Shell::CheckUpdates(bool manual) {
       } else {
         self->Notice("Update " + d->GetString("version").ToString() + " available", "Open the menu to download it. The notice is signed by the SPS maintainer.", false);
       }
+    } else if (why == "no newer signed update") {
+      self->ClearStaleUpdates();
     }
     (void)manual;
   });
@@ -810,7 +813,17 @@ void Shell::Start() {
       CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->OpenInternal("sps://tour"); }, CefRefPtr<Shell>(this)), 1200);
   }
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->ThreatWatchRun(false); }, CefRefPtr<Shell>(this)), 90000);
-  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { CefRefPtr<CefValue> r = s->store_.Get("update_ready"); if (r && r->GetType() == VTYPE_DICTIONARY) s->EmitBar("updready", "perm", "SPS Browser " + r->GetDictionary()->GetString("version").ToString() + " is ready. It installs by itself when you close the browser, or now.", {"Restart and update", "Later"}); }, CefRefPtr<Shell>(this)), 15000);
+  ClearStaleUpdates();
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) {
+    s->ClearStaleUpdates();
+    CefRefPtr<CefValue> r = s->store_.Get("update_ready");
+    if (r && r->GetType() == VTYPE_DICTIONARY) {
+      const bool repair = r->GetDictionary()->GetBool("repair");
+      const std::string ver = r->GetDictionary()->GetString("version").ToString();
+      if (repair || Shell::IsVersionNewer(ver, s->app_version_))
+        s->EmitBar("updready", "perm", "SPS Browser " + ver + " is ready. It installs by itself when you close the browser, or now.", {"Restart and update", "Later"});
+    }
+  }, CefRefPtr<Shell>(this)), 15000);
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->DefaultBrowserPrompt(); }, CefRefPtr<Shell>(this)), 3000);
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) {
     if (!s->SettingBool("extensions_enabled") || !s->SettingBool("extensions_auto_update")) return;
@@ -1257,6 +1270,7 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   else if (cmd == "devtools") { HideOverlay(true); CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { if (s && !s->gone_) s->Command(kDevTools); }, CefRefPtr<Shell>(this))); ok(); }
   else if (cmd == "print") { Command(kPrint); ok(); }
   else if (cmd == "updateInfo") {
+    ClearStaleUpdates();
     CefRefPtr<CefValue> u = store_.Get("update"), c = store_.Get("update_check");
     std::string uj = u && u->GetType() == VTYPE_DICTIONARY ? CefWriteJSON(u, JSON_WRITER_DEFAULT).ToString() : "{}";
     const std::string cj = c && c->GetType() == VTYPE_DICTIONARY ? CefWriteJSON(c, JSON_WRITER_DEFAULT).ToString() : "{}";

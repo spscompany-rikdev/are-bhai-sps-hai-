@@ -580,6 +580,7 @@
       '<b>Safe Do Live Guardrails</b> — All SPS AI models run locally with human confirmation for destructive actions, instant <b>Stop / Esc</b> emergency halt, and no unaudited OS wrappers. For full desktop control, use a non-Admin Windows account.</div>';
     var installedByFile = {};
     (i.catalog || []).forEach(function (m) { installedByFile[String(m.file || '').toLowerCase()] = !!m.installed; });
+    (i.found || []).forEach(function (m) { installedByFile[String(m.file || '').toLowerCase()] = true; });
     var cards = (SPSAI.SPS_CATALOG || []).map(function (m) {
       var instOk = !!installedByFile[String(m.file || '').toLowerCase()];
       var busy = d.active && d.file === m.file;
@@ -640,9 +641,23 @@
         if (!isLicenseAccepted(b.dataset.mid)) {
           acceptLicense(b.dataset.mid);
           logAct('Accepted license for ' + b.dataset.mid);
+        }
+        var dlFile = b.dataset.dl;
+        if (state.info) {
+          state.info.download = { active: true, file: dlFile, got: 0, total: 0, percent: 0, done: false, error: '' };
           drawModels();
         }
-        w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('License accepted — downloading…'); logAct('Started downloading ' + b.dataset.dl); refreshInfo(pollDl); } });
+        w.sps.send('aiDownload', { file: dlFile }).then(function (r) {
+          if (r && r.error) {
+            if (state.info) state.info.download = { active: false, file: '', got: 0, total: 0, percent: -1, done: false, error: r.error };
+            drawModels();
+            S.toast(r.error);
+          } else {
+            S.toast('License accepted — downloading…');
+            logAct('Started downloading ' + dlFile);
+            pollDl();
+          }
+        });
       };
     });
     c.querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownloadCancel').then(function () { refreshInfo(); }); }; });

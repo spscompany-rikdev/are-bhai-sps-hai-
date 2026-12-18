@@ -302,26 +302,108 @@ void Shell::RestartBrowser() {
   CefPostDelayedTask(TID_UI, base::BindOnce([]() { for (Shell* sh : Shell::ShellsOpen()) sh->CloseWindowNow(); }), 200);
 }
 
-// starts the downloaded installer silently; the installer closes the browser and starts the new one again
-bool Shell::LaunchReadyInstaller() {
+bool Shell::IsVersionNewer(const std::string& candidate, const std::string& current) {
+  auto parse = [](const std::string& raw, int out[4]) {
+    for (int i = 0; i < 4; ++i) out[i] = 0;
+    size_t a = 0, b = raw.size();
+    while (a < b && std::isspace(static_cast<unsigned char>(raw[a]))) ++a;
+    while (b > a && std::isspace(static_cast<unsigned char>(raw[b - 1]))) --b;
+    if (a < b && (raw[a] == 'v' || raw[a] == 'V')) ++a;
+    if (a >= b) return false;
+    std::string part;
+    int idx = 0;
+    for (size_t i = a; i <= b; ++i) {
+      const bool end = (i == b || raw[i] == '.');
+      if (!end) {
+        if (!std::isdigit(static_cast<unsigned char>(raw[i])) || part.size() >= 6) return false;
+        part.push_back(raw[i]);
+      } else {
+        if (part.empty() || idx >= 4) return false;
+        out[idx++] = std::stoi(part);
+        part.clear();
+      }
+    }
+    return idx >= 2;
+  };
+  int cv[4], av[4];
+  if (!parse(candidate, cv) || !parse(current, av)) return false;
+  for (int i = 0; i < 4; ++i) {
+    if (cv[i] != av[i]) return cv[i] > av[i];
+  }
+  return false;
+}
+
+void Shell::ClearStaleUpdates() {
+  bool dirty = false;
+  std::error_code ec;
+  if (CefRefPtr<CefValue> u = store_.Get("update"); u && u->GetType() == VTYPE_DICTIONARY) {
+    const std::string uver = u->GetDictionary()->GetString("version").ToString();
+    if (!IsVersionNewer(uver, app_version_)) {
+      store_.Set("update", CefValue::Create());
+      dirty = true;
+    }
+  }
+  if (CefRefPtr<CefValue> r = store_.Get("update_ready"); r && r->GetType() == VTYPE_DICTIONARY) {
+    const bool repair = r->GetDictionary()->GetBool("repair");
+    const std::string rver = r->GetDictionary()->GetString("version").ToString();
+    const std::string rpath = r->GetDictionary()->GetString("path").ToString();
+    if (!repair && !IsVersionNewer(rver, app_version_)) {
+      if (!rpath.empty()) fs::remove(rpath, ec);
+      store_.Set("update_ready", CefValue::Create());
+      dirty = true;
+    }
+  }
+  if (dirty) store_.Save();
+}
+
+// starts the downloaded installer silently and closes the browser cleanly so files can be replaced and restarted
+bool Shell::LaunchReadyInstaller(bool close_browser) {
   CefRefPtr<CefValue> v = store_.Get("update_ready");
   if (!v || v->GetType() != VTYPE_DICTIONARY) return false;
   const std::string path = v->GetDictionary()->GetString("path").ToString();
+  const std::string version = v->GetDictionary()->GetString("version").ToString();
   const bool repair = v->GetDictionary()->GetBool("repair");
   std::error_code ec;
-  if (!fs::is_regular_file(path, ec)) { Notice("Update", "The downloaded installer is gone. It will be downloaded again.", true); return false; }
+  if (!repair && !IsVersionNewer(version, app_version_)) {
+    if (!path.empty()) fs::remove(path, ec);
+    store_.Set("update_ready", CefValue::Create());
+    store_.Save();
+    ClearStaleUpdates();
+    return false;
+  }
+  if (!fs::is_regular_file(path, ec)) {
+    store_.Set("update_ready", CefValue::Create());
+    store_.Save();
+    Notice("Update", "The downloaded installer is gone. It will be downloaded again.", true);
+    return false;
+  }
   std::vector<std::string> argv = {path, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"};
   if (repair) argv.push_back("/REPAIR");
-  if (!platform::StartDetached(argv)) { Notice("Update", "The installer could not be started. It is in the folder that opens now; double-click it.", true); platform::ShowInFolder(path); return false; }
-  store_.Set("update_ready", CefValue::Create()); store_.Save();
+  if (!platform::StartDetached(argv)) {
+    Notice("Update", "The installer could not be started. It is in the folder that opens now; double-click it.", true);
+    platform::ShowInFolder(path);
+    return false;
+  }
+  store_.Set("update_ready", CefValue::Create());
+  store_.Save();
+  for (Shell* sh : Shell::ShellsOpen()) {
+    sh->quit_install_done_ = true;
+    sh->close_confirmed_ = true;
+  }
+  if (close_browser) {
+    CefPostDelayedTask(TID_UI, base::BindOnce([]() {
+      for (Shell* sh : Shell::ShellsOpen()) sh->CloseWindowNow();
+    }), 200);
+  }
   return true;
 }
 
 void Shell::InstallReadyUpdateOnQuit() {
   if (quit_install_done_) return;
   quit_install_done_ = true;
+  ClearStaleUpdates();
   CefRefPtr<CefValue> v = store_.Get("update_ready");
-  if (v && v->GetType() == VTYPE_DICTIONARY && SettingBool("auto_update_install")) LaunchReadyInstaller();
+  if (v && v->GetType() == VTYPE_DICTIONARY && SettingBool("auto_update_install")) LaunchReadyInstaller(false);
 }
 
 bool Shell::HandleGuardCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) {
@@ -332,8 +414,9 @@ bool Shell::HandleGuardCommand(const std::string& cmd, CefRefPtr<CefDictionaryVa
     return ok(v ? CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString() : "{}");
   }
   if (cmd == "updateInstallNow") {
+    ClearStaleUpdates();
     CefRefPtr<CefValue> r = store_.Get("update_ready");
-    if (r && r->GetType() == VTYPE_DICTIONARY) return ok(std::string("{\"ok\":") + (LaunchReadyInstaller() ? "true" : "false") + "}");
+    if (r && r->GetType() == VTYPE_DICTIONARY) return ok(std::string("{\"ok\":") + (LaunchReadyInstaller(true) ? "true" : "false") + "}");
     CefRefPtr<CefValue> u = store_.Get("update");
     if (!u || u->GetType() != VTYPE_DICTIONARY || !u->GetDictionary()->GetBool("ok")) return ok("{\"ok\":false,\"message\":\"No update is waiting. Use Check for updates first.\"}");
     CefRefPtr<CefDictionaryValue> d = u->GetDictionary();
