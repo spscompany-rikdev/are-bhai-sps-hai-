@@ -251,7 +251,7 @@ document.addEventListener('submit',function(e){grab(e.target)},true);
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,input[type=submit]');if(b)grab(b.form||document)},true);
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target&&e.target.type==='password')grab(e.target.form||document)},true)})();)JS";
 const char* kStoreHook = R"JS((function(){if(window.__spsStoreHook)return;window.__spsStoreHook=1;var inst=null,tm=0,lastTrig=0;
-var WORDS=/^\s*(add to|remove from)\s+chrome\s*$/i;
+var WORDS=/^\s*(add to|remove from)\s+(chrome|sps browser)\s*$/i;
 function txt(n){var s=(n.innerText||n.textContent||'').replace(/\s+/g,' ').trim();if(WORDS.test(s))return s;var al=(n.getAttribute&&n.getAttribute('aria-label'))||'';return al.replace(/\s+/g,' ').trim()}
 function btnOf(e){var p=e.composedPath?e.composedPath():[];for(var i=0;i<p.length;i++){var n=p[i];if(n&&n.nodeType===1){var t=n.tagName||'';if(t==='BUTTON'||t==='A'||(n.getAttribute&&n.getAttribute('role')==='button')){if(WORDS.test(txt(n)))return n}}}return null}
 function fireStore(){var now=Date.now();if(now-lastTrig<500)return;lastTrig=now;if(window.__spsStoreCmd)window.__spsStoreCmd('store:toggle')}

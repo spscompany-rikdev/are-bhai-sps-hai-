@@ -232,7 +232,7 @@ bool WebStoreId(const std::string& text, std::string* id) {
   return false;
 }
 std::string StoreDownloadUrl(const std::string& id) {
-  return "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=133.0.6943.53&acceptformat=crx2,crx3&x=id%3D" + id + "%26installsource%3Dondemand%26uc";
+  return "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=135.0.7049.84&acceptformat=crx2,crx3&x=id%3D" + id + "%26installsource%3Dondemand%26uc";
 }
 uint32_t U32(const std::string& s, size_t o) { return static_cast<uint32_t>(static_cast<unsigned char>(s[o])) | (static_cast<uint32_t>(static_cast<unsigned char>(s[o + 1])) << 8) | (static_cast<uint32_t>(static_cast<unsigned char>(s[o + 2])) << 16) | (static_cast<uint32_t>(static_cast<unsigned char>(s[o + 3])) << 24); }
 // A .crx is a zip with a header in front (CRX2 and CRX3); a plain zip passes through.
@@ -266,7 +266,7 @@ bool ExtractZip(const std::string& zip, const std::string& dst, std::string* err
     const fs::path out = fs::path(dst) / fs::path(std::u8string(name.begin(), name.end()));
     if (is_dir) { fs::create_directories(out, ec); continue; }
     const long long size = zr->GetFileSize();
-    if (size < 0 || size > 25ll * 1024 * 1024 || (total += static_cast<unsigned long long>(size)) > 40ull * 1024 * 1024 || ++files > 4000) { *err = "The extension is too large (40 MB or 4000 files at most)."; return false; }
+    if (size < 0 || size > 25ll * 1024 * 1024 || (total += static_cast<unsigned long long>(size)) > 80ull * 1024 * 1024 || ++files > 4000) { *err = "The extension is too large (40 MB or 4000 files at most)."; return false; }
     fs::create_directories(out.parent_path(), ec);
     if (!zr->OpenFile("")) { *err = "A file in the package could not be read (encrypted zip?)."; return false; }
     std::ofstream f(out, std::ios::binary | std::ios::trunc);
@@ -392,7 +392,7 @@ std::string Shell::InstallExtensionFolder(const std::string& src, const std::str
   for (auto it = fs::recursive_directory_iterator(src, fs::directory_options::skip_permission_denied, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
     if (it->is_symlink(ec)) return Msg("The extension contains a symbolic link and was refused.", false);
     if (it->is_regular_file(ec)) total += static_cast<unsigned long long>(it->file_size(ec));
-    if (total > 40ull * 1024 * 1024) return Msg("The extension is larger than 40 MB.", false);
+    if (total > 80ull * 1024 * 1024) return Msg("The extension is larger than 80 MB.", false);
   }
   std::string name = mf.name, desc = mf.description, locale;
   CefRefPtr<CefValue> rawv = CefParseJSON(raw, JSON_PARSER_ALLOW_TRAILING_COMMAS);
@@ -558,7 +558,7 @@ bool Shell::InstallFromStorePage(const std::string& page_url) {
   }
   Notice("Adding the extension …", "Downloading from the Chrome Web Store", false);
   CefRefPtr<Shell> self(this);
-  FetchText(StoreDownloadUrl(id), 40u * 1024 * 1024, [self, id](bool good, const std::string& body) {
+  FetchText(StoreDownloadUrl(id), 80u * 1024 * 1024, [self, id](bool good, const std::string& body) {
     if (self->gone_) return;
     if (!good || body.size() < 64) { self->Notice("Could not auto-install from Web Store", "Starting direct .crx download instead.", true); self->OpenTab(StoreDownloadUrl(id), false, false); return; }
     std::string zip, err;
@@ -649,7 +649,7 @@ void Shell::CheckExtensionUpdates(std::function<void(int, int, const std::string
       const size_t ve = xml.find('"', vp + 9);
       const std::string newer = ve == std::string::npos ? "" : xml.substr(vp + 9, ve - vp - 9);
       if (newer.empty() || !VersionNewer(newer, it.version)) { next(); return; }
-      FetchText(StoreDownloadUrl(it.store_id), 40u * 1024 * 1024, [self, it, st, next](bool ok2, const std::string& body) {
+      FetchText(StoreDownloadUrl(it.store_id), 80u * 1024 * 1024, [self, it, st, next](bool ok2, const std::string& body) {
         std::string zip, err;
         if (!ok2 || body.size() < 64 || !CrxToZip(body, &zip, &err)) { st->problem = "Could not download the update of " + it.name + "."; next(); return; }
         std::error_code ec2;
@@ -898,7 +898,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     const std::string text = Clean(Str(m, cmd == "extInstallStore" ? "text" : "src"), 2000);
     std::string store_id;
     if (WebStoreId(text, &store_id)) {
-      FetchText(StoreDownloadUrl(store_id), 40u * 1024 * 1024, [self, cb, store_id](bool good, const std::string& body) {
+      FetchText(StoreDownloadUrl(store_id), 80u * 1024 * 1024, [self, cb, store_id](bool good, const std::string& body) {
         if (!good || body.size() < 64) { cb->Success(Msg("Could not download this extension from the Chrome Web Store. Check the link or id, and that the extension still exists.", false)); return; }
         std::string zip, err;
         if (!CrxToZip(body, &zip, &err)) { cb->Success(Msg(err, false)); return; }
@@ -913,7 +913,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     }
     if (text.empty()) return ok(Msg("Paste a Chrome Web Store link or an extension id.", false));
     if (PlainHttps(text)) {
-      FetchText(text, 40u * 1024 * 1024, [self, cb](bool good, const std::string& body) {
+      FetchText(text, 80u * 1024 * 1024, [self, cb](bool good, const std::string& body) {
         cb->Success(good ? self->InstallExtensionData(body, "link") : Msg("Could not download that link.", false));
       });
       return true;
@@ -926,7 +926,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
       return ok(InstallExtensionFolder(p, "", "folder", ""));
     }
     if (!fs::is_regular_file(p, ec)) return ok(Msg("That is not a Chrome Web Store link, an https link or a file on this computer.", false));
-    return ok(InstallExtensionData(ReadAll(p, 40u * 1024 * 1024), "file"));
+    return ok(InstallExtensionData(ReadAll(p, 80u * 1024 * 1024), "file"));
   }
   if (cmd == "extSave") {
     if (!SettingBool("extensions_enabled")) return ok(Msg("Extensions are switched off in Settings.", false));

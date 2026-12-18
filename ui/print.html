@@ -64,4 +64,4 @@ send("printInfo").then(function(i){info=i||{};$("ttl").textContent=info.title||i
  $("lay").value=info.landscape?"l":"p";$("bg").checked=!!info.background;$("hdr").checked=info.headers!==false;
  if(info.area){$("usearea").checked=true}else{$("usearea").checked=false}
  return send("printers").then(function(p){printers=(p&&p.list)||[];var h=$("dest");if(info.os!=="windows"||true){var d=document.createElement("option");d.value="default";d.textContent="Default printer";h.appendChild(d);printers.forEach(function(n){var o=document.createElement("option");o.value=n;o.textContent=n;h.appendChild(o)})}sync();preview()})});
-</script></body></html>
+</script><script src="assets/select_fix.js"></script></body></html>

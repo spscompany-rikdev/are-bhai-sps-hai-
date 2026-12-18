@@ -23,6 +23,7 @@
     }
     return out;
   }
+  var runGen = 0;
   function syncBusyUi() {
     var sb = $('aisend'), qi = $('aiq');
     if (sb) { sb.textContent = state.busy ? 'Stop' : 'Send'; sb.classList.toggle('busy', !!state.busy); sb.setAttribute('aria-label', state.busy ? 'Stop generating' : 'Send message'); }
@@ -278,9 +279,9 @@
       (m.attNames || []).forEach(function (nm) {
         h += '<span class="ai-att-chip" style="margin:0 4px 4px 0">' + icon('file', 12) + '<b>' + esc(nm) + '</b></span>';
       });
-      (m.files || []).forEach(function (f) {
+      (m.files || []).forEach(function (f, fi) {
         var ext = (String(f.path || '').split('.').pop() || 'FILE').toUpperCase().slice(0, 6);
-        h += '<div class="aifile ag-fcard"><span class="ag-fic">' + icon('file', 16) + '</span><span class="ag-fmeta"><b class="ag-fname">' + esc(f.path) + '</b><small>' + esc(ext) + ' · ' + fmtSize(f.bytes) + '</small></span><button type="button" class="ag-fdl" data-save="' + esc(f.path) + '" title="Save to Downloads">' + agIcon('dl') + '</button></div>';
+        h += '<div class="aifile ag-fcard"><span class="ag-fic">' + icon('file', 16) + '</span><span class="ag-fmeta"><b class="ag-fname">' + esc(f.path) + '</b><small>' + esc(ext) + ' · ' + fmtSize(f.bytes) + '</small></span><button type="button" class="ag-fdl" data-save="' + esc(f.path) + '" data-mi="' + i + '" data-fi="' + fi + '" title="Download file">' + agIcon('dl') + '</button></div>';
       });
       if (!m.live && m.role === 'assistant' && m.text) {
         extractDownloadables(m.text).forEach(function (df, di) {
@@ -307,7 +308,19 @@
       h += '</div>';
       return h;
     }).join('');
-    c.querySelectorAll('[data-save]').forEach(function (b) { b.onclick = function () { w.sps.send('aiSandbox', { op: 'export', path: b.dataset.save }).then(function (r) { S.toast(r && r.error ? r.error : 'Saved to Downloads'); }); }; });
+    c.querySelectorAll('[data-save]').forEach(function (b) {
+      b.onclick = function () {
+        var mm = state.msgs[+b.dataset.mi], ff = (mm && mm.files && mm.files[+b.dataset.fi]) || null;
+        w.sps.send('aiSandbox', { op: 'export', path: b.dataset.save }).then(function (r) {
+          if (r && !r.error) { S.toast('Saved ' + b.dataset.save + ' to Downloads'); return; }
+          if (ff && ff.content != null) { triggerBlobDownload(ff.path, ff.content); return; }
+          S.toast((r && r.error) || 'Could not save file');
+        }).catch(function () {
+          if (ff && ff.content != null) { triggerBlobDownload(ff.path, ff.content); return; }
+          S.toast('Could not save file');
+        });
+      };
+    });
     c.querySelectorAll('[data-dlgen]').forEach(function (b) { b.onclick = function () { var ps = b.dataset.dlgen.split(':'), mm = state.msgs[+ps[0]], list = mm ? extractDownloadables(mm.text) : [], df = list[+ps[1]]; if (df) triggerBlobDownload(df.name, df.content); }; });
     syncBusyUi();
     c.querySelectorAll('[data-open]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); w.sps.send('openUrl', { url: a.dataset.open }); }; });
@@ -538,6 +551,7 @@
     if ((!text && !atts.length) || state.busy) return;
     if (!text) text = 'Please analyze the attached file(s) and summarize or help with them.';
     state.attached = []; drawAttached();
+    var myGen = ++runGen;
     state.busy = true; syncBusyUi();
     var fullPrompt = text;
     if (atts.length) {
@@ -581,7 +595,7 @@
           logAct(_lbl + ' ' + JSON.stringify(e.args || {}).slice(0, 120));
         }
         else if (e.type === 'toolResult') { var s = m.steps[m.steps.length - 1]; if (s) { s.status = e.status; s.text = e.text; } }
-        else if (e.type === 'file') { m.files.push({ path: e.path, bytes: e.bytes }); logAct('Created file ' + e.path); }
+        else if (e.type === 'file') { var fObj = { path: e.path, bytes: e.bytes }; if (e.content != null) fObj.content = String(e.content); m.files.push(fObj); logAct('Created file ' + e.path); }
         else if (e.type === 'image') (m.images = m.images || []).push({ url: e.url, prompt: e.prompt });
         else if (e.type === 'answer') { m.think = e.think || m.think; m.text = e.text; }
         else if (e.type === 'error') m.error = e.text;
@@ -597,7 +611,7 @@
           return S.session.send(state.mode, fullPrompt, { page: p && p.text || '', url: p && p.url || '', memory: mem && mem.facts || [] });
         });
       });
-    }).catch(function (e) { m.error = /^Cannot reach the model server/.test(e.message) && state.info && state.info.found.length ? 'No model is running. Pick your downloaded model in the list above the chat (not "Other server") and ask again.' : (/^Cannot reach the model server/.test(e.message) ? 'No AI model is available yet. Press the Download button above to get one.' : e.message); }).then(function () { m.live = false; m.t1 = Date.now(); state.busy = false; clearTimeout(drawT); drawT = 0; drawNow(); syncBusyUi(); saveChat(); });
+    }).catch(function (e) { m.error = /^Cannot reach the model server/.test(e.message) && state.info && state.info.found.length ? 'No model is running. Pick your downloaded model in the list above the chat (not "Other server") and ask again.' : (/^Cannot reach the model server/.test(e.message) ? 'No AI model is available yet. Press the Download button above to get one.' : e.message); }).then(function () { if (myGen !== runGen) return; m.live = false; m.t1 = Date.now(); state.busy = false; clearTimeout(drawT); drawT = 0; drawNow(); syncBusyUi(); saveChat(); });
     saveChat();
   }
   function mount(main, deps) {
@@ -624,17 +638,78 @@
       '.aifile.ag-fcard{display:flex;align-items:center;gap:10px;background:#f3f1ec;border:1px solid #e6e2d6;border-radius:14px;padding:9px 12px;margin:8px 0;max-width:300px;font-family:"Segoe UI",system-ui,sans-serif}' +
       '.ag-fic{width:30px;height:30px;border-radius:8px;background:#e7e4dc;display:inline-flex;align-items:center;justify-content:center;color:#555148;flex:none}' +
       '.ag-fmeta{flex:1;min-width:0;display:flex;flex-direction:column}.ag-fname{font-size:12.5px;color:#29261e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ag-fmeta small{font-size:10.5px;color:#78746a}' +
-      '.ag-fdl{width:30px;height:30px;border-radius:50%;border:1px solid #d9d5c9;background:#fff;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.ag-fdl:hover{background:#e7e4dc}#ai-att-list{display:none;flex-wrap:wrap;gap:6px;margin-bottom:6px}.ai-att-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 8px;border-radius:10px;background:#f0eee6;border:1px solid #e6e2d6;font:500 11.5px "Segoe UI",system-ui,sans-serif;color:#29261e}.ai-att-chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}.ai-att-chip small{color:#6f6b60}.ai-att-chip button{border:0;background:transparent;color:#6f6b60;cursor:pointer;padding:0 2px;font-size:14px;line-height:1}.ai-att-chip button:hover{color:#c62828}#ai-attach{width:32px;height:32px;min-width:32px;border-radius:50%;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;font-size:18px;line-height:1;padding:0}#ai-attach:hover:not(:disabled){background:#f0eee6;border-color:#c96442}#ai-attach:disabled{opacity:.45;cursor:not-allowed}main.claude #aisend.busy{background:#29261e!important}main.claude #aisend.busy:hover{background:#444035!important}'; document.head.appendChild(st); }
+      '.ag-fdl{width:30px;height:30px;border-radius:50%;border:1px solid #d9d5c9;background:#fff;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.ag-fdl:hover{background:#e7e4dc}#ai-att-list{display:none;flex-wrap:wrap;gap:6px;margin-bottom:6px}.ai-att-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 8px;border-radius:10px;background:#f0eee6;border:1px solid #e6e2d6;font:500 11.5px "Segoe UI",system-ui,sans-serif;color:#29261e}.ai-att-chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}.ai-att-chip small{color:#6f6b60}.ai-att-chip button{border:0;background:transparent;color:#6f6b60;cursor:pointer;padding:0 2px;font-size:14px;line-height:1}.ai-att-chip button:hover{color:#c62828}#ai-attach{width:32px;height:32px;min-width:32px;border-radius:50%;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;font-size:18px;line-height:1;padding:0}#ai-attach:hover:not(:disabled){background:#f0eee6;border-color:#c96442}#ai-attach:disabled{opacity:.45;cursor:not-allowed}main.claude #aisend.busy{background:#29261e!important}main.claude #aisend.busy:hover{background:#444035!important}.ai-att-wrap{position:relative;display:inline-flex;flex:none}.ai-att-menu{position:absolute;left:0;bottom:38px;z-index:200;min-width:210px;padding:5px;border-radius:12px;background:#fff;border:1px solid #e6e2d6;box-shadow:0 12px 30px rgba(30,25,18,.18);display:grid;gap:2px}.ai-att-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#29261e;font:500 12.5px "Segoe UI",system-ui,sans-serif;text-align:left;cursor:pointer}.ai-att-menu button:hover{background:#f0eee6}'; document.head.appendChild(st); }
     main.classList.add('claude'); document.body.classList.add('aiview');
     main.innerHTML = '<div class="aibar"><button class="ghost" id="aih" title="Chat history">☰</button><b id="aitt">New chat</b><span class="badge" id="ailock"></span><button class="ghost" id="ainew2" title="New chat">+</button><button class="ghost" id="aimore" title="More">⋯</button><div class="aimenu" id="aimenu" style="display:none"></div></div>' +
       '<div id="aichatview"><div id="aimodes" class="aimodes"></div><div id="aidesc" class="mut aidesc"></div>' +
       '<div class="airow"><select id="aimodel" style="flex:1"></select><button class="ghost" id="aidl" title="Download a model">⬇ Download</button></div><div id="ainote" class="card mut" style="display:none"></div>' +
-      '<div id="aichat"></div><div class="aicomp" id="aicomp"><div id="ai-att-list"></div><textarea id="aiq" placeholder="Message SPS AI…" rows="2"></textarea><div class="aitools"><button type="button" id="ai-attach" title="Attach file from your computer">+</button><input type="file" id="ai-file-in" multiple style="display:none"><div id="aichips"></div><button class="primary" id="aisend">Send</button></div></div></div><div id="aipane" style="display:none"></div>';
-    $('ai-attach').onclick = function () { if (!state.busy) $('ai-file-in').click(); };
+      '<div id="aichat"></div><div class="aicomp" id="aicomp"><div id="ai-att-list"></div><textarea id="aiq" placeholder="Message SPS AI…" rows="2"></textarea><div class="aitools"><span class="ai-att-wrap"><button type="button" id="ai-attach" title="Add file or context">+</button></span><input type="file" id="ai-file-in" multiple style="position:fixed;left:-9999px;width:1px;height:1px;opacity:0"><div id="aichips"></div><button class="primary" id="aisend">Send</button></div></div></div><div id="aipane" style="display:none"></div>';
+    $('ai-attach').onclick = function (ev) {
+      ev.stopPropagation();
+      if (state.busy) return;
+      var wrap = $('ai-attach').parentElement;
+      var existing = wrap.querySelector('.ai-att-menu');
+      if (existing) { existing.remove(); return; }
+      var menu = document.createElement('div');
+      menu.className = 'ai-att-menu';
+      menu.innerHTML = '<button type="button" data-am="file">Upload file from computer</button>'
+        + '<button type="button" data-am="page">Attach current page text</button>'
+        + '<button type="button" data-am="clip">Paste from clipboard</button>';
+      menu.onclick = function (e) {
+        e.stopPropagation();
+        var b = e.target.closest('button'); if (!b) return;
+        menu.remove();
+        var act = b.dataset.am;
+        if (act === 'file') {
+          var fi = $('ai-file-in');
+          if (fi) { fi.value = ''; fi.click(); }
+        } else if (act === 'page') {
+          w.sps.send('pageText').then(function (r) {
+            if (!r || !r.text) { if (S && S.toast) S.toast('No readable webpage open'); return; }
+            var body = String(r.text).slice(0, 60000);
+            state.attached.push({ name: 'current_page.txt', size: body.length, content: body });
+            drawAttached();
+            if (S && S.toast) S.toast('Attached current page text');
+          }).catch(function () { if (S && S.toast) S.toast('Could not read current page'); });
+        } else if (act === 'clip') {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            navigator.clipboard.readText().then(function (ct) {
+              ct = String(ct || '').trim();
+              if (!ct) { if (S && S.toast) S.toast('Clipboard is empty'); return; }
+              state.attached.push({ name: 'clipboard.txt', size: ct.length, content: ct.slice(0, 60000) });
+              drawAttached();
+              if (S && S.toast) S.toast('Attached clipboard text');
+            }).catch(function () { if (S && S.toast) S.toast('Clipboard read blocked — paste into chat box'); });
+          } else {
+            if (S && S.toast) S.toast('Clipboard read not available');
+          }
+        }
+      };
+      wrap.appendChild(menu);
+      var closeOnce = function () { menu.remove(); document.removeEventListener('click', closeOnce); };
+      setTimeout(function () { document.addEventListener('click', closeOnce); }, 0);
+    };
     $('ai-file-in').onchange = function () { addFiles(this.files); this.value = ''; };
     var compEl = $('aicomp');
     if (compEl) { compEl.addEventListener('dragover', function (e) { e.preventDefault(); }); compEl.addEventListener('drop', function (e) { e.preventDefault(); if (!state.busy && e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); }); }
-    $('aisend').onclick = function () { if (state.busy) { if (S.session) S.session.stop(); return; } var q = $('aiq').value.trim(); $('aiq').value = ''; ask(q); };
+    $('aisend').onclick = function () {
+      if (state.busy) {
+        runGen++;
+        if (S.session) { try { S.session.stop(); } catch (e) {} }
+        var lastM = state.msgs[state.msgs.length - 1];
+        if (lastM && lastM.role === 'assistant' && lastM.live) {
+          lastM.live = false;
+          lastM.t1 = Date.now();
+          if (!lastM.text) lastM.text = 'Stopped.';
+        }
+        state.busy = false;
+        clearTimeout(drawT); drawT = 0;
+        drawNow(); syncBusyUi(); saveChat();
+        if (S && S.toast) S.toast('Stopped');
+        return;
+      }
+      var q = $('aiq').value.trim(); $('aiq').value = ''; ask(q);
+    };
     $('aiq').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!state.busy) $('aisend').click(); } });
     drawAttached(); syncBusyUi();
     $('ainew2').onclick = newChat; $('aih').onclick = function () { state.view = state.view === 'history' ? 'chat' : 'history'; applyView(); }; $('aimore').onclick = function (e) { e.stopPropagation(); showMenu(); };

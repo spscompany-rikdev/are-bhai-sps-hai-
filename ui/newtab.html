@@ -77,6 +77,29 @@ html[data-anim=on] .sk i{animation:shim 1.3s ease-in-out infinite alternate}@key
 .wpp .gr img{width:100%;height:100%;object-fit:cover;display:block}.wpp .gr span{position:absolute;left:0;right:0;bottom:0;padding:10px 6px 4px;font-size:11px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.6));text-align:left}
 .wpp .ft{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex:none}.wpp .ft button{height:34px;padding:0 14px;border-radius:17px;border:1px solid var(--line);background:none;color:var(--fg);cursor:pointer;font:13px var(--font)}.wpp .ft .pri{background:var(--acc);border-color:var(--acc);color:var(--acc-fg,#fff)}.wpp .ft .sp{flex:1;border:0}
 .wpp .msg{padding:0 16px 6px;font-size:12px;color:var(--mut);min-height:16px}
+.wpp .lv-bar{display:flex;gap:6px;padding:0 12px 6px;flex:none;align-items:center}
+.wpp .lv-bar input{flex:1;min-width:0;height:32px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:0 12px;font:12.5px var(--font);outline:0;user-select:text}
+.wpp .lv-bar input:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+.wpp .lv-bar button{height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:none;color:var(--fg);font:12px var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:5px;flex:none}
+.wpp .lv-bar button:hover{border-color:var(--acc);background:var(--hover)}
+.wpp .lv-bar button.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-fg,#fff)}
+.wpp .lv-sub{display:flex;gap:5px;padding:0 12px 6px;overflow-x:auto;flex:none;scrollbar-width:thin}
+.wpp .lv-sub button{flex:none;height:26px;padding:0 10px;border-radius:13px;border:1px solid var(--line);background:none;color:var(--mut);cursor:pointer;font:11.5px var(--font)}
+.wpp .lv-sub button.on{background:var(--hover);border-color:var(--acc);color:var(--fg)}
+.wpp .lv-keys{margin:0 12px 8px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:grid;gap:6px;flex:none}
+.wpp .lv-keys label{display:grid;gap:3px;font-size:11px;color:var(--mut)}
+.wpp .lv-keys input{height:28px;border-radius:8px;border:1px solid var(--line);background:var(--bar);color:var(--fg);padding:0 9px;font:11.5px var(--font);outline:0;user-select:text}
+.wpp .lv-keys .krow{display:flex;gap:6px;justify-content:flex-end;margin-top:2px}
+.wpp .lv-keys button{height:26px;padding:0 10px;border-radius:13px;border:1px solid var(--line);background:none;color:var(--fg);font:11.5px var(--font);cursor:pointer}
+.wpp .lv-keys button.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-fg,#fff)}
+.wpp .lv-card{position:relative;border-radius:12px;overflow:hidden;background:var(--hover);aspect-ratio:16/10;border:2px solid transparent}
+.wpp .lv-card.on{border-color:var(--acc)}
+.wpp .lv-card>button.pick{width:100%;height:100%;padding:0;border:0;border-radius:0;background:none;cursor:pointer;display:block;position:relative}
+.wpp .lv-card .bdg{position:absolute;top:6px;left:6px;padding:2px 6px;border-radius:8px;background:rgba(0,0,0,.62);color:#fff;font-size:9.5px;letter-spacing:.02em;pointer-events:none}
+.wpp .lv-card button.dl{position:absolute;top:6px;right:6px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;display:grid;place-items:center;cursor:pointer;opacity:.92;aspect-ratio:auto}
+.wpp .lv-card button.dl:hover{background:var(--acc)}
+.wpp .lv-more{grid-column:1/-1;height:34px;border-radius:17px;border:1px solid var(--line);background:none;color:var(--fg);font:12.5px var(--font);cursor:pointer;aspect-ratio:auto}
+.wpp .lv-more:hover{border-color:var(--acc);background:var(--hover)}
 .cust{position:fixed;bottom:14px;right:16px;z-index:2;height:34px;display:inline-flex;align-items:center;gap:7px;padding:0 13px 0 10px;border-radius:17px;border:1px solid var(--line);background:color-mix(in srgb,var(--bar) 80%,transparent);color:var(--mut);font:12.5px var(--font);cursor:pointer;transition:color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease)}
 .cust:hover{color:var(--fg);border-color:var(--acc)}
 .pv{margin-top:18px;max-width:520px;color:var(--mut);font-size:13.5px;line-height:1.5}.pv b{color:var(--fg)}
@@ -112,7 +135,7 @@ html[data-anim=on] .rise{animation:rise var(--d-slow) var(--ease) both;animation
 <button class="cust" id="cust" title="Customize this page"></button>
 <div class="wpp" id="wpp" hidden></div>
 <div class="modal" id="modal"><form class="card" id="mf" autocomplete="off"><h2>Add shortcut</h2><label for="mn">Name</label><input id="mn" maxlength="40" placeholder="My site"><label for="mu">Address</label><input id="mu" maxlength="500" placeholder="example.com"><div class="err" id="me"></div><div class="btns"><button type="button" id="mc">Cancel</button><button type="submit" class="go">Add</button></div></form></div>
-<script src="assets/wallpapers/catalog.js"></script><script src="assets/wallpapers/photos.js"></script><script src="assets/icons.js"></script><script src="assets/bridge.js"></script><script src="assets/anim.js"></script><script src="assets/omnibox.js"></script><script src="assets/fav.js"></script>
+<script src="assets/wallpapers/catalog.js"></script><script src="assets/wallpapers/photos.js"></script><script src="assets/wallpapers/live_feed.js"></script><script src="assets/icons.js"></script><script src="assets/bridge.js"></script><script src="assets/anim.js"></script><script src="assets/omnibox.js"></script><script src="assets/fav.js"></script>
 <script>
 var $ = function (i) { return document.getElementById(i); };
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -257,20 +280,134 @@ $("q").addEventListener("input", function () { $("f").classList.toggle("has", !!
 $("clr").addEventListener("click", function () { $("q").value = ""; $("f").classList.remove("has"); if (box) box.close(); $("q").focus(); });
 $("prot").addEventListener("click", function () { sps.send("panel", { name: "privacy" }); });
 var WPC = ((window.SPS_PHOTOS || [])[0] || { id: "planets" }).id;
+var LV = { src: "auto", cat: "earth", q: "", page: 1, items: [], loading: false, err: "", showKeys: false, hasMore: true };
+var DL_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
+var KEY_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.8 12.2 9.2-9.2"/><path d="m17 6 3 3"/></svg>';
+function lvLoad(append) {
+  if (!window.SPSLiveWallpapers || LV.loading) return;
+  LV.loading = true; LV.err = "";
+  if (!append) { LV.page = 1; LV.items = []; LV.hasMore = true; }
+  wpDraw();
+  window.SPSLiveWallpapers.search({ source: LV.src, category: LV.cat, query: LV.q, page: LV.page }).then(function (list) {
+    LV.loading = false;
+    var arr = Array.isArray(list) ? list : [];
+    LV.items = append ? LV.items.concat(arr) : arr;
+    LV.hasMore = LV.src !== "apod" && arr.length >= 6;
+    if (!LV.items.length) LV.err = "No photos found for that filter. Try another category or source.";
+    wpDraw();
+  }).catch(function (err) {
+    LV.loading = false;
+    LV.err = (err && err.message) || "Could not load online photos. Check your internet connection.";
+    wpDraw();
+  });
+}
 function wpDraw() {
   var cats = (window.SPS_PHOTOS || []).concat(window.SPS_WALLPAPERS || []), cur = String(S.new_tab_wallpaper || ""), p = $("wpp");
+  var isLive = WPC === "__live__" && !!window.SPSLiveWallpapers;
   var c = cats.filter(function (x) { return x.id === WPC; })[0] || cats[0] || { items: [] };
-  p.innerHTML = "<h3>Customize this page</h3><div class=tb>" + cats.map(function (x) { return "<button data-c=" + x.id + (x.id === c.id ? " class=on" : "") + ">" + esc(x.title) + "</button>"; }).join("") + "</div><div class=msg id=wpm></div><div class=gr>" +
-    c.items.map(function (it) { var isU = /^https:\/\//.test(it[0]); var v = isU ? it[0] : "wp:" + c.id + "/" + it[0]; var src = isU ? it[0] : "assets/wallpapers/" + c.id + "/" + it[0]; return "<button data-w=\"" + esc(v) + "\" title=\"" + esc(it[1]) + "\" class=\"" + (cur === v ? "on" : "") + "\"><img loading=lazy alt=\"\" src=\"" + esc(src) + "\"><span>" + esc(it[1]) + "</span></button>"; }).join("") +
-    "</div><div class=ft><button class=pri id=wpu>Upload from this computer</button><button id=wpd>Default</button><span class=sp></span><button id=wps>More settings</button><button id=wpx>Close</button></div><input type=file id=wpf accept=\"image/png,image/jpeg\" hidden>";
+  var tabs = (window.SPSLiveWallpapers ? "<button data-c=__live__" + (isLive ? " class=on" : "") + ">Live 4K</button>" : "")
+    + cats.map(function (x) { return "<button data-c=" + x.id + (!isLive && x.id === c.id ? " class=on" : "") + ">" + esc(x.title) + "</button>"; }).join("");
+  var bodyHtml = "";
+  if (isLive) {
+    var api = window.SPSLiveWallpapers, keys = api.getKeys();
+    bodyHtml += "<div class=lv-bar><input id=lvq placeholder=\"Search any 4K photo (e.g. Himalayas, eagle, Mars)\" value=\"" + esc(LV.q) + "\"><button class=pri id=lvgo>Search</button><button id=lvkey title=\"Optional free API keys\">" + KEY_SVG + "Keys</button></div>";
+    if (LV.showKeys) {
+      bodyHtml += "<div class=lv-keys>"
+        + "<label>Unsplash Access Key (optional, free)<input id=lvk-un placeholder=\"Client-ID from unsplash.com/developers\" value=\"" + esc(keys.unsplash) + "\"></label>"
+        + "<label>Pexels API Key (optional, free)<input id=lvk-px placeholder=\"Key from pexels.com/api\" value=\"" + esc(keys.pexels) + "\"></label>"
+        + "<label>NASA APOD Key (optional, defaults to DEMO_KEY)<input id=lvk-na placeholder=\"Key from api.nasa.gov\" value=\"" + esc(keys.nasa) + "\"></label>"
+        + "<div class=krow><button id=lvks-clr>Clear</button><button class=pri id=lvks-save>Save keys</button></div></div>";
+    }
+    bodyHtml += "<div class=lv-sub>" + api.SOURCES.map(function (s) { return "<button data-ls=" + s.id + (LV.src === s.id ? " class=on" : "") + ">" + esc(s.label) + "</button>"; }).join("") + "</div>";
+    bodyHtml += "<div class=lv-sub>" + api.CATEGORIES.map(function (cat) { return "<button data-lc=" + cat.id + (LV.cat === cat.id && !LV.q ? " class=on" : "") + ">" + esc(cat.label) + "</button>"; }).join("") + "</div>";
+    bodyHtml += "<div class=msg id=wpm>" + esc(LV.loading ? "Loading fresh 4K photos…" : (LV.err || (LV.items.length + " live photos · Click to set, arrow to download"))) + "</div>";
+    bodyHtml += "<div class=gr>" + LV.items.map(function (it, idx) {
+      return "<div class=\"lv-card" + (cur === it.url ? " on" : "") + "\">"
+        + "<button class=pick data-lw=" + idx + " title=\"" + esc(it.title + " (" + it.credit + ")") + "\"><img loading=lazy alt=\"\" src=\"" + esc(it.thumb) + "\"><span>" + esc(it.title) + "</span></button>"
+        + "<em class=bdg>" + esc(it.source) + "</em>"
+        + "<button class=dl data-dl=" + idx + " title=\"Download full-res photo\">" + DL_SVG + "</button></div>";
+    }).join("") + (LV.hasMore && !LV.loading && LV.items.length ? "<button class=lv-more id=lvmore>Load more 4K photos</button>" : "") + "</div>";
+  } else {
+    bodyHtml += "<div class=msg id=wpm></div><div class=gr>"
+      + c.items.map(function (it) {
+        var isU = /^https:\/\//.test(it[0]);
+        var v = isU ? it[0] : "wp:" + c.id + "/" + it[0];
+        var src = isU ? it[0] : "assets/wallpapers/" + c.id + "/" + it[0];
+        if (isU) {
+          return "<div class=\"lv-card" + (cur === v ? " on" : "") + "\">"
+            + "<button class=pick data-w=\"" + esc(v) + "\" title=\"" + esc(it[1]) + "\"><img loading=lazy alt=\"\" src=\"" + esc(src) + "\"><span>" + esc(it[1]) + "</span></button>"
+            + "<button class=dl data-dlu=\"" + esc(v) + "\" data-dlt=\"" + esc(it[1]) + "\" title=\"Download 4K photo\">" + DL_SVG + "</button></div>";
+        }
+        return "<button data-w=\"" + esc(v) + "\" title=\"" + esc(it[1]) + "\" class=\"" + (cur === v ? "on" : "") + "\"><img loading=lazy alt=\"\" src=\"" + esc(src) + "\"><span>" + esc(it[1]) + "</span></button>";
+      }).join("") + "</div>";
+  }
+  p.innerHTML = "<h3>Customize this page</h3><div class=tb>" + tabs + "</div>" + bodyHtml
+    + "<div class=ft><button class=pri id=wpu>Upload from this computer</button><button id=wpd>Default</button><span class=sp></span><button id=wps>More settings</button><button id=wpx>Close</button></div><input type=file id=wpf accept=\"image/png,image/jpeg\" hidden>";
 }
 function wpSet(v) { S.new_tab_wallpaper = v; applyLook(); return sps.send("newtabWallpaper", { value: v }); }
 function wpMsg(t) { var e = $("wpm"); if (e) e.textContent = t || ""; }
 $("cust").addEventListener("click", function () { var p = $("wpp"); p.hidden = !p.hidden; if (!p.hidden) wpDraw(); });
 document.addEventListener("click", function (e) { var p = $("wpp"); if (!p.hidden && !p.contains(e.target) && !$("cust").contains(e.target)) p.hidden = true; });
+$("wpp").addEventListener("keydown", function (e) {
+  if (e.target && e.target.id === "lvq" && e.key === "Enter") {
+    e.preventDefault();
+    LV.q = e.target.value.trim();
+    lvLoad(false);
+  }
+});
 $("wpp").addEventListener("click", function (e) {
   var t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.c) { WPC = t.dataset.c; wpDraw(); return; }
+  if (t.dataset.c) {
+    WPC = t.dataset.c;
+    if (WPC === "__live__" && !LV.items.length && !LV.loading) { lvLoad(false); return; }
+    wpDraw();
+    return;
+  }
+  if (t.dataset.ls) { LV.src = t.dataset.ls; lvLoad(false); return; }
+  if (t.dataset.lc) { LV.cat = t.dataset.lc; LV.q = ""; lvLoad(false); return; }
+  if (t.id === "lvgo") { var inp = $("lvq"); LV.q = inp ? inp.value.trim() : ""; lvLoad(false); return; }
+  if (t.id === "lvmore") { LV.page += 1; lvLoad(true); return; }
+  if (t.id === "lvkey") { LV.showKeys = !LV.showKeys; wpDraw(); return; }
+  if (t.id === "lvks-save" && window.SPSLiveWallpapers) {
+    window.SPSLiveWallpapers.saveKeys({
+      unsplash: ($("lvk-un") || {}).value || "",
+      pexels: ($("lvk-px") || {}).value || "",
+      nasa: ($("lvk-na") || {}).value || ""
+    });
+    window.SPSLiveWallpapers.clearCache();
+    LV.showKeys = false;
+    lvLoad(false);
+    return;
+  }
+  if (t.id === "lvks-clr" && window.SPSLiveWallpapers) {
+    window.SPSLiveWallpapers.saveKeys({ unsplash: "", pexels: "", nasa: "" });
+    window.SPSLiveWallpapers.clearCache();
+    LV.showKeys = false;
+    lvLoad(false);
+    return;
+  }
+  if (t.dataset.lw != null) {
+    var it = LV.items[Number(t.dataset.lw)];
+    if (it && it.url) wpSet(it.url).then(function () { wpDraw(); wpMsg("Wallpaper updated."); });
+    return;
+  }
+  if (t.dataset.dl != null && window.SPSLiveWallpapers) {
+    var dit = LV.items[Number(t.dataset.dl)];
+    if (dit) {
+      wpMsg("Downloading photo…");
+      window.SPSLiveWallpapers.downloadPhoto(dit).then(function (r) {
+        wpMsg(r && r.mode === "tab" ? "Opened full-res photo in a new tab." : "Photo downloaded.");
+      }).catch(function () { wpMsg("Could not download photo."); });
+    }
+    return;
+  }
+  if (t.dataset.dlu && window.SPSLiveWallpapers) {
+    wpMsg("Downloading 4K photo…");
+    window.SPSLiveWallpapers.downloadPhoto({ url: t.dataset.dlu, title: t.dataset.dlt || "wallpaper" }).then(function (r) {
+      wpMsg(r && r.mode === "tab" ? "Opened 4K photo in a new tab." : "4K photo downloaded.");
+    }).catch(function () { wpMsg("Could not download photo."); });
+    return;
+  }
   if (t.dataset.w) { wpSet(t.dataset.w).then(wpDraw); return; }
   if (t.id === "wpd") { wpSet("").then(wpDraw); return; }
   if (t.id === "wpx") { $("wpp").hidden = true; return; }
@@ -432,4 +569,4 @@ sps.send("newtabData").catch(function () { return null; }).then(function (d) {
   }
 })();
 
-</script></body></html>
+</script><script src="assets/select_fix.js"></script></body></html>

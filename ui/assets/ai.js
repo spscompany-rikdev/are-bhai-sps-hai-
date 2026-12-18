@@ -98,13 +98,50 @@
     write_task_file: { kind: 'os_write', sig: 'write_task_file(tasks)', desc: 'write a numbered checklist of tasks to the temporary task file _sps_tasks.tmp.md' },
     read_task_file: { kind: 'os_read', sig: 'read_task_file()', desc: 'read the temporary task file _sps_tasks.tmp.md' },
     complete_task_item: { kind: 'os_write', sig: 'complete_task_item(index)', desc: 'check off completed task number in _sps_tasks.tmp.md' },
-    delete_task_file: { kind: 'os_write', sig: 'delete_task_file()', desc: 'delete the temporary task file _sps_tasks.tmp.md after all tasks complete' }
+    delete_task_file: { kind: 'os_write', sig: 'delete_task_file()', desc: 'delete the temporary task file _sps_tasks.tmp.md after all tasks complete' },
+    create_download: { kind: 'os_write', sig: 'create_download(filename, content)', desc: 'create a complete downloadable file (e.g. calculator.py, index.html) and show a download card directly in chat' },
+    append_file: { kind: 'os_write', sig: 'append_file(path, content)', desc: 'append text or code to an existing file in your sandbox folder' },
+    open_and_search: { kind: 'browser', sig: 'open_and_search(query, engine)', desc: 'open a new tab and immediately search (engine: google, duckduckgo, youtube, wikipedia, github, bing)' },
+    youtube_search: { kind: 'browser', sig: 'youtube_search(query)', desc: 'open YouTube search results for a query in a new tab' },
+    open_multiple_tabs: { kind: 'browser', sig: 'open_multiple_tabs(urls)', desc: 'open up to 6 web pages at once (comma-separated URLs or site names)' },
+    duplicate_tab: { kind: 'browser', sig: 'duplicate_tab()', desc: 'duplicate the currently active tab' },
+    go_back: { kind: 'browser', sig: 'go_back()', desc: 'go back one page in the active tab' },
+    go_forward: { kind: 'browser', sig: 'go_forward()', desc: 'go forward one page in the active tab' },
+    zoom_page: { kind: 'browser', sig: 'zoom_page(direction)', desc: 'zoom the active page: in, out, or reset' },
+    read_downloads: { kind: 'browser', sig: 'read_downloads()', desc: 'list recent downloads and their progress/status' },
+    wikipedia_summary: { kind: 'net', sig: 'wikipedia_summary(topic)', desc: 'fetch a concise factual summary from Wikipedia' },
+    weather: { kind: 'net', sig: 'weather(city)', desc: 'get live current weather and wind for any city' },
+    word_count: { kind: 'safe', sig: 'word_count(text)', desc: 'count characters, words, lines, sentences, and estimated reading time' },
+    json_format: { kind: 'safe', sig: 'json_format(text)', desc: 'validate and pretty-print a JSON string' },
+    base64_tool: { kind: 'safe', sig: 'base64_tool(op, text)', desc: 'encode or decode Base64 text (op: encode or decode)' },
+    regex_test: { kind: 'safe', sig: 'regex_test(pattern, text)', desc: 'test a regex pattern against text and return matches' },
+    uuid_gen: { kind: 'safe', sig: 'uuid_gen(count)', desc: 'generate 1 to 20 random UUID v4 strings' },
+    url_encode_decode: { kind: 'safe', sig: 'url_encode_decode(op, text)', desc: 'encode or decode URL text (op: encode or decode)' },
+    csv_to_json: { kind: 'safe', sig: 'csv_to_json(csv)', desc: 'convert CSV lines (first line = headers) into pretty JSON' },
+    timestamp_convert: { kind: 'safe', sig: 'timestamp_convert(value)', desc: 'convert a Unix timestamp (seconds or ms) to ISO/local date, or a date string to Unix time (or "now")' },
+    hash_sha256: { kind: 'safe', sig: 'hash_sha256(text)', desc: 'compute the SHA-256 hex hash of text' },
+    password_gen: { kind: 'safe', sig: 'password_gen(length)', desc: 'generate a strong random password (8 to 64 chars)' },
+    unit_convert: { kind: 'safe', sig: 'unit_convert(value, from, to)', desc: 'convert units (km/mi, m/ft, cm/in, kg/lb, g/oz, c/f/k, l/gal)' },
+    date_diff: { kind: 'safe', sig: 'date_diff(from, to)', desc: 'calculate exact days/weeks/months between two YYYY-MM-DD dates (empty to = today)' },
+    slugify: { kind: 'safe', sig: 'slugify(text)', desc: 'turn a title into a clean url-friendly slug' },
+    sort_lines: { kind: 'safe', sig: 'sort_lines(text, unique)', desc: 'sort lines alphabetically and optionally remove duplicates' },
+    regex_replace: { kind: 'safe', sig: 'regex_replace(pattern, replacement, text)', desc: 'replace regex matches in text safely' },
+    color_convert: { kind: 'safe', sig: 'color_convert(color)', desc: 'convert between #HEX and rgb(r,g,b) colors' },
+    base_convert: { kind: 'safe', sig: 'base_convert(value, from_base, to_base)', desc: 'convert integer between bases 2, 8, 10, and 16' },
+    roman_numeral: { kind: 'safe', sig: 'roman_numeral(value)', desc: 'convert between integer (1-3999) and Roman numeral' },
+    text_case: { kind: 'safe', sig: 'text_case(mode, text)', desc: 'convert text case: upper, lower, title, snake, kebab, camel' },
+    lorem_ipsum: { kind: 'safe', sig: 'lorem_ipsum(paragraphs)', desc: 'generate 1 to 10 placeholder lorem ipsum paragraphs' },
+    random_pick: { kind: 'safe', sig: 'random_pick(items)', desc: 'randomly pick one item from a comma or newline-separated list' },
+    dice_roll: { kind: 'safe', sig: 'dice_roll(spec)', desc: 'roll dice or flip a coin (e.g. d6, 2d20, coin)' },
+    percent_calc: { kind: 'safe', sig: 'percent_calc(part, total)', desc: 'compute percentage, ratio, and percentage difference' },
+    emi_calc: { kind: 'safe', sig: 'emi_calc(principal, annual_rate, years)', desc: 'calculate monthly loan EMI, total payment, and total interest' },
+    markdown_table: { kind: 'safe', sig: 'markdown_table(csv)', desc: 'convert CSV lines into a clean formatted Markdown table' }
   };
-  var SMALL = ['calc', 'now', 'set_timer', 'list_timers', 'read_page', 'summarize_page', 'web_search', 'fetch_url', 'open_url', 'new_tab', 'list_tabs', 'switch_tab', 'add_bookmark', 'open_browser_page', 'list_dir', 'read_file', 'write_file', 'set_setting', 'write_task_file', 'read_task_file', 'complete_task_item', 'delete_task_file'];
+  var SMALL = ['calc', 'now', 'set_timer', 'list_timers', 'read_page', 'summarize_page', 'web_search', 'fetch_url', 'wikipedia_summary', 'weather', 'open_url', 'new_tab', 'open_and_search', 'youtube_search', 'open_multiple_tabs', 'duplicate_tab', 'go_back', 'go_forward', 'zoom_page', 'read_downloads', 'list_tabs', 'switch_tab', 'add_bookmark', 'open_browser_page', 'list_dir', 'read_file', 'write_file', 'create_download', 'append_file', 'word_count', 'json_format', 'base64_tool', 'uuid_gen', 'url_encode_decode', 'csv_to_json', 'timestamp_convert', 'hash_sha256', 'password_gen', 'unit_convert', 'date_diff', 'slugify', 'sort_lines', 'color_convert', 'base_convert', 'roman_numeral', 'text_case', 'random_pick', 'dice_roll', 'percent_calc', 'emi_calc', 'markdown_table', 'set_setting', 'write_task_file', 'read_task_file', 'complete_task_item', 'delete_task_file'];
   var NEVER = /^(run_?python|run_?command|run_?shell|run_?code|run_?script|run_?js|run_?program|run_?exe|python3?|shell|bash|sh|zsh|cmd(\.exe)?|powershell|pwsh|terminal|console|exec(ute)?(_python|_command)?|eval|system|os_system|subprocess|popen|spawn|start_process|launch(_app)?|open_app|start_program|code_interpreter|interpreter|kill_process|taskkill|install_package|pip_install|npm_install|winget_install|download_and_run|run_installer|sudo|runas|registry_write|reg_add|schedule_task|create_service)$/i;
 
   /* the switches under the chat box: a switched-off group is neither offered to the model nor run */
-  var GROUPS = { web: ['web_search', 'fetch_url', 'image_gen'], memory: ['recall', 'remember'], act: ['click_text', 'fill_field', 'scroll_page', 'open_browser_page', 'list_tabs', 'switch_tab', 'close_tab', 'reload_tab', 'new_tab', 'add_bookmark', 'remove_bookmark', 'find_in_page', 'clear_downloads', 'save_note', 'set_setting', 'get_setting', 'open_url'] };
+  var GROUPS = { web: ['web_search', 'fetch_url', 'image_gen', 'wikipedia_summary', 'weather'], memory: ['recall', 'remember'], act: ['click_text', 'fill_field', 'scroll_page', 'open_browser_page', 'list_tabs', 'switch_tab', 'close_tab', 'reload_tab', 'duplicate_tab', 'go_back', 'go_forward', 'zoom_page', 'read_downloads', 'new_tab', 'open_and_search', 'youtube_search', 'open_multiple_tabs', 'add_bookmark', 'remove_bookmark', 'find_in_page', 'clear_downloads', 'save_note', 'set_setting', 'get_setting', 'open_url'] };
   function groupOf(n) { for (var g in GROUPS) if (GROUPS[g].indexOf(n) >= 0) return g; var k = TOOLS[n] && TOOLS[n].kind; return k === 'os_read' || k === 'os_write' ? 'files' : ''; }
   function isOff(n) { var g = groupOf(n); return !!g && OPTS.off.indexOf(g) >= 0; }
   function toolsFor(mode, small) {
@@ -127,7 +164,7 @@
     var s = BASE, p = phase || mode;
     if (p === 'think') s += '\nThink step by step before answering. Put all your reasoning inside <think>...</think>, then give the final answer after it.';
     if (p === 'sp_think') s += '\nYou are ONLY planning. Output a short numbered action plan (1., 2., 3.) with concrete tool calls for the Agent. Do NOT output <think> tags, do NOT write long essays, and do NOT call tools.';
-    if (p === 'agent' || p === 'sp_work') s += '\nDo NOT output <think> reasoning tags. Act directly with tools and give a clean, accurate, well-formatted final answer.';
+    if (p === 'agent' || p === 'sp_work') s += '\nDo NOT output <think> reasoning tags. Act directly with tools and give a clean, accurate, well-formatted final answer. When asked to write code or create a file for download, write the FULL complete working code (never placeholders) and call create_download(filename, content) so the user gets a real download card in chat. When asked to open a tab and search, use open_and_search(query, engine).';
     if (mode === 'chat') s += '\nYou cannot change the computer.' + (OPTS.off.indexOf('web') < 0 ? ' When the user needs fresh facts, use web_search and give the links you used.' : '');
     if (OPTS.custom) s += '\n\nUser instructions:\n' + OPTS.custom;
     if (opts.plan) s += '\n\nPlan:\n' + opts.plan;
@@ -208,6 +245,10 @@
     var numParts = raw.split(/(?:^|\s)\d+[.)]\s+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 3; });
     if (numParts.length >= 2) return numParts.slice(0, 8);
     // Natural sequencing: "first X then Y", "X, and then Y", "X after that Y"
+    // Single deliverable with follow-up "save / download / give me the file" should stay unified
+    if (/\b(write|create|make|build|generate|code)\b/i.test(raw) && /\b(save|download|export|give me.{0,20}file|in this chat)\b/i.test(raw) && !/(?:^|\s)\d+[.)]\s+/.test(raw)) {
+      return [];
+    }
     var cleaned = raw.replace(/^first\s+/i, '');
     var seq = cleaned.split(/\s*(?:,\s*and\s+then|\band\s+then\b|\bthen\b|\bafter\s+that\b|;\s*)+/i)
       .map(function (x) { return x.replace(/^(first|next|finally|lastly)[,:]?\s*/i, '').trim(); })
@@ -223,6 +264,22 @@
   var TIMERS = [];
   var TIMER_SEQ = 1;
   var TASK_FILE = '_sps_tasks.tmp.md';
+  function inferDownloadFiles(userPrompt, replyText) {
+    if (!/\b(save|download|export|give me.{0,20}file|file for download|as a file)\b/i.test(String(userPrompt || ''))) return [];
+    var out = [], re = /```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g, m, i = 0;
+    var extMap = { py: 'py', python: 'py', js: 'js', javascript: 'js', ts: 'ts', typescript: 'ts', html: 'html', css: 'css', json: 'json', md: 'md', markdown: 'md', sh: 'sh', bash: 'sh', sql: 'sql', c: 'c', cpp: 'cpp', rs: 'rs', rust: 'rs', java: 'java', xml: 'xml', yaml: 'yaml', yml: 'yml', csv: 'csv', txt: 'txt' };
+    var pLow = String(userPrompt || '').toLowerCase();
+    var base = /calculator/.test(pLow) ? 'calculator' : /todo|task/.test(pLow) ? 'todo_app' : /game|snake|tetris|quiz/.test(pLow) ? 'game' : /timer|clock|stopwatch/.test(pLow) ? 'timer' : /server|api/.test(pLow) ? 'server' : 'script';
+    while ((m = re.exec(String(replyText || ''))) && out.length < 3) {
+      var lang = (m[1] || '').toLowerCase(), code = (m[2] || '').trim();
+      if (lang === 'tool' || code.length < 16) continue;
+      var ext = extMap[lang] || (/python/i.test(pLow) ? 'py' : /html/i.test(pLow) ? 'html' : /javascript|\bjs\b/i.test(pLow) ? 'js' : 'txt');
+      var fname = (i === 0 ? base : base + '_' + (i + 1)) + '.' + ext;
+      out.push({ path: fname, content: code + '\n' });
+      i++;
+    }
+    return out;
+  }
   var MEM_TASKS = [];
 
   function htmlToText(h) {
@@ -276,7 +333,15 @@
           return { ok: job.status >= 200 && job.status < 300, status: job.status, body: { getReader: function () { return reader; } }, text: all, json: function () { return all().then(JSON.parse); } };
         } };
       HTTP.jobs[id] = job;
-      if (init.signal) init.signal.addEventListener('abort', function () { aborted = true; w.sps.send('aiHttpAbort', { id: id }); wake(); if (!job.status) { var e = new Error('aborted'); e.name = 'AbortError'; reject(e); } });
+      if (init.signal) init.signal.addEventListener('abort', function () {
+        if (aborted) return;
+        aborted = true;
+        delete HTTP.jobs[id];
+        try { w.sps.send('aiHttpAbort', { id: id }); } catch (ea) {}
+        wake();
+        var e = new Error('aborted'); e.name = 'AbortError';
+        if (!job.status) reject(e);
+      });
       w.sps.send('aiHttp', { id: id, url: url, method: init.method || 'GET', body: init.body || '' }).then(function (r) { if (r && r.error) reject(new TypeError(r.error)); }, function () { reject(new TypeError('Failed to fetch')); });
     });
   }
@@ -303,6 +368,7 @@
     function feedLine(ln) {
       ln = ln.trim();
       if (!ln) return;
+      if (signal && signal.aborted) return;
       if (ln.indexOf('data:') !== 0) {
         if (ln[0] === '{') {
           try { var jj = JSON.parse(ln), cc = jj.choices && jj.choices[0], mm = cc && cc.message && cc.message.content; if (mm) { full += mm; if (onDelta) onDelta(full); } } catch (x) { }
@@ -336,7 +402,7 @@
     this.host = host; this.cfg = opts.cfg || {}; this.maxSteps = opts.maxSteps || 6; this.small = !!opts.small;
     this.netOk = !!OPTS.netAuto; this.history = []; this.abort = null;
   }
-  Session.prototype.stop = function () { if (this.abort) this.abort.abort(); };
+  Session.prototype.stop = function () { if (this.abort) { try { this.abort.abort(); } catch (e) {} } var w0 = typeof window !== 'undefined' ? window : null; Object.keys(HTTP.jobs).forEach(function (k) { delete HTTP.jobs[k]; if (w0 && w0.sps) { try { w0.sps.send('aiHttpAbort', { id: +k }); } catch (e2) {} } }); };
   Session.prototype.emit = function (ev) { if (this.host.event) this.host.event(ev); };
 
   Session.prototype.runTool = async function (mode, call) {
@@ -346,7 +412,7 @@
     if (!spec) return { status: 'error', text: 'Unknown tool "' + name + '". Available: ' + toolsFor(mode, this.small).join(', ') };
     if (isOff(name)) return { status: 'denied', text: 'The user switched this ability off (' + groupOf(name) + ').' };
     if ((MODE_KINDS[mode] || []).indexOf(spec.kind) < 0) return { status: 'denied', text: 'The tool "' + name + '" is not available in ' + MODE_INFO[mode].label + ' mode.' };
-    var needAsk = spec.ask || (spec.kind === 'net' && !this.netOk) || (spec.kind === 'os_write' && name !== 'make_dir' && name !== 'write_task_file' && name !== 'complete_task_item' && name !== 'delete_task_file');
+    var needAsk = spec.ask || (spec.kind === 'net' && !this.netOk) || (spec.kind === 'os_write' && name !== 'make_dir' && name !== 'create_download' && name !== 'append_file' && name !== 'write_task_file' && name !== 'complete_task_item' && name !== 'delete_task_file');
     if (needAsk && name !== 'write_file') {
       var okk = await h.ask({ tool: name, kind: spec.kind, args: a, why: spec.kind === 'net' ? 'The AI wants to use the internet for this chat.' : spec.desc });
       if (!okk) return { status: 'denied', text: 'The user said no.' };
@@ -541,8 +607,343 @@
           var op = { list_dir: 'list', read_file: 'read', write_file: 'write', make_dir: 'mkdir', delete_file: 'delete' }[name];
           var rr = await h.send('aiSandbox', { op: op, path: String(a.path || ''), content: String(a.content || '') });
           if (!rr || rr.error) return { status: 'error', text: (rr && rr.error) || 'failed' };
-          if (name === 'write_file') self.emit({ type: 'file', path: rr.path, bytes: rr.bytes });
+          if (name === 'write_file') self.emit({ type: 'file', path: rr.path, bytes: rr.bytes, content: String(a.content || '') });
           return { status: 'ok', text: rr.text != null ? rr.text : (rr.path || 'done') }; }
+        case 'create_download': {
+          var dfName = String(a.filename || a.path || 'output.txt').replace(/[\\/:*?"<>|]+/g, '_').replace(/^\.+/, '').trim() || 'output.txt';
+          var dfBody = String(a.content == null ? '' : a.content);
+          if (!dfBody.trim()) return { status: 'error', text: 'File content cannot be empty.' };
+          var dfBytes = dfBody.length;
+          try {
+            var dfr = await h.send('aiSandbox', { op: 'write', path: dfName, content: dfBody });
+            if (dfr && !dfr.error) { dfName = dfr.path || dfName; dfBytes = dfr.bytes || dfBytes; }
+          } catch (eDf) { }
+          self._emittedFile = true;
+          self.emit({ type: 'file', path: dfName, bytes: dfBytes, content: dfBody });
+          return { status: 'ok', text: 'Created downloadable file "' + dfName + '" (' + dfBytes + ' bytes). The download card is now shown in chat.' };
+        }
+        case 'append_file': {
+          var afPath = String(a.path || '').trim(), afAdd = String(a.content || '');
+          if (!afPath) return { status: 'error', text: 'path required' };
+          var prevText = '';
+          try { var rd0 = await h.send('aiSandbox', { op: 'read', path: afPath }); if (rd0 && !rd0.error && rd0.text != null) prevText = String(rd0.text); } catch (eAp) { }
+          var nextBody = prevText ? (prevText + '\n' + afAdd) : afAdd;
+          var wr0 = await h.send('aiSandbox', { op: 'write', path: afPath, content: nextBody });
+          if (!wr0 || wr0.error) return { status: 'error', text: (wr0 && wr0.error) || 'append failed' };
+          self._emittedFile = true;
+          self.emit({ type: 'file', path: wr0.path || afPath, bytes: wr0.bytes || nextBody.length, content: nextBody });
+          return { status: 'ok', text: 'Appended to ' + (wr0.path || afPath) + ' (' + nextBody.length + ' bytes total).' };
+        }
+        case 'open_and_search': {
+          var osQ = String(a.query || '').trim();
+          if (!osQ) return { status: 'error', text: 'query required' };
+          var eng = String(a.engine || 'google').toLowerCase();
+          var engMap = {
+            google: 'https://www.google.com/search?q=',
+            duckduckgo: 'https://duckduckgo.com/?q=',
+            ddg: 'https://duckduckgo.com/?q=',
+            youtube: 'https://www.youtube.com/results?search_query=',
+            wikipedia: 'https://en.wikipedia.org/wiki/Special:Search?search=',
+            github: 'https://github.com/search?q=',
+            bing: 'https://www.bing.com/search?q='
+          };
+          var baseU = engMap[eng] || engMap.google;
+          var fullU = baseU + encodeURIComponent(osQ);
+          await h.send('newTab', { url: fullU });
+          return { status: 'ok', text: 'Opened new tab and searched ' + (engMap[eng] ? eng : 'google') + ' for "' + osQ + '": ' + fullU };
+        }
+        case 'youtube_search': {
+          var yq = String(a.query || '').trim();
+          if (!yq) return { status: 'error', text: 'query required' };
+          var yu = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(yq);
+          await h.send('newTab', { url: yu });
+          return { status: 'ok', text: 'Opened YouTube search for "' + yq + '": ' + yu };
+        }
+        case 'open_multiple_tabs': {
+          var rawList = Array.isArray(a.urls) ? a.urls : String(a.urls || '').split(/[\n,;]+/);
+          var opened = [];
+          for (var mi = 0; mi < rawList.length && opened.length < 6; mi++) {
+            var u0 = normalizeUrl(String(rawList[mi] || '').trim());
+            if (!u0) continue;
+            await h.send('newTab', { url: u0 });
+            opened.push(u0);
+          }
+          if (!opened.length) return { status: 'error', text: 'No valid URLs or site names provided.' };
+          return { status: 'ok', text: 'Opened ' + opened.length + ' tab(s): ' + opened.join(', ') };
+        }
+        case 'duplicate_tab': {
+          var dTabs = await h.send('aiTabs');
+          var dAct = ((dTabs && dTabs.tabs) || []).filter(function (x) { return x.active; })[0];
+          if (!dAct || !dAct.url) return { status: 'error', text: 'No active tab to duplicate.' };
+          await h.send('newTab', { url: dAct.url });
+          return { status: 'ok', text: 'Duplicated tab: ' + (dAct.title || dAct.url) };
+        }
+        case 'go_back': {
+          try { await h.send('runJs', { code: 'history.back(); "went back"', ai: true }); } catch (eB) { }
+          return { status: 'ok', text: 'Navigated back in the active tab.' };
+        }
+        case 'go_forward': {
+          try { await h.send('runJs', { code: 'history.forward(); "went forward"', ai: true }); } catch (eF) { }
+          return { status: 'ok', text: 'Navigated forward in the active tab.' };
+        }
+        case 'zoom_page': {
+          var zd = String(a.direction || 'reset').toLowerCase();
+          var zCode = zd === 'in' ? "document.body.style.zoom=((parseFloat(document.body.style.zoom)||1)+0.15).toFixed(2)"
+            : zd === 'out' ? "document.body.style.zoom=Math.max(0.5,(parseFloat(document.body.style.zoom)||1)-0.15).toFixed(2)"
+            : "document.body.style.zoom='1'";
+          await h.send('runJs', { code: zCode, ai: true });
+          return { status: 'ok', text: 'Zoom adjusted: ' + zd };
+        }
+        case 'read_downloads': {
+          var dlRes = await h.send('storeGet', { key: 'downloads' });
+          var dls = ((dlRes && dlRes.value) || []).slice(0, 15);
+          if (!dls.length) return { status: 'ok', text: '(no recent downloads)' };
+          return { status: 'ok', text: dls.map(function (d, i) { return (i + 1) + '. ' + (d.name || d.file || d.url || 'file') + ' — ' + (d.status || d.state || 'unknown'); }).join('\n') };
+        }
+        case 'wikipedia_summary': {
+          var wt = String(a.topic || a.query || '').trim();
+          if (!wt) return { status: 'error', text: 'topic required' };
+          var wr = await h.send('aiFetch', { url: 'https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(wt.replace(/\s+/g, '_')) });
+          if (!wr || wr.error) return { status: 'error', text: (wr && wr.error) || 'Wikipedia lookup failed' };
+          try {
+            var wj = JSON.parse(wr.body || '{}');
+            if (wj.extract) return { status: 'ok', text: wj.title + '\n' + wj.extract + (wj.content_urls && wj.content_urls.desktop ? '\nSource: ' + wj.content_urls.desktop.page : '') };
+          } catch (eW0) { }
+          return { status: 'error', text: 'No Wikipedia summary found for "' + wt + '".' };
+        }
+        case 'weather': {
+          var city = String(a.city || '').trim();
+          if (!city) return { status: 'error', text: 'city required' };
+          var gr = await h.send('aiFetch', { url: 'https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city) });
+          if (!gr || gr.error) return { status: 'error', text: 'City lookup failed.' };
+          var gj = JSON.parse(gr.body || '{}');
+          var loc = gj.results && gj.results[0];
+          if (!loc) return { status: 'error', text: 'City not found: ' + city };
+          var wf = await h.send('aiFetch', { url: 'https://api.open-meteo.com/v1/forecast?latitude=' + loc.latitude + '&longitude=' + loc.longitude + '&current_weather=true' });
+          if (!wf || wf.error) return { status: 'error', text: 'Weather lookup failed.' };
+          var wfj = JSON.parse(wf.body || '{}'), cw = wfj.current_weather || {};
+          return { status: 'ok', text: loc.name + (loc.country ? ', ' + loc.country : '') + ': ' + cw.temperature + '°C, wind ' + cw.windspeed + ' km/h (updated ' + (cw.time || 'now') + ').' };
+        }
+        case 'word_count': {
+          var wcTxt = String(a.text || '');
+          var words = wcTxt.trim() ? wcTxt.trim().split(/\s+/).length : 0;
+          var lines = wcTxt ? wcTxt.split(/\r?\n/).length : 0;
+          var sents = wcTxt.trim() ? (wcTxt.match(/[.!?]+/g) || []).length || 1 : 0;
+          var mins = Math.max(1, Math.round(words / 200));
+          return { status: 'ok', text: 'Words: ' + words + ' | Characters: ' + wcTxt.length + ' | Lines: ' + lines + ' | Sentences: ' + sents + ' | Read time: ~' + mins + ' min' };
+        }
+        case 'json_format': {
+          try {
+            var parsedJ = JSON.parse(String(a.text || ''));
+            return { status: 'ok', text: JSON.stringify(parsedJ, null, 2) };
+          } catch (ej) { return { status: 'error', text: 'Invalid JSON: ' + ej.message }; }
+        }
+        case 'base64_tool': {
+          var bop = String(a.op || 'encode').toLowerCase(), btxt = String(a.text || '');
+          try {
+            if (bop === 'decode') return { status: 'ok', text: atob(btxt.trim()) };
+            return { status: 'ok', text: btoa(btxt) };
+          } catch (eb) { return { status: 'error', text: 'Base64 error: ' + eb.message }; }
+        }
+        case 'regex_test': {
+          var rpat = String(a.pattern || ''), rstr = String(a.text || '');
+          if (!rpat || rpat.length > 200) return { status: 'error', text: 'Pattern must be 1–200 chars.' };
+          try {
+            var rx = new RegExp(rpat, 'g');
+            var ms = rstr.slice(0, 20000).match(rx) || [];
+            return { status: 'ok', text: ms.length ? ('Matches (' + ms.length + '): ' + ms.slice(0, 30).join(', ')) : 'No matches.' };
+          } catch (er) { return { status: 'error', text: 'Invalid regex: ' + er.message }; }
+        }
+        case 'uuid_gen': {
+          var cnt = Math.max(1, Math.min(20, parseInt(a.count, 10) || 1));
+          var ulist = [];
+          for (var ui = 0; ui < cnt; ui++) {
+            ulist.push('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (ch) {
+              var r = Math.random() * 16 | 0, v = ch === 'x' ? r : (r & 0x3 | 0x8);
+              return v.toString(16);
+            }));
+          }
+          return { status: 'ok', text: ulist.join('\n') };
+        }
+        case 'url_encode_decode': {
+          var uop = String(a.op || 'encode').toLowerCase(), utxt = String(a.text || '');
+          try { return { status: 'ok', text: uop === 'decode' ? decodeURIComponent(utxt) : encodeURIComponent(utxt) }; }
+          catch (eu) { return { status: 'error', text: 'URL error: ' + eu.message }; }
+        }
+        case 'csv_to_json': {
+          var rawCsv = String(a.csv || a.text || '').trim();
+          var cLines = rawCsv.split(/\r?\n/).filter(Boolean);
+          if (cLines.length < 2) return { status: 'error', text: 'Need header row and at least one data row.' };
+          var hdrs = cLines[0].split(',').map(function (s) { return s.trim().replace(/^"|"$/g, ''); });
+          var outRows = cLines.slice(1, 201).map(function (ln) {
+            var cols = ln.split(',').map(function (s) { return s.trim().replace(/^"|"$/g, ''); });
+            var obj = {}; hdrs.forEach(function (hk, idx) { obj[hk || ('col' + idx)] = cols[idx] != null ? cols[idx] : ''; }); return obj;
+          });
+          return { status: 'ok', text: JSON.stringify(outRows, null, 2) };
+        }
+        case 'timestamp_convert': {
+          var tv = String(a.value || 'now').trim();
+          if (tv.toLowerCase() === 'now') {
+            var nd = new Date();
+            return { status: 'ok', text: 'Unix (s): ' + Math.floor(nd.getTime() / 1000) + ' | ISO: ' + nd.toISOString() + ' | Local: ' + nd.toLocaleString() };
+          }
+          if (/^\d{9,14}$/.test(tv)) {
+            var ms = tv.length <= 10 ? Number(tv) * 1000 : Number(tv);
+            var dd = new Date(ms);
+            return { status: 'ok', text: 'ISO: ' + dd.toISOString() + ' | Local: ' + dd.toLocaleString() };
+          }
+          var pd = Date.parse(tv);
+          if (isNaN(pd)) return { status: 'error', text: 'Could not parse date/timestamp: ' + tv };
+          return { status: 'ok', text: 'Unix (s): ' + Math.floor(pd / 1000) + ' | Unix (ms): ' + pd + ' | ISO: ' + new Date(pd).toISOString() };
+        }
+        case 'hash_sha256': {
+          var htxt = String(a.text || '');
+          if (typeof crypto === 'undefined' || !crypto.subtle || typeof TextEncoder === 'undefined') {
+            return { status: 'error', text: 'Web Crypto SHA-256 is not available in this context.' };
+          }
+          var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(htxt));
+          var hex = Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+          return { status: 'ok', text: 'SHA-256: ' + hex };
+        }
+        case 'password_gen': {
+          var plen = Math.max(8, Math.min(64, parseInt(a.length, 10) || 20));
+          var alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*_-+=';
+          var pw = '';
+          if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+            var arr = new Uint32Array(plen); crypto.getRandomValues(arr);
+            for (var pi = 0; pi < plen; pi++) pw += alpha[arr[pi] % alpha.length];
+          } else {
+            for (var pi2 = 0; pi2 < plen; pi2++) pw += alpha[Math.floor(Math.random() * alpha.length)];
+          }
+          return { status: 'ok', text: pw };
+        }
+        case 'unit_convert': {
+          var uv = parseFloat(a.value), uf = String(a.from || '').toLowerCase(), ut = String(a.to || '').toLowerCase();
+          if (isNaN(uv)) return { status: 'error', text: 'Numeric value required.' };
+          if (uf === 'c' && ut === 'f') return { status: 'ok', text: uv + ' °C = ' + (uv * 9 / 5 + 32).toFixed(2) + ' °F' };
+          if (uf === 'f' && ut === 'c') return { status: 'ok', text: uv + ' °F = ' + ((uv - 32) * 5 / 9).toFixed(2) + ' °C' };
+          if (uf === 'c' && ut === 'k') return { status: 'ok', text: uv + ' °C = ' + (uv + 273.15).toFixed(2) + ' K' };
+          if (uf === 'k' && ut === 'c') return { status: 'ok', text: uv + ' K = ' + (uv - 273.15).toFixed(2) + ' °C' };
+          var len = { km: 1000, m: 1, cm: 0.01, mm: 0.001, mi: 1609.344, ft: 0.3048, in: 0.0254 };
+          var wt = { kg: 1, g: 0.001, lb: 0.45359237, oz: 0.028349523125 };
+          var vol = { l: 1, ml: 0.001, gal: 3.785411784 };
+          var tbl = (len[uf] && len[ut]) ? len : (wt[uf] && wt[ut]) ? wt : (vol[uf] && vol[ut]) ? vol : null;
+          if (!tbl) return { status: 'error', text: 'Unsupported unit pair: ' + uf + ' -> ' + ut };
+          return { status: 'ok', text: uv + ' ' + uf + ' = ' + (uv * tbl[uf] / tbl[ut]).toFixed(4).replace(/\.?0+$/, '') + ' ' + ut };
+        }
+        case 'date_diff': {
+          var d1 = Date.parse(String(a.from || '').trim()), d2 = a.to ? Date.parse(String(a.to).trim()) : Date.now();
+          if (isNaN(d1) || isNaN(d2)) return { status: 'error', text: 'Use YYYY-MM-DD dates.' };
+          var days = Math.round((d2 - d1) / 86400000);
+          return { status: 'ok', text: Math.abs(days) + ' day(s) (' + (Math.abs(days) / 7).toFixed(1) + ' weeks, ~' + (Math.abs(days) / 30.44).toFixed(1) + ' months)' };
+        }
+        case 'slugify': {
+          var sl = String(a.text || '').toLowerCase().replace(/[^a-z0-9\s-]+/g, '').trim().replace(/[\s-]+/g, '-');
+          return { status: 'ok', text: sl || '(empty)' };
+        }
+        case 'sort_lines': {
+          var ls = String(a.text || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+          if (a.unique !== false && String(a.unique).toLowerCase() !== 'false') {
+            var sn = {}; ls = ls.filter(function (x) { if (sn[x]) return false; sn[x] = 1; return true; });
+          }
+          ls.sort(function (x, y) { return x.localeCompare(y); });
+          return { status: 'ok', text: ls.join('\n') };
+        }
+        case 'regex_replace': {
+          var rp = String(a.pattern || ''), rep = String(a.replacement == null ? '' : a.replacement), rt = String(a.text || '');
+          if (!rp || rp.length > 200) return { status: 'error', text: 'Pattern must be 1–200 chars.' };
+          try { return { status: 'ok', text: rt.slice(0, 20000).replace(new RegExp(rp, 'g'), rep) }; }
+          catch (errR) { return { status: 'error', text: 'Invalid regex: ' + errR.message }; }
+        }
+        case 'color_convert': {
+          var cs = String(a.color || '').trim();
+          var mh = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(cs);
+          if (mh) {
+            var hx = mh[1].length === 3 ? mh[1].split('').map(function (c) { return c + c; }).join('') : mh[1];
+            var rv = parseInt(hx.slice(0, 2), 16), gv = parseInt(hx.slice(2, 4), 16), bv = parseInt(hx.slice(4, 6), 16);
+            return { status: 'ok', text: '#' + hx.toLowerCase() + ' = rgb(' + rv + ', ' + gv + ', ' + bv + ')' };
+          }
+          var mr = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/i.exec(cs);
+          if (mr) {
+            var toH = function (n) { return Math.max(0, Math.min(255, +n)).toString(16).padStart(2, '0'); };
+            return { status: 'ok', text: 'rgb(' + mr[1] + ', ' + mr[2] + ', ' + mr[3] + ') = #' + toH(mr[1]) + toH(mr[2]) + toH(mr[3]) };
+          }
+          return { status: 'error', text: 'Use #RRGGBB or rgb(r, g, b).' };
+        }
+        case 'base_convert': {
+          var fb = parseInt(a.from_base, 10) || 10, tb = parseInt(a.to_base, 10) || 16;
+          if ([2, 8, 10, 16].indexOf(fb) < 0 || [2, 8, 10, 16].indexOf(tb) < 0) return { status: 'error', text: 'Supported bases: 2, 8, 10, 16.' };
+          var nVal = parseInt(String(a.value || '').trim(), fb);
+          if (isNaN(nVal)) return { status: 'error', text: 'Invalid number for base ' + fb };
+          return { status: 'ok', text: nVal.toString(tb).toUpperCase() };
+        }
+        case 'roman_numeral': {
+          var rmIn = String(a.value || '').trim().toUpperCase();
+          var pairs = [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
+          if (/^\d+$/.test(rmIn)) {
+            var num = parseInt(rmIn, 10); if (num < 1 || num > 3999) return { status: 'error', text: 'Range is 1 to 3999.' };
+            var outR = ''; pairs.forEach(function (pr) { while (num >= pr[0]) { outR += pr[1]; num -= pr[0]; } });
+            return { status: 'ok', text: outR };
+          }
+          var rMap = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 }, total = 0;
+          for (var ri = 0; ri < rmIn.length; ri++) {
+            var curV = rMap[rmIn[ri]]; if (!curV) return { status: 'error', text: 'Invalid Roman numeral.' };
+            var nxtV = rMap[rmIn[ri + 1]] || 0; total += curV < nxtV ? -curV : curV;
+          }
+          return { status: 'ok', text: String(total) };
+        }
+        case 'text_case': {
+          var cm = String(a.mode || 'title').toLowerCase(), ct = String(a.text || '');
+          var wordsC = ct.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^a-zA-Z0-9]+/).filter(Boolean);
+          var outC = cm === 'upper' ? ct.toUpperCase()
+            : cm === 'lower' ? ct.toLowerCase()
+            : cm === 'snake' ? wordsC.map(function (w) { return w.toLowerCase(); }).join('_')
+            : cm === 'kebab' ? wordsC.map(function (w) { return w.toLowerCase(); }).join('-')
+            : cm === 'camel' ? wordsC.map(function (w, i) { w = w.toLowerCase(); return i ? w[0].toUpperCase() + w.slice(1) : w; }).join('')
+            : wordsC.map(function (w) { return w[0].toUpperCase() + w.slice(1).toLowerCase(); }).join(' ');
+          return { status: 'ok', text: outC };
+        }
+        case 'lorem_ipsum': {
+          var pc = Math.max(1, Math.min(10, parseInt(a.paragraphs, 10) || 2));
+          var sent = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.';
+          var ps = []; for (var li = 0; li < pc; li++) ps.push(sent);
+          return { status: 'ok', text: ps.join('\n\n') };
+        }
+        case 'random_pick': {
+          var arrP = String(a.items || '').split(/[\n,;]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+          if (!arrP.length) return { status: 'error', text: 'Provide items separated by commas or newlines.' };
+          return { status: 'ok', text: arrP[Math.floor(Math.random() * arrP.length)] };
+        }
+        case 'dice_roll': {
+          var spD = String(a.spec || 'd6').trim().toLowerCase();
+          if (spD === 'coin') return { status: 'ok', text: Math.random() < 0.5 ? 'Heads' : 'Tails' };
+          var dm = /^(\d{0,2})d(\d{1,4})$/.exec(spD);
+          if (!dm) return { status: 'error', text: 'Use e.g. d6, 2d20, or coin.' };
+          var cntD = Math.max(1, Math.min(20, parseInt(dm[1], 10) || 1)), sides = Math.max(2, Math.min(1000, parseInt(dm[2], 10)));
+          var rolls = [], sumD = 0; for (var di = 0; di < cntD; di++) { var v = 1 + Math.floor(Math.random() * sides); rolls.push(v); sumD += v; }
+          return { status: 'ok', text: 'Rolls: ' + rolls.join(', ') + (rolls.length > 1 ? ' (Total: ' + sumD + ')' : '') };
+        }
+        case 'percent_calc': {
+          var pPart = parseFloat(a.part), pTot = parseFloat(a.total);
+          if (isNaN(pPart) || isNaN(pTot) || pTot === 0) return { status: 'error', text: 'Valid non-zero total required.' };
+          return { status: 'ok', text: pPart + ' is ' + ((pPart / pTot) * 100).toFixed(2) + '% of ' + pTot };
+        }
+        case 'emi_calc': {
+          var P = parseFloat(a.principal), ar = parseFloat(a.annual_rate), yrs = parseFloat(a.years);
+          if (isNaN(P) || isNaN(ar) || isNaN(yrs) || P <= 0 || yrs <= 0) return { status: 'error', text: 'Provide positive principal, annual_rate, and years.' };
+          var n = Math.round(yrs * 12), r = ar / 1200;
+          var emi = r === 0 ? P / n : (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
+          var totPay = emi * n;
+          return { status: 'ok', text: 'Monthly EMI: ' + emi.toFixed(2) + ' | Total payment: ' + totPay.toFixed(2) + ' | Total interest: ' + (totPay - P).toFixed(2) };
+        }
+        case 'markdown_table': {
+          var mLines = String(a.csv || a.text || '').trim().split(/\r?\n/).filter(Boolean);
+          if (mLines.length < 1) return { status: 'error', text: 'Provide CSV lines.' };
+          var rowsM = mLines.map(function (ln) { return ln.split(',').map(function (c) { return c.trim(); }); });
+          var sep = rowsM[0].map(function () { return '---'; });
+          var mdRows = [rowsM[0], sep].concat(rowsM.slice(1)).map(function (rw) { return '| ' + rw.join(' | ') + ' |'; });
+          return { status: 'ok', text: mdRows.join('\n') };
+        }
       }
     } catch (e) { return { status: 'error', text: String(e && e.message || e) }; }
     return { status: 'error', text: 'not implemented' };
@@ -575,7 +976,7 @@
   /* send one user message in the given mode. ctx = {page,url,memory} */
   Session.prototype.send = async function (mode, text, ctx) {
     if (MODES.indexOf(mode) < 0) mode = 'chat';
-    ctx = ctx || {}; this.abort = new AbortController(); var small = this.small;
+    ctx = ctx || {}; this.abort = new AbortController(); this._emittedFile = false; var small = this.small;
     this.history.push({ role: 'user', content: text });
     var past = this.history.slice(-(OPTS.turns + 1), -1);
     var out;
@@ -601,7 +1002,8 @@
               }
             }
           }
-          var tPrompt = taskTxt + extraLive + '\n\nAnswer concisely and directly. Lead with the main answer. Do not mention task numbers or internal instructions.';
+          var prevCtx = taskSummaries.length ? ('\n\nPREVIOUS TASK RESULTS (use these directly, do not ignore them):\n' + taskSummaries.slice(-3).join('\n\n').slice(0, 3500)) : '';
+          var tPrompt = taskTxt + prevCtx + extraLive + '\n\nAnswer concisely and directly. Lead with the main answer. Do not mention task numbers or internal instructions.';
           var tMsgs = [{ role: 'system', content: systemPrompt(mode, mode === 'special' ? 'sp_work' : 'agent', Object.assign({}, ctx, { small: small })) }, { role: 'user', content: tPrompt }];
           var tOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', tMsgs, 'Task ' + (ti + 1) + ' of ' + MEM_TASKS.length);
           MEM_TASKS[ti].done = !!tOut.ok;
@@ -639,6 +1041,14 @@
       if (e && e.name === 'AbortError') { this.emit({ type: 'stopped' }); return { text: '', ok: false, stopped: true }; }
       this.emit({ type: 'error', text: String(e.message || e) }); return { text: '', ok: false, error: String(e.message || e) };
     } finally { this.abort = null; }
+    if (!this._emittedFile && (mode === 'agent' || mode === 'special') && out && out.text) {
+      var autoFiles = inferDownloadFiles(text, out.text);
+      for (var afi = 0; afi < autoFiles.length; afi++) {
+        var af = autoFiles[afi];
+        try { await this.host.send('aiSandbox', { op: 'write', path: af.path, content: af.content }); } catch (eAf) { }
+        this.emit({ type: 'file', path: af.path, bytes: af.content.length, content: af.content });
+      }
+    }
     this.history.push({ role: 'assistant', content: out.text || '' });
     return out;
   };
