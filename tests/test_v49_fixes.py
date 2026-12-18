@@ -55,8 +55,8 @@ def test_downloads_fixes():
     assert "state_changed" in dl
     assert 'EmitTo(overlay_view_, "downloads"' in dl
     # Immediate state update on pause/resume
-    assert 'it->state = "paused"; it->cb->Pause();' in feat
-    assert 'it->state = "progress"; it->cb->Resume();' in feat
+    assert 'it->state = "paused";' in feat and 'it->cb->Pause();' in feat
+    assert 'it->state = "progress";' in feat and 'it->cb->Resume();' in feat
     assert 'a==="dlPause"||a==="dlResume"||a==="dlCancel"' in pf
 
 def test_extension_popup_fixes():

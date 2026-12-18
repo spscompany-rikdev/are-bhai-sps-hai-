@@ -104,7 +104,7 @@ DESC = {
  "block_fingerprinting": "Master switch for the canvas / WebGL / audio / font shims below.", "scan_downloads": "Checks name and type before saving; programs get a warning first.",
  "animation_style": "How menus, tabs and panels move.", "animation_speed": "1 = normal. Lower is faster."}
 CHOICES = {
- "search_engine": [["https://duckduckgo.com/?q=", "DuckDuckGo"], ["https://www.google.com/search?q=", "Google"], ["https://www.bing.com/search?q=", "Bing"], ["https://search.brave.com/search?q=", "Brave Search"], ["https://www.startpage.com/do/search?q=", "Startpage"], ["https://www.ecosia.org/search?q=", "Ecosia"]],
+ "search_engine": [["https://www.google.com/search?q=", "Google"], ["https://duckduckgo.com/?q=", "DuckDuckGo"], ["https://www.bing.com/search?q=", "Bing"], ["https://search.brave.com/search?q=", "Brave Search"], ["https://www.startpage.com/do/search?q=", "Startpage"], ["https://www.ecosia.org/search?q=", "Ecosia"]],
  "user_agent": [["Default", "Default (this browser)"], ["chrome-win", "Chrome on Windows"], ["chrome-mac", "Chrome on macOS"], ["chrome-linux", "Chrome on Linux"], ["firefox", "Firefox on Windows"], ["safari-ios", "Safari on iPhone"], ["android", "Chrome on Android"]],
  "startup_page": [["home", "New tab page"], ["last", "Continue where I left off"], ["homepage", "My home page"]],
  "tab_position": [["top", "Top"], ["left", "Left (vertical tabs)"]],

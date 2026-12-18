@@ -169,16 +169,17 @@ void Shell::DownloadBegin(BigDl b) {
   b.cb->Continue(retry ? std::string() : target, retry || Setting("ask_download_location", false));
   for (Dl& x : downloads_) if (x.id == dl.id) x.why = "saving to " + target;
   PushState();
+  EmitDownloads();
   EmitTo(chrome_view_, "downloadStarted", "true");
 }
 
 void Shell::ResumeQueued() {
   const int max = std::max(1, static_cast<int>(SettingNum("max_concurrent_downloads")));
   int active = 0;
-  for (const Dl& x : downloads_) if (x.state == "progress" && !x.held) ++active;
+  for (const Dl& x : downloads_) if (x.state == "progress" && !x.held && !x.user_paused) ++active;
   for (Dl& x : downloads_) {
     if (active >= max) break;
-    if (x.held && x.cb) { x.held = false; x.queued = false; x.cb->Resume(); ++active; }
+    if (x.held && !x.user_paused && x.cb) { x.held = false; x.queued = false; x.state = "progress"; x.want_state = "progress"; x.op_until_ms = NowMsD() + 1800; x.cb->Resume(); ++active; }
   }
 }
 
@@ -231,7 +232,28 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
     d.bytes = item->GetReceivedBytes();
     d.total = item->GetTotalBytes();
     if (!item->GetFullPath().empty()) d.path = item->GetFullPath();
-    d.state = item->IsComplete() ? "done" : item->IsCanceled() ? "canceled" : item->IsInterrupted() ? "failed" : item->IsPaused() ? "paused" : "progress";
+    std::string raw_state = item->IsComplete() ? "done" : item->IsCanceled() ? "canceled" : item->IsInterrupted() ? "failed" : item->IsPaused() ? "paused" : "progress";
+    // Honor a very recent Pause/Resume user command until Chromium's asynchronous DownloadItem catches up.
+    if (!d.want_state.empty() && (raw_state == "progress" || raw_state == "paused")) {
+      if (raw_state == d.want_state) {
+        d.want_state.clear();
+        d.op_until_ms = 0;
+      } else if (now_ms < d.op_until_ms) {
+        if (cb) {
+          if (d.want_state == "paused" && !item->IsPaused()) cb->Pause();
+          else if (d.want_state == "progress" && item->IsPaused()) cb->Resume();
+        }
+        raw_state = d.want_state;
+      } else {
+        d.want_state.clear();
+        d.op_until_ms = 0;
+      }
+    } else if (raw_state != "progress" && raw_state != "paused") {
+      d.want_state.clear();
+      d.op_until_ms = 0;
+      d.user_paused = false;
+    }
+    d.state = raw_state;
     if (d.state != prev_state) state_changed = true;
     if (d.state == "progress" && !d.held) {
       const long long cef_spd = static_cast<long long>(item->GetCurrentSpeed());
@@ -269,9 +291,9 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
         if (Tab* a = Active()) if (auto b = BrowserOf(a)) { b->GetHost()->StartDownload(d.url); Notice("Choose where to save", d.name + " could not be saved automatically (" + d.why + ").", false); }
       }
     }
-    if (d.queued && !d.held && d.state == "progress") { d.held = true; cb->Pause(); }   // over the limit: wait for a free slot
+    if (d.queued && !d.held && !d.user_paused && d.state == "progress") { d.held = true; cb->Pause(); }   // over the limit: wait for a free slot
     if (d.held && (d.state == "paused" || d.state == "progress")) d.state = "paused";
-    if (d.state != "progress" && d.state != "paused") { d.cb = nullptr; if (d.held) d.held = false; ended = true; }
+    if (d.state != "progress" && d.state != "paused") { d.cb = nullptr; if (d.held) d.held = false; d.user_paused = false; ended = true; }
     if (d.state == "done" && d.scan.empty() && !d.path.empty()) {
       if (SettingBool("scan_downloads") && !d.trusted) { d.scan = "scanning"; ScanDownload(d.id, d.path); }
       else { d.scan = d.trusted ? "trusted" : "off"; FinishDownload(d.id); }

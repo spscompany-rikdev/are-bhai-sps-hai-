@@ -1,4 +1,10 @@
 window.SPS_PHOTOS=[
+  {id:"studio",title:"SPS Studio HD (Offline)",items:[
+    ["1.jpg","Dolomites Sunrise Lake"],
+    ["2.jpg","Icelandic Aurora Fjord"],
+    ["3.jpg","Sahara Golden Dunes"],
+    ["4.jpg","Volcanic Turquoise Lagoon"]
+  ]},
   {id:"photo_landscapes",title:"Realistic Landscapes",items:[
     ["https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=85","Yosemite Valley"],
     ["https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1920&q=85","Alpine Peaks"],

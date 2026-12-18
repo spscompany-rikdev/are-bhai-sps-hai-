@@ -974,11 +974,24 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     const uint32_t id = static_cast<uint32_t>(m->GetInt("id"));
     auto it = std::find_if(downloads_.begin(), downloads_.end(), [&](const Dl& d) { return d.id == id; });
     if (it == downloads_.end()) return fail(404, "no such download");
-    if (cmd == "dlPause" && it->cb) { it->state = "paused"; it->cb->Pause(); it->speed_bps = 0; it->eta_sec = -1; EmitDownloads(); }
+    if (cmd == "dlPause" && it->cb) {
+      const long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      it->user_paused = true; it->held = false; it->queued = false;
+      it->want_state = "paused"; it->op_until_ms = now_ms + 2000;
+      it->state = "paused"; it->speed_bps = 0; it->eta_sec = -1;
+      it->cb->Pause();
+      ResumeQueued();
+      EmitDownloads();
+    }
     else if (cmd == "dlResume") {
-      it->held = false; it->queued = false; it->prev_ms = 0; it->prev_bytes = it->bytes; it->speed_bps = 0; it->eta_sec = -1;
-      if (it->cb && it->state == "paused") { it->state = "progress"; it->cb->Resume(); }
-      else if (!it->url.empty()) {
+      const long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      it->user_paused = false; it->held = false; it->queued = false;
+      it->prev_ms = 0; it->prev_bytes = it->bytes; it->speed_bps = 0; it->eta_sec = -1;
+      if (it->cb && (it->state == "paused" || it->state == "progress")) {
+        it->want_state = "progress"; it->op_until_ms = now_ms + 2000;
+        it->state = "progress";
+        it->cb->Resume();
+      } else if (!it->url.empty()) {
         const std::string u = it->url;
         downloads_.erase(it);
         if (auto br = BrowserOf(Active())) br->GetHost()->StartDownload(u);
@@ -986,7 +999,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
       }
       EmitDownloads();
     }
-    else if (cmd == "dlCancel" && it->cb) { it->cb->Cancel(); EmitDownloads(); }
+    else if (cmd == "dlCancel" && it->cb) { it->user_paused = false; it->held = false; it->want_state.clear(); it->op_until_ms = 0; it->cb->Cancel(); EmitDownloads(); }
     else if (cmd == "dlOpen" && it->state == "done" && !it->path.empty()) {
       if (it->scan == "threat") return fail(403, "this file was flagged by the antivirus scan");
       if (it->scan == "scanning") return fail(409, "scan still running");

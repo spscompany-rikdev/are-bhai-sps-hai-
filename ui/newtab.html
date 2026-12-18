@@ -117,7 +117,7 @@ html[data-anim=on] .rise{animation:rise var(--d-slow) var(--ease) both;animation
 var $ = function (i) { return document.getElementById(i); };
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 var NATURES = { forest: ["135deg", "#1a472a", "#2d6a4f", "#52b788"], ocean: ["135deg", "#03045e", "#0077b6", "#00b4d8"], mountains: ["160deg", "#1b2838", "#2c3e50", "#4a6fa5"], aurora: ["120deg", "#0a0a2e", "#1a1a5e", "#4b0082"], sakura: ["145deg", "#1a0a10", "#5c2a35", "#c9647e"], sunset: ["150deg", "#0d0221", "#4a1942", "#b5179e"], desert: ["140deg", "#3d1c02", "#8b4513", "#d2691e"], arctic: ["130deg", "#001d3d", "#003566", "#0077b6"] };
-var DEF = { new_tab_page: "speed_dial", new_tab_show_search: true, new_tab_show_shortcuts: true, new_tab_show_stats: true, newtab_show_greeting: true, newtab_most_visited: true, new_tab_wallpaper: "", newtab_classic_white: true, newtab_nature_bg: true, newtab_nature_style: "forest", newtab_show_weather_widget: true, newtab_weather_city: "", newtab_show_news: true, newtab_news_topic: "top", search_engine: "https://duckduckgo.com/?q=" };
+var DEF = { new_tab_page: "speed_dial", new_tab_show_search: true, new_tab_show_shortcuts: true, new_tab_show_stats: true, newtab_show_greeting: true, newtab_most_visited: true, new_tab_wallpaper: "", newtab_classic_white: true, newtab_nature_bg: true, newtab_nature_style: "forest", newtab_show_weather_widget: true, newtab_weather_city: "", newtab_show_news: true, newtab_news_topic: "top", search_engine: "https://www.google.com/search?q=" };
 var S = DEF, D = { tiles: [], hist: [], bm: [], kw: [], priv: false, ui: {}, blocked: 0, engine: "the web" }, box = null;
 
 $("si").innerHTML = icon("search", 20);
@@ -126,7 +126,7 @@ $("cust").innerHTML = icon("gear", 15) + "<span>Customize</span>";
 function host(u) { return SPSFav.hostOf(u); }
 function greeting() { var h = new Date().getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
 
-function go(text) { text = String(text || "").trim(); if (!text) return; sps.send("navigate", { text: text }).then(function (r) { if (r === null) location.href = /^https?:\/\//i.test(text) ? text : "https://duckduckgo.com/?q=" + encodeURIComponent(text); }); }
+function go(text) { text = String(text || "").trim(); if (!text) return; sps.send("navigate", { text: text }).then(function (r) { if (r === null) location.href = /^https?:\/\//i.test(text) ? text : "https://www.google.com/search?q=" + encodeURIComponent(text); }); }
 
 function drawTiles() {
   var t = $("tiles");

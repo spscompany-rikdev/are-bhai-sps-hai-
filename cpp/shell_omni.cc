@@ -90,7 +90,7 @@ std::vector<std::string> Shell::SplitMultiSearch(const std::string& text) {
 bool Shell::OmniSuggest(const std::string& q, bool priv, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) {
   if (!SettingBool("search_suggestions") || priv || q.empty() || q.size() > 120 || q.find("://") != std::string::npos) { cb->Success("{\"s\":[]}"); return true; }
   CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-  const std::string eng = st->HasKey("search_engine") && st->GetType("search_engine") == VTYPE_STRING ? st->GetString("search_engine").ToString() : "https://duckduckgo.com/?q=";
+  const std::string eng = st->HasKey("search_engine") && st->GetType("search_engine") == VTYPE_STRING ? st->GetString("search_engine").ToString() : "https://www.google.com/search?q=";
   std::string url;
   if (eng.find("duckduckgo") != std::string::npos) url = "https://duckduckgo.com/ac/?type=list&q=";
   else if (eng.find("google.") != std::string::npos) url = "https://suggestqueries.google.com/complete/search?client=firefox&q=";

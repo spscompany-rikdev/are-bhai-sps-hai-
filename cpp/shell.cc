@@ -102,10 +102,30 @@ long long NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>
 std::string Str(CefRefPtr<CefDictionaryValue> d, const char* k) { return d->HasKey(k) && d->GetType(k) == VTYPE_STRING ? d->GetString(k).ToString() : ""; }
 bool IsWeb(const std::string& u) { return u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0; }
 
+class DevToolsViewDel : public CefBrowserViewDelegate {
+ public:
+  explicit DevToolsViewDel(CefRefPtr<Shell> s) : shell_(s) {}
+  CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(1100, 720); }
+  bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup, bool is_devtools) override {
+    if (!shell_) return false;
+    if (is_devtools) { shell_->AttachDevToolsView(opener, popup); return true; }
+    shell_->OpenTabWithView(popup, true);
+    return true;
+  }
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+ private:
+  CefRefPtr<Shell> shell_;
+  IMPLEMENT_REFCOUNTING(DevToolsViewDel);
+};
+
 class UiViewDel : public CefBrowserViewDelegate {
  public:
   UiViewDel(CefRefPtr<Shell> s, int w, int h, bool chrome = false) : shell_(s), w_(w), h_(h), chrome_(chrome) {}
   CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(w_ < 0 ? shell_->SideWidth() : w_, chrome_ ? shell_->chrome_height() : h_); }
+  CefRefPtr<CefBrowserViewDelegate> GetDelegateForPopupBrowserView(CefRefPtr<CefBrowserView>, const CefBrowserSettings&, CefRefPtr<CefClient>, bool is_devtools) override {
+    if (is_devtools) return new DevToolsViewDel(shell_);
+    return this;
+  }
   bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup, bool is_devtools) override {
     if (is_devtools) { shell_->AttachDevToolsView(opener, popup); return true; }
     if (shell_->next_popup_.window) { shell_->next_popup_.window = false; shell_->OpenPopupWindow(popup); return true; }   // sign-in window
@@ -153,8 +173,8 @@ class DevToolsClient : public CefClient {
 
 class PopupWinDel : public CefWindowDelegate {
  public:
-  PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h, const std::string& title = "Sign in - SPS Browser")
-      : shell_(s), view_(v), w_(w), h_(h), title_(title) {}
+  PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h, const std::string& title = "Sign in - SPS Browser", cef_runtime_style_t style = CEF_RUNTIME_STYLE_ALLOY)
+      : shell_(s), view_(v), w_(w), h_(h), title_(title), style_(style) {}
   void OnWindowCreated(CefRefPtr<CefWindow> w) override {
     if (!view_) return;
     w->AddChildView(view_);
@@ -165,12 +185,13 @@ class PopupWinDel : public CefWindowDelegate {
   }
   CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(w_, h_); }
   bool CanClose(CefRefPtr<CefWindow>) override { return true; }
-  cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+  cef_runtime_style_t GetWindowRuntimeStyle() override { return style_; }
  private:
   CefRefPtr<Shell> shell_;
   CefRefPtr<CefBrowserView> view_;
   int w_, h_;
   std::string title_;
+  cef_runtime_style_t style_;
   IMPLEMENT_REFCOUNTING(PopupWinDel);
 };
 
@@ -1346,15 +1367,12 @@ void Shell::Command(int cmd) {
     case kForward: if (b && b->CanGoForward()) b->GoForward(); break;
     case kDevTools:
       if (b && b->GetHost() && t) {
-        if (devtools_view_ && devtools_tab_id_ == t->id) { b->GetHost()->CloseDevTools(); }
+        if (devtools_view_ && devtools_tab_id_ == t->id) { CloseDevToolsPanel(); }
         else {
           if (devtools_view_) CloseDevToolsPanel();
           devtools_tab_id_ = t->id;
           ApplyDevToolsLook(b);
           CefWindowInfo wi;
-#if defined(_WIN32)
-          wi.SetAsPopup(nullptr, "DevTools - SPS Browser");
-#endif
           wi.bounds = CefRect(120, 80, 1100, 720);
           b->GetHost()->ShowDevTools(wi, new DevToolsClient(this), CefBrowserSettings(), CefPoint());
         }
@@ -1651,16 +1669,23 @@ void Shell::InspectAt(CefRefPtr<CefBrowser> b, int x, int y) {
     s->devtools_tab_id_ = tid;
     s->ApplyDevToolsLook(br);
     CefWindowInfo wi;
-#if defined(_WIN32)
-    wi.SetAsPopup(nullptr, "DevTools - SPS Browser");
-#endif
     wi.bounds = CefRect(120, 80, 1100, 720);
     br->GetHost()->ShowDevTools(wi, new DevToolsClient(s), CefBrowserSettings(), CefPoint(ix, iy));
   }, CefRefPtr<Shell>(this), b, x, y));
 }
 void Shell::AttachDevToolsView(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup) {
   if (!popup || gone_) return;
-  if (devtools_view_) CloseDevToolsPanel();
+  if (devtools_view_ && devtools_view_.get() != popup.get()) {
+    if (auto prev_b = devtools_view_->GetBrowser()) {
+      auto it = popup_wins_.find(prev_b->GetIdentifier());
+      if (it != popup_wins_.end()) {
+        CefRefPtr<CefWindow> old_w = it->second;
+        popup_wins_.erase(it);
+        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> x) { if (x) x->Close(); }, old_w));
+      }
+    }
+    devtools_view_ = nullptr;
+  }
   devtools_view_ = popup;
   if (opener) {
     if (Tab* ot = ByBrowser(opener->GetBrowser())) devtools_tab_id_ = ot->id;
@@ -1668,7 +1693,7 @@ void Shell::AttachDevToolsView(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBr
   CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> p) {
     if (!s || s->gone_ || !p) return;
     CefRefPtr<CefBrowser> b = p->GetBrowser();
-    CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(new PopupWinDel(s, p, 1100, 720, "DevTools - SPS Browser"));
+    CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(new PopupWinDel(s, p, 1100, 720, "DevTools - SPS Browser", CEF_RUNTIME_STYLE_CHROME));
     if (b && w) s->popup_wins_[b->GetIdentifier()] = w;
   }, CefRefPtr<Shell>(this), popup));
 }

@@ -311,7 +311,7 @@ def test_downloads_history_print_fixes():
     assert "fmtDlBytes" in ov and "fmtDlEta" in ov and 'dropKind==="dl"' in ov
 
     ch = (ROOT / "ui" / "chrome.html").read_text(encoding="utf-8")
-    assert "if(HAS_OVERLAY&&sig===dlDropSig)return;" in ch
+    assert "if(sig===dlDropSig)" in ch
     assert "dlStatusText" in ch
 
     pf = (ROOT / "ui" / "assets" / "panel_features.js").read_text(encoding="utf-8")

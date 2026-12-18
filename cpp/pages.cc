@@ -51,7 +51,7 @@ std::string DataUrl(const std::string& html) { return "data:text/html;charset=ut
 std::string NewTabHtml() {
   return Page("New tab",
               "<h1>SPS Browser</h1><p class=mut>Private by default. Checks happen on this computer.</p>"
-              "<form action='https://duckduckgo.com/' method=get><input name=q placeholder='Search or type an address' autofocus>"
+              "<form action='https://www.google.com/search' method=get><input name=q placeholder='Search or type an address' autofocus>"
               "<button>Search</button></form>"
               "<div class=card><b>Shortcuts</b><br><span class=mut>Ctrl+T new tab &middot; Ctrl+W close &middot; Ctrl+L address bar &middot; "
               "F5 reload &middot; F12 developer tools &middot; Ctrl+Shift+T Trust Center</span></div>");

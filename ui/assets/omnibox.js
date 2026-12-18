@@ -106,8 +106,28 @@
     return null;
   }
 
+  function isSerpUrl(u) {
+    return /^https?:\/\/([^/]+\.)?(google\.[a-z.]+\/search|duckduckgo\.com\/\?|bing\.com\/search|search\.brave\.com\/search|startpage\.com\/do\/search|ecosia\.org\/search)/i.test(u || "");
+  }
+  function looksLikeAddress(t) {
+    return /^https?:\/\/\S+$/i.test(t) || /^sps:\/\/\S+$/i.test(t) || /^[^\s\/?#@]+\.[a-z]{2,}(?:[\/?#]\S*)?$/i.test(t) || /^localhost(?::\d+)?(?:\/\S*)?$/i.test(t);
+  }
+  function scoreMatch(item, q) {
+    var url = String(item.url || ""), title = String(item.title || "");
+    var lowTitle = title.toLowerCase(), host = "";
+    try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch (e) { host = url.replace(/^https?:\/\//i, "").split("/")[0].toLowerCase(); }
+    var path = url.replace(/^https?:\/\/[^/]+/i, "").toLowerCase();
+    if (host.indexOf(q) === 0) return 100 - Math.min(20, host.length - q.length);
+    if (lowTitle.indexOf(q) === 0) return 85;
+    if (host.indexOf(q) > 0) return 70;
+    if ((" " + lowTitle).indexOf(" " + q) >= 0) return 60;
+    if (lowTitle.indexOf(q) >= 0) return 40;
+    if (path.indexOf(q) >= 0 && !isSerpUrl(url)) return 25;
+    return 0;
+  }
+
   // ---------------- what the list shows for a typed text ----------------
-  // opts: {answers, calc, units, emoji, keys, history:[{url,title}], bookmarks:[{url,title}], web:[string], addr: bool, keywords:[{k,n}], weather: row}
+  // opts: {answers, calc, units, emoji, keys, history:[{url,title}], bookmarks:[{url,title}], web:[string], addr: bool, keywords:[{k,n}], weather: row, chrome: bool, engine: string}
   function build(text, opts) {
     var t = String(text || "").trim(), out = [];
     if (!t) return out;
@@ -119,17 +139,45 @@
     if (opts.weather) out.push(opts.weather);
     var kr = keywordRow(t, opts.keywords); if (kr) out.push(kr);
     if (opts.emoji) emoji(t).forEach(function (e) { out.push({ kind: "emoji", label: e.ch + "  :" + e.name, hint: "Enter copies", copy: e.ch }); });
+    var isAddr = looksLikeAddress(t);
+    var localRows = [];
     if (opts.addr) {
-      var q = t.toLowerCase(), seen = {}, pick = function (list, kind) {
-        (list || []).forEach(function (x) {
-          if (out.length >= 14 || !x || !x.url || seen[x.url]) return;
-          var hay = ((x.title || "") + " " + x.url).toLowerCase();
-          if (hay.indexOf(q) >= 0) { seen[x.url] = 1; out.push({ kind: kind, label: x.title || x.url, hint: x.url.replace(/^https?:\/\//, "").slice(0, 60), url: x.url }); }
+      var q = t.toLowerCase(), seen = {};
+      var collect = function (list, kind) {
+        (list || []).forEach(function (x, idx) {
+          if (!x || !x.url || seen[x.url]) return;
+          if (isSerpUrl(x.url) && q.indexOf("://") < 0) return;
+          var sc = scoreMatch(x, q);
+          if (sc > 0) {
+            seen[x.url] = 1;
+            localRows.push({ sc: sc + (kind === "bookmark" ? 12 : 0), idx: idx, row: { kind: kind, label: x.title || x.url, hint: x.url.replace(/^https?:\/\//, "").slice(0, 60), url: x.url } });
+          }
         });
       };
-      pick(opts.bookmarks, "bookmark");
-      pick((opts.history || []).slice().reverse(), "history");
+      collect(opts.bookmarks, "bookmark");
+      collect((opts.history || []).slice().reverse(), "history");
+      localRows.sort(function (a, b) { return b.sc - a.sc || a.idx - b.idx; });
     }
+    if (opts.chrome) {
+      var leadAction = isAddr
+        ? { kind: "go", label: t, hint: "Open address", text: t }
+        : { kind: "search", label: t, hint: (opts.engine || "Google") + " Search", text: t };
+      if (!kr) out.push(leadAction);
+      if (isAddr) {
+        localRows.slice(0, 4).forEach(function (m) { out.push(m.row); });
+      } else {
+        var webSeen = {}; webSeen[t.toLowerCase()] = 1;
+        (opts.web || []).forEach(function (s) {
+          var k = String(s || "").toLowerCase();
+          if (!k || webSeen[k] || out.length >= 9) return;
+          webSeen[k] = 1;
+          out.push({ kind: "search", label: s, hint: "Google Suggestion", text: s });
+        });
+        localRows.slice(0, 3).forEach(function (m) { if (out.length < 12) out.push(m.row); });
+      }
+      return out.slice(0, 12);
+    }
+    localRows.slice(0, 4).forEach(function (m) { if (out.length < 14) out.push(m.row); });
     (opts.web || []).forEach(function (s) { if (out.length < 14) out.push({ kind: "search", label: s, hint: "Search", text: s }); });
     return out.slice(0, 14);
   }

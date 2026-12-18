@@ -289,7 +289,7 @@ void Shell::ApplyDevToolsLook(CefRefPtr<CefBrowser> b) {
   CefRefPtr<CefValue> v = CefValue::Create();
   v->SetDictionary(prefs);
   CefString err;
-  rc->SetPreference("devtools.preferences", v, err);   // the engine may refuse this key in a windowed DevTools; then DevTools keeps its own look
+  if (rc->CanSetPreference("devtools.preferences")) rc->SetPreference("devtools.preferences", v, err);   // the engine may refuse this key in a windowed DevTools; then DevTools keeps its own look
 }
 
 // ---------------------------------------------------------------- commands: task manager, picture-in-picture, error log, clipboard limits

@@ -232,7 +232,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 
 | Setting | Key | Default | Status |
 |---|---|---|---|
-| Search engine | `search_engine` | `https://duckduckgo.com/?q=` | ui |
+| Search engine | `search_engine` | `https://www.google.com/search?q=` | ui |
 | Custom search engines | `custom_search_engines` | `{}` | live |
 | Search shortcuts | `search_shortcuts` | `{}` | live |
 | Instant answers | `instant_answers` | `true` | ui |
@@ -394,7 +394,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Mouse gesture | `mouse_gesture` | `true` | guard |
 | Overscroll navigation | `overscroll_navigation` | `true` | guard |
 | Spatial navigation (Shift + Arrow keys between links) | `spatial_navigation` | `true` | guard |
-| Panic button hotkey (instant mute + safe tab) | `panic_button_hotkey` | `F12` | ui |
+| Panic button hotkey (instant mute + safe tab) | `panic_button_hotkey` | `F9` | ui |
 | URL bar show etld | `url_bar_show_etld` | `true` | live |
 | Smart paste URL | `smart_paste_url` | `true` | live |
 | Omnibox calculator | `omnibox_calculator` | `true` | live |

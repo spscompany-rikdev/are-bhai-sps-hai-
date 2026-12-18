@@ -3,7 +3,7 @@
      data-anim-style="smooth|snappy|bouncy|fade|none"
      --as  speed factor (setting "animation_speed", 0.25 .. 3; bigger = faster)
      data-a-tab-open / -tab-close / -panel / -page / -ripple / -dropdown / -tabswitch = "1" when that group is on */
-:root{--as:1;--ease:cubic-bezier(.2,.8,.2,1);--d-fast:calc(120ms/var(--as));--d-med:calc(220ms/var(--as));--d-slow:calc(360ms/var(--as))}
+:root{--as:1;--ease:cubic-bezier(.16,1,.3,1);--ease-soft:cubic-bezier(.25,.46,.45,.94);--d-fast:calc(135ms/var(--as));--d-med:calc(240ms/var(--as));--d-slow:calc(380ms/var(--as))}
 html[data-anim-style=snappy]{--ease:cubic-bezier(.3,1,.4,1);--d-fast:calc(80ms/var(--as));--d-med:calc(140ms/var(--as));--d-slow:calc(220ms/var(--as))}
 html[data-anim-style=bouncy]{--ease:cubic-bezier(.34,1.56,.64,1);--d-med:calc(300ms/var(--as));--d-slow:calc(460ms/var(--as))}
 html[data-anim-style=fade]{--ease:ease-out}
@@ -22,7 +22,7 @@ html[data-a-tabswitch="1"] .tab.act{animation:tabPop var(--d-med) var(--ease)}
 .tab.sel{background:var(--acc-soft)!important;box-shadow:inset 0 0 0 1.5px var(--acc)}
 
 /* ── drop-downs / 3-dot menu: a small window that grows out of its button ── */
-@keyframes dropPop{from{opacity:0;transform:translateY(-6px) scale(.96);transform-origin:top right}to{opacity:1;transform:none}}
+@keyframes dropPop{from{opacity:0;transform:translateY(-8px) scale(.97);transform-origin:top right}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes dropFade{from{opacity:0}to{opacity:1}}
 html[data-a-dropdown="1"] #drop.on,html[data-a-dropdown="1"] .menu-pop{animation:dropPop var(--d-med) var(--ease) both}
 html[data-anim-style=fade][data-a-dropdown="1"] #drop.on{animation:dropFade var(--d-med) ease-out both}
@@ -84,3 +84,9 @@ html[data-icons=filled] .ic path,html[data-icons=filled] .ic circle,html[data-ic
 /* touch_mode: bigger targets */
 html[data-touch="1"] .btn-i{width:44px;height:44px}html[data-touch="1"] #drop .it{height:44px}html[data-touch="1"] .tab{height:40px}html[data-touch="1"] #url{font-size:16px}
 html[data-touch="1"] .row,html[data-touch="1"] .nav-i{min-height:44px}
+
+/* ── smooth micro-interactions across buttons, cards, and inputs ── */
+html:not([data-anim=off]) button,html:not([data-anim=off]) .it,html:not([data-anim=off]) .dlcard,html:not([data-anim=off]) .card{
+  transition:background var(--d-fast) var(--ease-soft),border-color var(--d-fast) var(--ease-soft),box-shadow var(--d-fast) var(--ease-soft),transform var(--d-fast) var(--ease),color var(--d-fast) var(--ease-soft)
+}
+html:not([data-anim=off]) .dlcard:hover,html:not([data-anim=off]) .card:hover{box-shadow:0 6px 18px rgba(0,0,0,.07)}

@@ -105,7 +105,7 @@ for pk, (grp, dv) in py.items():
     k = cef_key(pk)
     settings[k] = {"key": k, "py": pk, "def": dv, "kind": kind_of(dv), "ver": {"DEFAULT_SETTINGS": "v28", "_V29_EXTRA": "v29", "_V32_EXTRA": "v32", "_V33_EXTRA": "v33", "_V34_EXTRA": "v34"}.get(grp, "")}
 # settings only the CEF edition has
-CEF_DEFAULT_OVERRIDE = {"download_path": "", "newtab_show_weather_widget": True, "newtab_classic_white": True, "https_only": True, "search_engine": "https://duckduckgo.com/?q="}   # stronger / URL-valued defaults than the Python browser
+CEF_DEFAULT_OVERRIDE = {"download_path": "", "newtab_show_weather_widget": True, "newtab_classic_white": True, "https_only": True, "search_engine": "https://www.google.com/search?q=", "panic_button_hotkey": "F9"}   # stronger / URL-valued defaults than the Python browser
 CEF_ONLY = {"custom_titlebar": True, "pages_in_dropdown": True, "memory_watchdog": True, "memory_watchdog_limit_mb": 0, "ask_download_location": False, "https_only": True, "block_double_extension_downloads": True, "agent_enabled": False, "ai_url": "http://127.0.0.1:11434/v1", "ai_model": "llama3.2",
             "proxy_mode": "system", "proxy_server": "", "tab_sleep_minutes": 15, "secure_dns": False, "adblock": True, "dns_over_https_url": "https://cloudflare-dns.com/dns-query",
             "sandbox_level": "high", "sandbox_file_monitor": True, "sandbox_scrub_env": True, "sandbox_temp_jail": True, "sandbox_ask_new_programs": True, "sandbox_job_limits": True,

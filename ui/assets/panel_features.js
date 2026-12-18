@@ -21,7 +21,7 @@ function dlLine(d){
     var eta=fmtEta(d.etaSec);if(eta)parts.push(eta);
     return parts.join(" \u00b7 ");
   }
-  if(d.state==="paused")return"Paused"+(d.total>0?" \u00b7 "+fmtBytes(d.bytes)+" / "+fmtBytes(d.total):"");
+  if(d.state==="paused")return(d.queued?"Queued":"Paused")+(d.total>0?" \u00b7 "+fmtBytes(d.bytes)+" / "+fmtBytes(d.total):(d.bytes>0?" \u00b7 "+fmtBytes(d.bytes):""));
   if(d.state==="done")return"Done"+(d.total>0?" \u00b7 "+fmtBytes(d.total):(d.bytes>0?" \u00b7 "+fmtBytes(d.bytes):""));
   if(d.state==="failed")return"Failed"+(d.why?" \u00b7 "+d.why:"");
   return"Cancelled";
@@ -41,14 +41,16 @@ function drawDownloads(L){
     if(q&&((d.name||"")+" "+(d.url||"")).toLowerCase().indexOf(q)<0)return false;
     return true;
   });
-  var sig=vis.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",")+"||"+dlFilter+"||"+dlQuery;
+  var visSig=vis.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+  var allSig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+  var sig=visSig+"||"+allSig+"||"+dlFilter+"||"+dlQuery;
   var stEl=$("main").querySelector("[data-dlstats]");
   if(stEl)stEl.textContent=dlStatsText(L);
-  if(sig===dlSig&&$("dll")&&$("dll").querySelector("[data-bar],[data-pct]")){
+  if(sig===dlSig&&$("dll")&&(vis.length===0||$("dll").querySelector("[data-pct]"))){
     vis.forEach(function(d){
       var p=d.percent>=0?d.percent:(d.total>0?Math.round((d.bytes*100)/d.total):0);
       var bar=$("dll").querySelector('[data-bar="'+d.id+'"]');if(bar)bar.style.width=Math.max(2,Math.min(100,p))+"%";
-      var t=$("dll").querySelector('[data-pct="'+d.id+'"]');if(t&&d.state==="progress")t.textContent=dlLine(d);
+      var t=$("dll").querySelector('[data-pct="'+d.id+'"]');if(t&&(d.state==="progress"||d.state==="paused"))t.textContent=dlLine(d);
     });
     return;
   }
@@ -100,7 +102,7 @@ function drawDownloads(L){
   $("main").querySelectorAll("[data-dlf]").forEach(function(b){b.onclick=function(){dlFilter=b.dataset.dlf;dlSig="";drawDownloads(dlCache)}});
   var qi=$("dlq");if(qi){qi.oninput=function(){dlQuery=this.value;dlSig="";drawDownloads(dlCache)};if(activeFocus){qi.focus();qi.setSelectionRange(qi.value.length,qi.value.length)}}
   var fl=$("dlfld");if(fl)fl.onclick=function(){send("dlOpenFolder")};
-  $("dll").querySelectorAll("[data-dl]").forEach(function(b){b.onclick=function(e){e.stopPropagation();var a=b.dataset.dl;var run=function(){send(a,{id:+b.dataset.id}).then(function(){if(a==="dlRemove"||a==="dlDelete"||a==="dlPause"||a==="dlResume"||a==="dlCancel"||a==="dlRetry")send("dlList").then(drawDownloads)}).catch(function(e){toast(e.message)})};if(a==="dlDelete")ask("Delete this file from your computer?",run);else run()}});
+  $("dll").querySelectorAll("[data-dl]").forEach(function(b){b.onclick=function(e){e.stopPropagation();e.preventDefault();var a=b.dataset.dl,did=+b.dataset.id;var run=function(){send(a,{id:did}).then(function(){if(a==="dlRemove"||a==="dlDelete"||a==="dlPause"||a==="dlResume"||a==="dlCancel"||a==="dlRetry"){dlSig="";return send("dlList").then(function(L){if(cur==="downloads")drawDownloads(L||[])})}}).catch(function(err){toast((err&&err.message)||"Download action failed")})};if(a==="dlDelete")ask("Delete this file from your computer?",run);else run()}});
   var c=$("dlclr");if(c)c.onclick=function(){var chain=Promise.resolve();L.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){chain=chain.then(function(){return send("dlRemove",{id:d.id})})});chain.then(function(){send("dlList").then(drawDownloads)})};
 }
 var dlPollT=0;
@@ -260,7 +262,7 @@ function vMore(){
 LABELS=Object.assign(LABELS,{scan_downloads:"Scan downloads with Windows Defender",adblock:"Block ads and trackers",threat_protection:"Block known malware and phishing domains",youtube_shield:"YouTube ad shield (skip and hide ads)",secure_dns:"Secure DNS (DNS over HTTPS)",autofill:"Fill saved passwords automatically",save_passwords:"Offer to save passwords",ask_download_location:"Ask where to save each download",restore_tabs:"Reopen last tabs on start",clear_on_exit:"Clear history and cookies when closing",load_images:"Load images",javascript:"Allow JavaScript on websites (turning off breaks many sites)",canvas_noise:"Canvas fingerprint noise",webgl_spoof:"WebGL GPU spoof",audio_protection:"Audio API fingerprint block",font_block:"Font enumeration block",strip_referrer:"Strip cross-origin Referer",spoof_timezone:"Spoof timezone as UTC",spoof_language:"Spoof language as en-US",block_battery:"Block Battery API",block_cryptomining:"Block crypto-mining scripts",smooth_scroll:"Smooth page scrolling",night_shift:"Night Shift (blue light filter)"});
 function vSet(){
   Promise.all([send("getSettings"),send("profileList")]).then(function(r){SET=r[0]||{};var P=r[1]||{profiles:["Default"],active:"Default"},h='';
-    var engines=[["DuckDuckGo","https://duckduckgo.com/?q="],["Google","https://www.google.com/search?q="],["Bing","https://www.bing.com/search?q="],["Brave Search","https://search.brave.com/search?q="],["Startpage","https://www.startpage.com/do/search?q="],["Ecosia","https://www.ecosia.org/search?q="]];
+    var engines=[["Google","https://www.google.com/search?q="],["DuckDuckGo","https://duckduckgo.com/?q="],["Bing","https://www.bing.com/search?q="],["Brave Search","https://search.brave.com/search?q="],["Startpage","https://www.startpage.com/do/search?q="],["Ecosia","https://www.ecosia.org/search?q="]];
     h+='<h2>General</h2><div class="card"><div class="mut" style="margin-bottom:4px">Search engine</div><select id="se">'+engines.map(function(e){return'<option value="'+e[1]+'"'+(SET.search_engine===e[1]?' selected':'')+'>'+e[0]+'</option>'}).join("")+'</select><div class="mut" style="margin:8px 0 4px">Home page (empty = SPS new-tab page)</div><input type="text" id="hp" placeholder="https://…" value="'+esc(SET.homepage||"")+'"><div class="mut" style="margin:8px 0 4px">Put unused tabs to sleep after</div><select id="ts">'+[[0,"Never"],[10,"10 minutes"],[30,"30 minutes"],[60,"1 hour"],[240,"4 hours"]].map(function(o){return'<option value="'+o[0]+'"'+(+SET.tab_sleep_minutes===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join("")+'</select><div style="margin-top:8px"><button class="primary" id="sg">Save</button></div></div>';
     ["restore_tabs","clear_on_exit","ask_download_location","scan_downloads"].forEach(function(k){h+=sw(k,SET[k])});
     h+='<h2>Privacy and safety</h2>';["adblock","threat_protection","youtube_shield","https_only","block_popups","block_third_cookies","do_not_track","secure_dns","block_cryptomining","block_credential_harvesting","warn_executable_downloads","block_double_extension_downloads"].forEach(function(k){h+=sw(k,SET[k])});

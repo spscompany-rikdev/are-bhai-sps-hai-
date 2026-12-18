@@ -1,6 +1,61 @@
 /* AI sidebar view: chat + chat history (pin / rename / delete), model download, AI settings, activity log, memory, permissions.  Logic lives in ai.js. */
 (function (w) {
-  var S = null, state = { mode: 'chat', info: null, busy: false, msgs: [], usePage: true, chatId: null, chats: [], view: 'chat', q: '' };
+  var S = null, state = { mode: 'chat', info: null, busy: false, msgs: [], usePage: true, chatId: null, chats: [], view: 'chat', q: '', attached: [] };
+  function fmtSize(n) { n = +n || 0; if (n < 1024) return n + ' B'; if (n < 1048576) return (n / 1024).toFixed(1) + ' KB'; return (n / 1048576).toFixed(2) + ' MB'; }
+  function triggerBlobDownload(name, content) {
+    try {
+      var blob = new Blob([String(content || '')], { type: 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = String(name || 'output.txt').replace(/[\\/:*?"<>|]/g, '_');
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 250);
+      if (S && S.toast) S.toast('Downloaded ' + a.download);
+    } catch (e) { if (S && S.toast) S.toast('Could not download file'); }
+  }
+  function extractDownloadables(txt) {
+    var out = [], re = /```([a-zA-Z0-9_.-]+)?(?:[ \t]+([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,10}))?\r?\n([\s\S]*?)```/g, m, idx = 1;
+    var extMap = { js:'js', javascript:'js', ts:'ts', py:'py', python:'py', html:'html', css:'css', json:'json', md:'md', markdown:'md', csv:'csv', txt:'txt', xml:'xml', yaml:'yml', yml:'yml', cpp:'cpp', cc:'cc', c:'c', h:'h', rs:'rs', rust:'rs', sh:'sh', bash:'sh', sql:'sql', bat:'bat', ps1:'ps1' };
+    while ((m = re.exec(String(txt || ''))) !== null && out.length < 4) {
+      var lang = String(m[1] || '').toLowerCase(), fname = m[2] || '', body = m[3] || '';
+      if (!fname && body.split(/\r?\n/).length < 6) continue;
+      if (!fname) fname = 'ai_output_' + (idx++) + '.' + (extMap[lang] || 'txt');
+      out.push({ name: fname.split('/').pop(), content: body, bytes: body.length });
+    }
+    return out;
+  }
+  function syncBusyUi() {
+    var sb = $('aisend'), qi = $('aiq');
+    if (sb) { sb.textContent = state.busy ? 'Stop' : 'Send'; sb.classList.toggle('busy', !!state.busy); sb.setAttribute('aria-label', state.busy ? 'Stop generating' : 'Send message'); }
+    if (qi) { qi.readOnly = !!state.busy; qi.placeholder = state.busy ? 'AI is working… press Stop to cancel' : 'Message SPS AI…'; }
+    ['ai-attach', 'ai-sum', 'ai-at', 'ai-hmw'].forEach(function (id) { var el = $(id); if (el) el.disabled = !!state.busy; });
+  }
+  function drawAttached() {
+    var box = $('ai-att-list'); if (!box) return;
+    if (!state.attached.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
+    box.style.display = 'flex';
+    box.innerHTML = state.attached.map(function (f, i) {
+      return '<span class="ai-att-chip">' + icon('file', 13) + '<b>' + esc(f.name) + '</b><small>' + esc(fmtSize(f.size)) + '</small><button type="button" data-arm="' + i + '" title="Remove">×</button></span>';
+    }).join('');
+    box.querySelectorAll('[data-arm]').forEach(function (b) { b.onclick = function () { state.attached.splice(+b.dataset.arm, 1); drawAttached(); }; });
+  }
+  function addFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []).slice(0, 5);
+    var maxEach = 256 * 1024, maxTotal = 512 * 1024;
+    var total = state.attached.reduce(function (s, x) { return s + (x.content ? x.content.length : 0); }, 0);
+    files.forEach(function (f) {
+      if (f.size > maxEach) { if (S && S.toast) S.toast(f.name + ' is too large (max 256 KB)'); return; }
+      if (total + f.size > maxTotal) { if (S && S.toast) S.toast('Total attached files exceed 512 KB'); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var content = String(reader.result || '');
+        if (content.indexOf('\0') >= 0) { if (S && S.toast) S.toast(f.name + ' looks binary — attach text/code files'); return; }
+        state.attached.push({ name: f.name, size: f.size, content: content });
+        drawAttached();
+      };
+      reader.onerror = function () { if (S && S.toast) S.toast('Could not read ' + f.name); };
+      reader.readAsText(f);
+    });
+  }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function $(i) { return document.getElementById(i); }
   function md(t) {   /* tiny safe markdown: code blocks, inline code, bold, links (https only) */
@@ -37,7 +92,7 @@
     if (!state.msgs.length) return;
     var c = cur();
     if (!c) { c = { id: state.chatId || (state.chatId = newId()), title: '', pinned: false, ts: 0, mode: state.mode, msgs: [] }; state.chats.unshift(c); }
-    c.mode = state.mode; c.ts = Date.now(); c.msgs = state.msgs.slice(-60).map(function (m) { return { role: m.role, mode: m.mode, text: m.text, think: m.think, error: m.error, steps: m.steps, taskPlan: m.taskPlan, files: m.files, images: m.images }; });
+    c.mode = state.mode; c.ts = Date.now(); c.msgs = state.msgs.slice(-60).map(function (m) { return { role: m.role, mode: m.mode, text: m.text, think: m.think, error: m.error, steps: m.steps, taskPlan: m.taskPlan, files: m.files, images: m.images, attNames: m.attNames }; });
     if (!c.userTitle) c.title = titleOf(c.msgs);
     state.chats = state.chats.slice(0, 200);
     if (opts.saveChats !== false) store('ai_chats', state.chats);
@@ -220,10 +275,19 @@
         h += '<div class="aiph">' + esc(m.phase) + ' …</div>';
       }
       (m.images || []).forEach(function (im) { h += '<div class="aifile" style="display:block"><img alt="' + esc(im.prompt) + '" referrerpolicy="no-referrer" src="' + esc(im.url) + '" style="max-width:100%;border-radius:12px"></div>'; });
+      (m.attNames || []).forEach(function (nm) {
+        h += '<span class="ai-att-chip" style="margin:0 4px 4px 0">' + icon('file', 12) + '<b>' + esc(nm) + '</b></span>';
+      });
       (m.files || []).forEach(function (f) {
         var ext = (String(f.path || '').split('.').pop() || 'FILE').toUpperCase().slice(0, 6);
-        h += '<div class="aifile ag-fcard"><span class="ag-fic">' + icon('file', 16) + '</span><span class="ag-fmeta"><b class="ag-fname">' + esc(f.path) + '</b><small>' + esc(ext) + ' · ' + f.bytes + ' B</small></span><button type="button" class="ag-fdl" data-save="' + esc(f.path) + '" title="Save to Downloads">' + agIcon('dl') + '</button></div>';
+        h += '<div class="aifile ag-fcard"><span class="ag-fic">' + icon('file', 16) + '</span><span class="ag-fmeta"><b class="ag-fname">' + esc(f.path) + '</b><small>' + esc(ext) + ' · ' + fmtSize(f.bytes) + '</small></span><button type="button" class="ag-fdl" data-save="' + esc(f.path) + '" title="Save to Downloads">' + agIcon('dl') + '</button></div>';
       });
+      if (!m.live && m.role === 'assistant' && m.text) {
+        extractDownloadables(m.text).forEach(function (df, di) {
+          var de = (df.name.split('.').pop() || 'TXT').toUpperCase().slice(0, 6);
+          h += '<div class="aifile ag-fcard"><span class="ag-fic">' + icon('file', 16) + '</span><span class="ag-fmeta"><b class="ag-fname">' + esc(df.name) + '</b><small>' + esc(de) + ' · ' + fmtSize(df.bytes) + '</small></span><button type="button" class="ag-fdl" data-dlgen="' + i + ':' + di + '" title="Download file">' + agIcon('dl') + '</button></div>';
+        });
+      }
       if (m.ask) h += '<div class="aiask"><b>' + esc(m.ask.tool) + '</b> — ' + esc(m.ask.why) + '<pre>' + esc(JSON.stringify(m.ask.args)) + '</pre><button class="primary" data-ans="1">Allow</button> <button class="ghost" data-ans="0">Deny</button></div>';
       if (m.error) h += '<div class="aierr">' + esc(m.error) + '</div>';
       if (m.text) {
@@ -244,6 +308,8 @@
       return h;
     }).join('');
     c.querySelectorAll('[data-save]').forEach(function (b) { b.onclick = function () { w.sps.send('aiSandbox', { op: 'export', path: b.dataset.save }).then(function (r) { S.toast(r && r.error ? r.error : 'Saved to Downloads'); }); }; });
+    c.querySelectorAll('[data-dlgen]').forEach(function (b) { b.onclick = function () { var ps = b.dataset.dlgen.split(':'), mm = state.msgs[+ps[0]], list = mm ? extractDownloadables(mm.text) : [], df = list[+ps[1]]; if (df) triggerBlobDownload(df.name, df.content); }; });
+    syncBusyUi();
     c.querySelectorAll('[data-open]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); w.sps.send('openUrl', { url: a.dataset.open }); }; });
     c.querySelectorAll('[data-ans]').forEach(function (b) { b.onclick = function () { var f = state.askRes; state.askRes = null; var m = state.msgs[state.msgs.length - 1]; m.ask = null; draw(); if (f) f(b.dataset.ans === '1'); }; });
     c.querySelectorAll('[data-cp]').forEach(function (b) { b.onclick = function () { var m = state.msgs[+b.dataset.cp]; if (m && m.text && navigator.clipboard) { navigator.clipboard.writeText(m.text); S.toast('Copied'); } }; });
@@ -468,9 +534,16 @@
   }
 
   function ask(text) {
-    if (!text || state.busy) return;
-    state.busy = true; $('aisend').textContent = 'Stop';
-    state.msgs.push({ role: 'user', text: text });
+    var atts = state.attached.slice();
+    if ((!text && !atts.length) || state.busy) return;
+    if (!text) text = 'Please analyze the attached file(s) and summarize or help with them.';
+    state.attached = []; drawAttached();
+    state.busy = true; syncBusyUi();
+    var fullPrompt = text;
+    if (atts.length) {
+      fullPrompt += '\n\n' + atts.map(function (f) { return 'Attached file: ' + f.name + ' (' + fmtSize(f.size) + ')\n```\n' + f.content + '\n```'; }).join('\n\n');
+    }
+    state.msgs.push({ role: 'user', text: text, attNames: atts.map(function (f) { return f.name; }) });
     var m = { role: 'assistant', mode: state.mode, live: true, steps: [], files: [] }; state.msgs.push(m); draw();
     var host = {
       send: function (c, x) { return w.sps.send(c, x); },
@@ -521,10 +594,10 @@
       S.session.host = host; S.session.cfg = cfg;
       return (state.usePage ? w.sps.send('pageText').catch(function () { return null; }) : Promise.resolve(null)).then(function (p) {
         return w.sps.send('aiMemory', { op: 'get' }).then(function (mem) {
-          return S.session.send(state.mode, text, { page: p && p.text || '', url: p && p.url || '', memory: mem && mem.facts || [] });
+          return S.session.send(state.mode, fullPrompt, { page: p && p.text || '', url: p && p.url || '', memory: mem && mem.facts || [] });
         });
       });
-    }).catch(function (e) { m.error = /^Cannot reach the model server/.test(e.message) && state.info && state.info.found.length ? 'No model is running. Pick your downloaded model in the list above the chat (not "Other server") and ask again.' : (/^Cannot reach the model server/.test(e.message) ? 'No AI model is available yet. Press the Download button above to get one.' : e.message); }).then(function () { m.live = false; m.t1 = Date.now(); state.busy = false; clearTimeout(drawT); drawT = 0; drawNow(); $('aisend').textContent = 'Send'; saveChat(); });
+    }).catch(function (e) { m.error = /^Cannot reach the model server/.test(e.message) && state.info && state.info.found.length ? 'No model is running. Pick your downloaded model in the list above the chat (not "Other server") and ask again.' : (/^Cannot reach the model server/.test(e.message) ? 'No AI model is available yet. Press the Download button above to get one.' : e.message); }).then(function () { m.live = false; m.t1 = Date.now(); state.busy = false; clearTimeout(drawT); drawT = 0; drawNow(); syncBusyUi(); saveChat(); });
     saveChat();
   }
   function mount(main, deps) {
@@ -551,14 +624,19 @@
       '.aifile.ag-fcard{display:flex;align-items:center;gap:10px;background:#f3f1ec;border:1px solid #e6e2d6;border-radius:14px;padding:9px 12px;margin:8px 0;max-width:300px;font-family:"Segoe UI",system-ui,sans-serif}' +
       '.ag-fic{width:30px;height:30px;border-radius:8px;background:#e7e4dc;display:inline-flex;align-items:center;justify-content:center;color:#555148;flex:none}' +
       '.ag-fmeta{flex:1;min-width:0;display:flex;flex-direction:column}.ag-fname{font-size:12.5px;color:#29261e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ag-fmeta small{font-size:10.5px;color:#78746a}' +
-      '.ag-fdl{width:30px;height:30px;border-radius:50%;border:1px solid #d9d5c9;background:#fff;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.ag-fdl:hover{background:#e7e4dc}'; document.head.appendChild(st); }
+      '.ag-fdl{width:30px;height:30px;border-radius:50%;border:1px solid #d9d5c9;background:#fff;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.ag-fdl:hover{background:#e7e4dc}#ai-att-list{display:none;flex-wrap:wrap;gap:6px;margin-bottom:6px}.ai-att-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 8px;border-radius:10px;background:#f0eee6;border:1px solid #e6e2d6;font:500 11.5px "Segoe UI",system-ui,sans-serif;color:#29261e}.ai-att-chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}.ai-att-chip small{color:#6f6b60}.ai-att-chip button{border:0;background:transparent;color:#6f6b60;cursor:pointer;padding:0 2px;font-size:14px;line-height:1}.ai-att-chip button:hover{color:#c62828}#ai-attach{width:32px;height:32px;min-width:32px;border-radius:50%;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;font-size:18px;line-height:1;padding:0}#ai-attach:hover:not(:disabled){background:#f0eee6;border-color:#c96442}#ai-attach:disabled{opacity:.45;cursor:not-allowed}main.claude #aisend.busy{background:#29261e!important}main.claude #aisend.busy:hover{background:#444035!important}'; document.head.appendChild(st); }
     main.classList.add('claude'); document.body.classList.add('aiview');
     main.innerHTML = '<div class="aibar"><button class="ghost" id="aih" title="Chat history">☰</button><b id="aitt">New chat</b><span class="badge" id="ailock"></span><button class="ghost" id="ainew2" title="New chat">+</button><button class="ghost" id="aimore" title="More">⋯</button><div class="aimenu" id="aimenu" style="display:none"></div></div>' +
       '<div id="aichatview"><div id="aimodes" class="aimodes"></div><div id="aidesc" class="mut aidesc"></div>' +
       '<div class="airow"><select id="aimodel" style="flex:1"></select><button class="ghost" id="aidl" title="Download a model">⬇ Download</button></div><div id="ainote" class="card mut" style="display:none"></div>' +
-      '<div id="aichat"></div><div class="aicomp"><textarea id="aiq" placeholder="Message SPS AI…" rows="2"></textarea><div class="aitools"><div id="aichips"></div><button class="primary" id="aisend">Send</button></div></div></div><div id="aipane" style="display:none"></div>';
+      '<div id="aichat"></div><div class="aicomp" id="aicomp"><div id="ai-att-list"></div><textarea id="aiq" placeholder="Message SPS AI…" rows="2"></textarea><div class="aitools"><button type="button" id="ai-attach" title="Attach file from your computer">+</button><input type="file" id="ai-file-in" multiple style="display:none"><div id="aichips"></div><button class="primary" id="aisend">Send</button></div></div></div><div id="aipane" style="display:none"></div>';
+    $('ai-attach').onclick = function () { if (!state.busy) $('ai-file-in').click(); };
+    $('ai-file-in').onchange = function () { addFiles(this.files); this.value = ''; };
+    var compEl = $('aicomp');
+    if (compEl) { compEl.addEventListener('dragover', function (e) { e.preventDefault(); }); compEl.addEventListener('drop', function (e) { e.preventDefault(); if (!state.busy && e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); }); }
     $('aisend').onclick = function () { if (state.busy) { if (S.session) S.session.stop(); return; } var q = $('aiq').value.trim(); $('aiq').value = ''; ask(q); };
-    $('aiq').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('aisend').click(); } });
+    $('aiq').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!state.busy) $('aisend').click(); } });
+    drawAttached(); syncBusyUi();
     $('ainew2').onclick = newChat; $('aih').onclick = function () { state.view = state.view === 'history' ? 'chat' : 'history'; applyView(); }; $('aimore').onclick = function (e) { e.stopPropagation(); showMenu(); };
     $('aidl').onclick = function () { state.view = 'models'; applyView(); };
     document.addEventListener('click', function (e) { var m = $('aimenu'); if (m && !e.target.closest('#aimenu')) m.style.display = 'none'; });
@@ -603,7 +681,7 @@
       };
     }
 
-    drawHead(); draw(); drawBar();
+    drawHead(); draw(); drawBar(); syncBusyUi();
   }
   w.SPSAIPanel = { mount: mount, _state: state };
 })(window);
