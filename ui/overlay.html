@@ -187,6 +187,7 @@ window.addEventListener("message",function(e){
   else if(d.op==="stClear")sps.send("extStorage",{id:id,op:"clear",area:a.area}).then(rep,function(){rep(null)});
   else if(d.op==="tabs"){var t=(S.tabs||[]).filter(function(y){return y.active})[0];rep(t?[{id:t.id,index:0,windowId:1,active:true,url:t.url,title:t.title,incognito:!!t.priv,status:"complete"}]:[])}
   else if(d.op==="tabCreate"){if(a.url&&/^https?:/i.test(a.url))sps.send("openUrl",{url:a.url});rep({id:2,url:a.url||""})}
+  else if(d.op==="execScript"||d.op==="insertCSS"||d.op==="removeCSS"||d.op==="tabReload"||d.op==="tabMsg"){sps.send("extTabApi",{id:id,op:d.op,tabId:a.tabId,files:a.files,css:a.css,code:a.code,message:a.message}).then(rep,function(){rep({ok:false,error:"Tab interaction failed."})})}
   else if(d.op==="store"){sps.send("openUrl",{url:"https://chromewebstore.google.com/"});sps.send("closeOverlay");rep(null)}
   else if(d.op==="msg"){rep({})}
   else if(d.op==="options"){sps.send("overlayAction",{op:"extOptions",id:id});rep(null)}

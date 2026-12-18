@@ -86,7 +86,7 @@ const char* kPopupShim = R"SHIM((function () {
           return cb(new Promise(function (res) {
             var done = false, r = function (v) { if (!done) { done = true; res(v); } };
             try { window.__spsBgBus.dispatch(m, { id: ID, url: location.href }, r); } catch (e) { r(undefined); }
-            setTimeout(function () { r(undefined); }, 600);
+            setTimeout(function () { r(undefined); }, 4000);
           }), f);
         }
         if (window.__spsHasBg) {
@@ -94,7 +94,7 @@ const char* kPopupShim = R"SHIM((function () {
             var done = false, r = function (v) { if (!done) { done = true; res(v); } };
             window.__spsBgPending = window.__spsBgPending || [];
             window.__spsBgPending.push({ m: m, snd: { id: ID, url: location.href }, r: r });
-            setTimeout(function () { if (!done) { call('msg', { m: m }).then(r, function () { r(undefined); }); } }, 450);
+            setTimeout(function () { if (!done) { call('msg', { m: m }).then(r, function () { r(undefined); }); } }, 2000);
           }), f);
         }
         return cb(call('msg', { m: m }), f);
@@ -111,19 +111,19 @@ const char* kPopupShim = R"SHIM((function () {
     storage: { local: area('local'), sync: area('sync'), session: area('session'), managed: area('managed'), onChanged: changed },
     i18n: { getMessage: msg, getUILanguage: function () { return navigator.language; }, getAcceptLanguages: function (f) { return cb(Promise.resolve([navigator.language]), f); }, detectLanguage: noop },
     tabs: {
-      query: function (q, f) { return cb(tabInfo(), f); }, get: function (id, f) { return cb(tabInfo().then(function (l) { return l[0]; }), f); }, getCurrent: function (f) { return cb(Promise.resolve(undefined), f); }, getSelected: function (w, f) { if (typeof w === 'function') f = w; return cb(tabInfo().then(function (l) { return l[0]; }), f); }, detectLanguage: function (t, f) { if (typeof t === 'function') f = t; return cb(Promise.resolve('en'), f); }, executeScript: function (t, o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve([]), f); }, insertCSS: noop,
+      query: function (q, f) { return cb(tabInfo(), f); }, get: function (id, f) { return cb(tabInfo().then(function (l) { return l[0]; }), f); }, getCurrent: function (f) { return cb(Promise.resolve(undefined), f); }, getSelected: function (w, f) { if (typeof w === 'function') f = w; return cb(tabInfo().then(function (l) { return l[0]; }), f); }, detectLanguage: function (t, f) { if (typeof t === 'function') f = t; return cb(Promise.resolve('en'), f); }, executeScript: function (t, o, f) { if (typeof t === 'object') { f = o; o = t; t = null; } if (typeof o === 'function') { f = o; o = {}; } o = o || {}; var p = call('execScript', { tabId: t, files: o.file ? [o.file] : undefined, code: o.code }).then(function (r) { if (r && r.ok === false) { lastErr = { message: r.error || 'Failed' }; return []; } lastErr = undefined; return (r && Array.isArray(r.results)) ? r.results : []; }); return cb(p, f); }, insertCSS: function (t, o, f) { if (typeof t === 'object') { f = o; o = t; t = null; } if (typeof o === 'function') { f = o; o = {}; } o = o || {}; var p = call('insertCSS', { tabId: t, files: o.file ? [o.file] : undefined, css: o.code }).then(function (r) { lastErr = (r && r.ok === false) ? { message: r.error || 'Failed' } : undefined; }); return cb(p, f); },
       create: function (o, f) { return cb(call('tabCreate', { url: o && o.url }), f); }, update: function (id, o, f) { if (typeof id === 'object') { o = id; } if (o && o.url) call('tabCreate', { url: o.url }); return cb(tabInfo().then(function (l) { return l[0]; }), f); },
-      sendMessage: function () { var f = arguments[arguments.length - 1]; return cb(Promise.resolve(undefined), f); },
-      onUpdated: ev(), onActivated: ev(), onRemoved: ev(), onCreated: ev(), reload: noop, remove: noop
+      sendMessage: function () { var a = [].slice.call(arguments), f = typeof a[a.length - 1] === 'function' ? a.pop() : null; var p = call('tabMsg', { tabId: a[0], message: a[1] }).then(function (r) { return r && r.response; }); return cb(p, f); },
+      onUpdated: ev(), onActivated: ev(), onRemoved: ev(), onCreated: ev(), reload: function (t, o, f) { if (typeof t === 'function') { f = t; t = null; } if (typeof o === 'function') { f = o; o = null; } return cb(call('tabReload', { tabId: t }), f); }, remove: noop
     },
     windows: { getCurrent: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getLastFocused: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, get: function (id, o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve({ id: 1, focused: true, type: 'normal' }), f); }, getAll: function (o, f) { if (typeof o === 'function') f = o; return cb(Promise.resolve([{ id: 1 }]), f); }, create: function (o, f) { if (o && o.url) call('tabCreate', { url: o.url }); return cb(Promise.resolve({ id: 2 }), f); }, onFocusChanged: ev(), WINDOW_ID_NONE: -1 },
     action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getTitle: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve((MAN.action && MAN.action.default_title) || MAN.name || ''), f); }, getPopup: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve((MAN.action && MAN.action.default_popup) || ''), f); }, isEnabled: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(true), f); }, getBadgeText: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve(''), f); }, getBadgeBackgroundColor: function (d, f) { if (typeof d === 'function') f = d; return cb(Promise.resolve([0, 0, 0, 0]), f); }, getUserSettings: function (f) { return cb(Promise.resolve({ isOnToolbar: true }), f); }, enable: noop, disable: noop, onClicked: ev() },
     browserAction: { setBadgeText: noop, setBadgeBackgroundColor: noop, setIcon: noop, setTitle: noop, setPopup: noop, getBadgeText: noop, enable: noop, disable: noop, onClicked: ev() },
     pageAction: { setTitle: noop, setIcon: noop, setPopup: noop, show: noop, hide: noop, onClicked: ev() },
     permissions: { contains: function (p, f) { return cb(Promise.resolve(true), f); }, request: function (p, f) { return cb(Promise.resolve(true), f); }, getAll: function (f) { return cb(Promise.resolve({ permissions: [], origins: [] }), f); }, onAdded: ev(), onRemoved: ev() },
-    scripting: { executeScript: function () { return Promise.resolve([]); }, insertCSS: noop, removeCSS: noop, registerContentScripts: noop, unregisterContentScripts: noop, getRegisteredContentScripts: function (q, f) { if (typeof q === 'function') f = q; return cb(Promise.resolve([]), f); } },
+    scripting: { executeScript: function (o, f) { o = o || {}; var code = o.func ? '(' + o.func.toString() + ').apply(null, ' + JSON.stringify(o.args || []) + ')' : undefined; var p = call('execScript', { tabId: o.target && o.target.tabId, files: o.files, code: code }).then(function (r) { if (!r || r.ok === false) { var msg = (r && r.error) || 'Script failed'; lastErr = { message: msg }; throw new Error(msg); } lastErr = undefined; return Array.isArray(r.results) ? r.results : []; }); if (typeof f === 'function') { p.then(function (v) { try { f(v); } catch (e) {} }, function () { try { f([]); } catch (e) {} }); return undefined; } return p; }, insertCSS: function (o, f) { o = o || {}; var p = call('insertCSS', { tabId: o.target && o.target.tabId, files: o.files, css: o.css }).then(function (r) { if (!r || r.ok === false) { var msg = (r && r.error) || 'Style failed'; lastErr = { message: msg }; throw new Error(msg); } lastErr = undefined; }); if (typeof f === 'function') { p.then(function () { try { f(); } catch (e) {} }, function () { try { f(); } catch (e) {} }); return undefined; } return p; }, removeCSS: function (o, f) { o = o || {}; var p = call('removeCSS', { tabId: o.target && o.target.tabId, files: o.files, css: o.css }).then(function (r) { lastErr = (r && r.ok === false) ? { message: r.error || 'Failed' } : undefined; }); return cb(p, f); }, registerContentScripts: noop, unregisterContentScripts: noop, getRegisteredContentScripts: function (q, f) { if (typeof q === 'function') f = q; return cb(Promise.resolve([]), f); } },
     extension: { getURL: function (p) { return BASE + String(p || '').replace(/^\//, ''); }, getBackgroundPage: function (f) { return cb(Promise.resolve(null), f); }, isAllowedIncognitoAccess: function (f) { return cb(Promise.resolve(false), f); } },
-    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, getAvailableStaticRuleCount: function (f) { return cb(Promise.resolve(30000), f); }, testMatchOutcome: function (q, f) { return cb(Promise.resolve({ matchedRules: [] }), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, updateSessionRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); }, getSessionRules: function (f) { return cb(Promise.resolve([]), f); }, isRegexSupported: function (r, f) { return cb(Promise.resolve({ isSupported: true }), f); }, MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES: 30000, RuleActionType: { BLOCK: 'block', ALLOW: 'allow', REDIRECT: 'redirect', MODIFY_HEADERS: 'modifyHeaders', UPGRADE_SCHEME: 'upgradeScheme' }, ResourceType: { MAIN_FRAME: 'main_frame', SUB_FRAME: 'sub_frame', SCRIPT: 'script', IMAGE: 'image', XMLHTTPREQUEST: 'xmlhttprequest', OTHER: 'other' } },
+    declarativeNetRequest: { getEnabledRulesets: function (f) { return cb(Promise.resolve([]), f); }, getAvailableStaticRuleCount: function (f) { return cb(Promise.resolve(30000), f); }, getMatchedRules: function (q, f) { if (typeof q === 'function') f = q; return cb(Promise.resolve({ rulesMatchedInfo: [] }), f); }, testMatchOutcome: function (q, f) { return cb(Promise.resolve({ matchedRules: [] }), f); }, updateEnabledRulesets: noop, updateDynamicRules: noop, updateSessionRules: noop, getDynamicRules: function (f) { return cb(Promise.resolve([]), f); }, getSessionRules: function (f) { return cb(Promise.resolve([]), f); }, isRegexSupported: function (r, f) { return cb(Promise.resolve({ isSupported: true }), f); }, MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES: 30000, RuleActionType: { BLOCK: 'block', ALLOW: 'allow', REDIRECT: 'redirect', MODIFY_HEADERS: 'modifyHeaders', UPGRADE_SCHEME: 'upgradeScheme' }, ResourceType: { MAIN_FRAME: 'main_frame', SUB_FRAME: 'sub_frame', SCRIPT: 'script', IMAGE: 'image', XMLHTTPREQUEST: 'xmlhttprequest', OTHER: 'other' } },
     downloads: { search: function (q, f) { return cb(Promise.resolve([]), f); }, download: function (o, f) { return cb(Promise.resolve(1), f); }, onChanged: ev() },
     bookmarks: { getTree: function (f) { return cb(Promise.resolve([]), f); }, getRecent: function (n, f) { return cb(Promise.resolve([]), f); } },
     history: { search: function (q, f) { return cb(Promise.resolve([]), f); } },
@@ -865,6 +865,110 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     }
     if (op == "clear") { d->Clear(); save(); return ok("null"); }
     return ok("null");
+  }
+  if (cmd == "extTabApi") {   // safe tab interaction for extension popups & background scripts (CSS, JS, reload)
+    const std::string id = Str(m, "id"), op = Str(m, "op");
+    if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok("{\"ok\":false,\"error\":\"Extension not found.\"}");
+    if (!SettingBool("extensions_enabled")) return ok("{\"ok\":false,\"error\":\"Extensions are switched off in Settings.\"}");
+    Tab* t = Active();
+    const bool is_http = t && (t->url.rfind("http://", 0) == 0 || t->url.rfind("https://", 0) == 0);
+    if (!t || !t->internal.empty() || !t->browser || !is_http) return ok("{\"ok\":false,\"error\":\"Open a normal web page first.\"}");
+    if (SettingBool("banking_block_extensions") && IsBankingUrl(t->url)) return ok("{\"ok\":false,\"error\":\"Banking shield: extensions are paused on bank pages.\"}");
+    const std::string dir = ProfileDataDir() + "/extensions/" + id;
+    if (op == "tabReload") {
+      t->browser->Reload();
+      return ok("{\"ok\":true}");
+    }
+    if (op == "tabMsg") {
+      return ok("{\"ok\":true}");
+    }
+    if (op == "insertCSS") {
+      std::string css_text = Str(m, "css"), file_key;
+      if (m->HasKey("files") && m->GetType("files") == VTYPE_LIST) {
+        CefRefPtr<CefListValue> fl = m->GetList("files");
+        for (size_t i = 0; i < fl->GetSize(); ++i) {
+          if (fl->GetType(i) != VTYPE_STRING) continue;
+          const std::string fp = fl->GetString(i).ToString();
+          if (!ext::SafeRelativePath(fp)) return ok("{\"ok\":false,\"error\":\"Unsafe stylesheet path refused.\"}");
+          const std::string content = ReadAll(dir + "/" + fp, 1u << 20);
+          if (!content.empty()) {
+            if (!css_text.empty()) css_text += "\n";
+            css_text += content;
+            if (file_key.empty()) file_key = fp;
+          }
+        }
+      }
+      if (css_text.empty()) return ok("{\"ok\":false,\"error\":\"Stylesheet is empty or missing.\"}");
+      const std::string js = "(function(){try{var id=" + JsonEscape(id) + ",fk=" + JsonEscape(file_key) +
+                             ";var old=document.querySelectorAll('style[data-sps-ext]');for(var i=0;i<old.length;i++){if(old[i].getAttribute('data-sps-ext')===id&&(!fk||old[i].getAttribute('data-sps-file')===fk))old[i].remove();}"
+                             "var s=document.createElement('style');s.setAttribute('data-sps-ext',id);if(fk)s.setAttribute('data-sps-file',fk);"
+                             "s.textContent=" + JsonEscape(css_text) + ";(document.head||document.documentElement).appendChild(s);return true;}catch(e){return false;}})()";
+      Evaluate(t, js, [cb](bool good, const std::string&) {
+        cb->Success(good ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"Could not apply stylesheet to this page.\"}");
+      });
+      return true;
+    }
+    if (op == "removeCSS") {
+      std::string file_key;
+      if (m->HasKey("files") && m->GetType("files") == VTYPE_LIST && m->GetList("files")->GetSize() > 0 && m->GetList("files")->GetType(0) == VTYPE_STRING) {
+        const std::string fp = m->GetList("files")->GetString(0).ToString();
+        if (ext::SafeRelativePath(fp)) file_key = fp;
+      }
+      const std::string js = "(function(){try{var id=" + JsonEscape(id) + ",fk=" + JsonEscape(file_key) +
+                             ";var old=document.querySelectorAll('style[data-sps-ext]');for(var i=0;i<old.length;i++){if(old[i].getAttribute('data-sps-ext')===id&&(!fk||old[i].getAttribute('data-sps-file')===fk))old[i].remove();}return true;}catch(e){return false;}})()";
+      Evaluate(t, js, [cb](bool good, const std::string&) {
+        cb->Success(good ? "{\"ok\":true}" : "{\"ok\":false}");
+      });
+      return true;
+    }
+    if (op == "execScript") {
+      std::string code = Str(m, "code");
+      const bool has_files = m->HasKey("files") && m->GetType("files") == VTYPE_LIST;
+      if (has_files) {
+        std::string combined;
+        CefRefPtr<CefListValue> fl = m->GetList("files");
+        for (size_t i = 0; i < fl->GetSize(); ++i) {
+          if (fl->GetType(i) != VTYPE_STRING) continue;
+          const std::string fp = fl->GetString(i).ToString();
+          if (!ext::SafeRelativePath(fp)) return ok("{\"ok\":false,\"error\":\"Unsafe script path refused.\"}");
+          const std::string content = ReadAll(dir + "/" + fp, 2u << 20);
+          if (content.empty()) return ok("{\"ok\":false,\"error\":\"Script file could not be read.\"}");
+          combined += "(function(){\n" + content + "\n})();\n";
+        }
+        code = combined;
+      }
+      if (code.empty()) return ok("{\"ok\":false,\"error\":\"Script is empty.\"}");
+      const bool is_expr = !has_files && !code.empty() && code.front() == '(' && code.find(".apply(null,") != std::string::npos;
+      const std::string wrapped = is_expr
+          ? "(function(){try{return (" + code + ");}catch(e){return {__spsErr:String(e)};}})()"
+          : "(function(){try{" + code + "\nreturn null;}catch(e){return {__spsErr:String(e)};}})()";
+      Evaluate(t, wrapped, [cb](bool good, const std::string& json) {
+        if (!good) { cb->Success("{\"ok\":false,\"error\":\"Could not run script on this page.\"}"); return; }
+        CefRefPtr<CefValue> rv = CefParseJSON(json, JSON_PARSER_RFC);
+        if (rv && rv->GetType() == VTYPE_DICTIONARY) {
+          CefRefPtr<CefDictionaryValue> rd = rv->GetDictionary();
+          if (rd->HasKey("exceptionDetails")) {
+            cb->Success("{\"ok\":false,\"error\":\"Script error on page.\"}");
+            return;
+          }
+          if (rd->HasKey("result") && rd->GetType("result") == VTYPE_DICTIONARY) {
+            CefRefPtr<CefDictionaryValue> r = rd->GetDictionary("result");
+            if (r->HasKey("value")) {
+              CefRefPtr<CefValue> val = r->GetValue("value");
+              if (val->GetType() == VTYPE_DICTIONARY && val->GetDictionary()->HasKey("__spsErr")) {
+                cb->Success("{\"ok\":false,\"error\":" + JsonEscape(val->GetDictionary()->GetString("__spsErr").ToString()) + "}");
+                return;
+              }
+              cb->Success("{\"ok\":true,\"results\":[{\"result\":" + JsonOf(val) + "}]}");
+              return;
+            }
+          }
+        }
+        cb->Success("{\"ok\":true,\"results\":[{\"result\":null}]}");
+      });
+      return true;
+    }
+    return ok("{\"ok\":false,\"error\":\"Unsupported tab action.\"}");
   }
   if (cmd == "extList") {
     CefRefPtr<CefListValue> l = ListOf(store_.Get("extensions"))->Copy();
