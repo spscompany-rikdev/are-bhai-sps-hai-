@@ -13,7 +13,7 @@ const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d);
       storeGet: {}, aiSandbox: { path: m.path, bytes: (m.content || '').length, text: 'x' }, getSettings: {} }; onSuccess(JSON.stringify(R[m.cmd] || {})); }; }, url);
   await p.goto('file://' + path.join(__dirname, '..', 'ui', 'panel.html')); await p.waitForTimeout(300);
   await p.evaluate(() => show('ai')); await p.waitForSelector('.aimode');
-  assert.strictEqual(await p.locator('.aimode').count(), 4);
+  assert.strictEqual(await p.locator('.aimode').count(), 5);
   const say = async (txt) => { await p.fill('#aiq', txt); await p.click('#aisend'); await p.waitForFunction(() => document.getElementById('aisend').textContent === 'Send'); };
   script = ['Hello from chat']; await say('hi'); assert.ok((await p.textContent('#aichat')).includes('Hello from chat')); console.log('ok   chat');
   await p.click('[data-m=think]'); script = ['<think>reasoning here</think>Final 4']; await say('2+2'); assert.ok((await p.textContent('#aichat')).includes('Final 4')); assert.ok((await p.textContent('.aith')).includes('reasoning here')); console.log('ok   think');
