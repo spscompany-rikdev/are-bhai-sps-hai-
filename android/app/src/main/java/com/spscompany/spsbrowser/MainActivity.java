@@ -524,6 +524,9 @@ public class MainActivity extends Activity implements Host {
             if (recentlyClosed.size() > 25) recentlyClosed.remove(0);
         }
         webHolder.removeView(t.web);
+        t.web.stopLoading();
+        t.web.onPause();
+        t.web.loadUrl("about:blank");
         if (t.priv) { t.web.clearHistory(); t.web.clearCache(true); }
         t.web.destroy();
         tabs.remove(t);

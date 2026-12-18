@@ -970,6 +970,20 @@ void Shell::DetachAndClose(CefRefPtr<CefBrowserView> view) {
   if (!view) return;
   CefRefPtr<CefBrowser> b = view->GetBrowser();
   no_window_close_until_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 5000;
+  if (b) {
+    // DoClose returns true when closing a single tab (to prevent CEF Views from closing/crashing the whole window),
+    // which keeps the CefBrowser alive until quit. Silence and tear down the page immediately so audio/video stops.
+    b->GetHost()->SetAudioMuted(true);
+    b->StopLoad();
+    if (auto f = b->GetMainFrame()) {
+      f->ExecuteJavaScript(
+          "try{window.onbeforeunload=null;document.querySelectorAll('video,audio').forEach(function(m){"
+          "try{m.muted=true;m.pause();m.removeAttribute('src');m.srcObject=null;m.load();}catch(e){}});"
+          "if(navigator.mediaSession)navigator.mediaSession.playbackState='none';}catch(e){}",
+          f->GetURL(), 0);
+      f->LoadURL("about:blank");
+    }
+  }
   if (content_) content_->RemoveChildView(view);
   if (b) b->GetHost()->CloseBrowser(true);
 }
