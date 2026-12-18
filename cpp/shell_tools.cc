@@ -189,7 +189,7 @@ void Shell::LoadExtensions() {
   for (size_t i = 0; i < v->GetList()->GetSize(); ++i) {
     CefRefPtr<CefDictionaryValue> e = v->GetList()->GetDictionary(i);
     if (!e->GetBool("enabled")) continue;
-    const std::string id = e->GetString("id"), dir = data_dir_ + "/extensions/" + id;
+    const std::string id = e->GetString("id"), dir = ProfileDataDir() + "/extensions/" + id;
     ext::Manifest m;
     if (!ext::ParseManifest(ReadFile(dir + "/manifest.json", 1 << 20), &m, nullptr)) continue;
     for (auto& cs : m.scripts) {

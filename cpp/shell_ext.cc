@@ -434,7 +434,7 @@ std::string Shell::InstallExtensionFolder(const std::string& src, const std::str
   }
   if (name.empty()) name = "Extension";
   const std::string id = id_in.empty() ? ext::ExtensionId(mf.name, src) : id_in;
-  const std::string dst = data_dir_ + "/extensions/" + id;
+  const std::string dst = ProfileDataDir() + "/extensions/" + id;
   fs::remove_all(dst, ec);
   fs::create_directories(dst, ec);
   fs::copy(src, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
@@ -442,8 +442,8 @@ std::string Shell::InstallExtensionFolder(const std::string& src, const std::str
   int rules = 0, skipped = 0;
   std::string abp;
   for (auto& f : mf.dnr_files) { int a = 0, b2 = 0; abp += ext::DnrToAbp(ReadAll(dst + "/" + f, 8u << 20), &a, &b2); rules += a; skipped += b2; }
-  fs::create_directories(data_dir_ + "/lists", ec);
-  const std::string lf = data_dir_ + "/lists/filters-ext-" + id + ".txt";
+  fs::create_directories(ProfileDataDir() + "/lists", ec);
+  const std::string lf = ProfileDataDir() + "/lists/filters-ext-" + id + ".txt";
   if (!abp.empty()) std::ofstream(lf, std::ios::binary | std::ios::trunc) << abp; else fs::remove(lf, ec);
   CefRefPtr<CefListValue> list = ListOf(store_.Get("extensions")), nl = CefListValue::Create();
   bool was_enabled = true, is_new = true;
@@ -516,7 +516,7 @@ std::string Shell::SaveCustomExtension(CefRefPtr<CefDictionaryValue> m) {
     cs->SetDictionary(0, c);
     mf->SetList("content_scripts", cs);
   }
-  const std::string dst = data_dir_ + "/extensions/" + id;
+  const std::string dst = ProfileDataDir() + "/extensions/" + id;
   std::error_code ec;
   fs::create_directories(dst, ec);
   fs::remove(dst + "/content.js", ec); fs::remove(dst + "/content.css", ec);
@@ -549,9 +549,9 @@ void Shell::RemoveExtension(const std::string& id) {
   for (size_t i = 0; i < list->GetSize(); ++i) {
     CefRefPtr<CefDictionaryValue> e = list->GetDictionary(i)->Copy(false);
     if (e->GetString("id") == id) {
-      fs::remove_all(data_dir_ + "/extensions/" + id, ec);
-      fs::remove(data_dir_ + "/lists/filters-ext-" + id + ".txt", ec);
-      fs::remove(data_dir_ + "/lists/ext-disabled-" + id + ".txt", ec);
+      fs::remove_all(ProfileDataDir() + "/extensions/" + id, ec);
+      fs::remove(ProfileDataDir() + "/lists/filters-ext-" + id + ".txt", ec);
+      fs::remove(ProfileDataDir() + "/lists/ext-disabled-" + id + ".txt", ec);
       CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
       if (st->HasKey("pinned_extensions") && st->GetType("pinned_extensions") == VTYPE_LIST) {
         CefRefPtr<CefListValue> pins = st->GetList("pinned_extensions"), np = CefListValue::Create();
@@ -704,7 +704,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
   if (cmd == "extPopup") {   // the page of the toolbar button: written next to the extension with the chrome.* helper added, and opened under the toolbar
     const std::string id = Str(m, "id");
     if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok(Msg("Extension not found.", false));
-    const std::string dir = data_dir_ + "/extensions/" + id;
+    const std::string dir = ProfileDataDir() + "/extensions/" + id;
     CefRefPtr<CefValue> mv = CefParseJSON(ReadAll(dir + "/manifest.json", 1u << 20), JSON_PARSER_ALLOW_TRAILING_COMMAS);
     if (!mv || mv->GetType() != VTYPE_DICTIONARY) return ok(Msg("This extension has no readable manifest.", false));
     CefRefPtr<CefDictionaryValue> man = mv->GetDictionary();
@@ -829,11 +829,11 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     const std::string id = Str(m, "id"), op = Str(m, "op"), area = Str(m, "area");
     if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok("null");
     if (area == "session") { /* kept like the others: simple */ }
-    const std::string file = data_dir_ + "/ext_storage/" + id + "-" + (area.empty() ? "local" : area.substr(0, 12)) + ".json";
+    const std::string file = ProfileDataDir() + "/ext_storage/" + id + "-" + (area.empty() ? "local" : area.substr(0, 12)) + ".json";
     CefRefPtr<CefDictionaryValue> d = CefDictionaryValue::Create();
     { CefRefPtr<CefValue> v = CefParseJSON(ReadAll(file, 8u << 20), JSON_PARSER_RFC); if (v && v->GetType() == VTYPE_DICTIONARY) d = v->GetDictionary(); }
     CefRefPtr<CefValue> kv = m->HasKey("keys") ? m->GetValue("keys") : nullptr;
-    auto save = [&]() { fs::create_directories(data_dir_ + "/ext_storage", ec); CefRefPtr<CefValue> v = CefValue::Create(); v->SetDictionary(d); std::ofstream(file, std::ios::binary | std::ios::trunc) << CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString(); };
+    auto save = [&]() { fs::create_directories(ProfileDataDir() + "/ext_storage", ec); CefRefPtr<CefValue> v = CefValue::Create(); v->SetDictionary(d); std::ofstream(file, std::ios::binary | std::ios::trunc) << CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString(); };
     if (op == "get") {
       CefRefPtr<CefDictionaryValue> out = CefDictionaryValue::Create();
       if (!kv || kv->GetType() == VTYPE_NULL) { for (const CefString& k : [&]{ CefDictionaryValue::KeyList l; d->GetKeys(l); return l; }()) out->SetValue(k, d->GetValue(k)->Copy()); }
@@ -872,7 +872,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
       CefRefPtr<CefDictionaryValue> e = l->GetDictionary(i);
       const std::string xid = e->GetString("id");
       if (xid.empty() || xid.find_first_of("/\\.") != std::string::npos) continue;
-      const std::string xd = data_dir_ + "/extensions/" + xid;
+      const std::string xd = ProfileDataDir() + "/extensions/" + xid;
       CefRefPtr<CefValue> xm = CefParseJSON(ReadAll(xd + "/manifest.json", 1u << 20), JSON_PARSER_ALLOW_TRAILING_COMMAS);
       if (!xm || xm->GetType() != VTYPE_DICTIONARY) continue;
       CefRefPtr<CefDictionaryValue> md = xm->GetDictionary();
@@ -895,7 +895,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
       CefRefPtr<CefDictionaryValue> e = l->GetDictionary(i);
       if (e->GetString("id") != id) continue;
       if (cmd == "extManifest") {
-        std::ifstream f(data_dir_ + "/extensions/" + id + "/manifest.json", std::ios::binary);
+        std::ifstream f(ProfileDataDir() + "/extensions/" + id + "/manifest.json", std::ios::binary);
         std::stringstream ss; ss << f.rdbuf();
         std::string t = ss.str(); if (t.size() > 100000) t.resize(100000);
         return ok("{\"ok\":true,\"text\":" + JsonEscape(t) + "}");
@@ -972,7 +972,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
       if (e->GetString("id") != id) continue;
       if (!Bool(e, "custom", false)) return ok(Msg("Only extensions written here can be opened for editing.", false));
       const bool css = e->GetString("type") == "css";
-      const std::string code = ReadAll(data_dir_ + "/extensions/" + id + (css ? "/content.css" : "/content.js"), 1u << 20);
+      const std::string code = ReadAll(ProfileDataDir() + "/extensions/" + id + (css ? "/content.css" : "/content.js"), 1u << 20);
       if (cmd == "extExport") {   // the old SPS package format, so the file also works in the Python browser
         CefRefPtr<CefDictionaryValue> d = CefDictionaryValue::Create();
         d->SetString("name", e->GetString("name")); d->SetString("description", e->GetString("description")); d->SetString("version", e->GetString("version"));
@@ -1000,7 +1000,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
       CefRefPtr<CefBrowser> b = BrowserOf(a);
       if (!b) return ok(Msg("The page is not ready.", false));
       const bool css = e->GetString("type") == "css";
-      const std::string code = ReadAll(data_dir_ + "/extensions/" + id + (css ? "/content.css" : "/content.js"), 1u << 20);
+      const std::string code = ReadAll(ProfileDataDir() + "/extensions/" + id + (css ? "/content.css" : "/content.js"), 1u << 20);
       if (css) b->GetMainFrame()->ExecuteJavaScript("(function(){var s=document.createElement('style');s.setAttribute('data-sps-ext','" + id + "');s.textContent=" + JsonEscape(code) + ";(document.head||document.documentElement).appendChild(s)})()", "", 0);
       else b->GetMainFrame()->ExecuteJavaScript(ext::WrapScript(id, e->GetString("name"), e->GetString("version"), code, SettingBool("extension_sandbox")), "sps-ext://" + id + "/content.js", 0);
       return ok(Msg(e->GetString("name").ToString() + " ran on this page."));
@@ -1027,9 +1027,9 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
       CefRefPtr<CefDictionaryValue> e = list->GetDictionary(i)->Copy(false);
       if (e->GetString("id") == id) {
         if (cmd == "extRemove") {
-          fs::remove_all(data_dir_ + "/extensions/" + id, ec);
-          fs::remove(data_dir_ + "/lists/filters-ext-" + id + ".txt", ec);
-          fs::remove(data_dir_ + "/lists/ext-disabled-" + id + ".txt", ec);
+          fs::remove_all(ProfileDataDir() + "/extensions/" + id, ec);
+          fs::remove(ProfileDataDir() + "/lists/filters-ext-" + id + ".txt", ec);
+          fs::remove(ProfileDataDir() + "/lists/ext-disabled-" + id + ".txt", ec);
           CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
           if (st->HasKey("pinned_extensions") && st->GetType("pinned_extensions") == VTYPE_LIST) {
             CefRefPtr<CefListValue> pins = st->GetList("pinned_extensions"), np = CefListValue::Create();
@@ -1041,8 +1041,8 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
         }
         const bool on = Bool(m, "enabled", true);
         e->SetBool("enabled", on);
-        if (!on) fs::rename(data_dir_ + "/lists/filters-ext-" + id + ".txt", data_dir_ + "/lists/ext-disabled-" + id + ".txt", ec);
-        else fs::rename(data_dir_ + "/lists/ext-disabled-" + id + ".txt", data_dir_ + "/lists/filters-ext-" + id + ".txt", ec);
+        if (!on) fs::rename(ProfileDataDir() + "/lists/filters-ext-" + id + ".txt", ProfileDataDir() + "/lists/ext-disabled-" + id + ".txt", ec);
+        else fs::rename(ProfileDataDir() + "/lists/ext-disabled-" + id + ".txt", ProfileDataDir() + "/lists/filters-ext-" + id + ".txt", ec);
       }
       nl->SetDictionary(nl->GetSize(), e);
     }
