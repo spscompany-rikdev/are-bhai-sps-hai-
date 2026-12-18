@@ -197,6 +197,7 @@
     sel.setAttribute("aria-expanded", "true");
     positionMenu(sel, menu);
     setHighlight(curBtnPos >= 0 ? curBtnPos : 0);
+    try { menu.focus({ preventScroll: true }); } catch (_) {}
   }
 
   // Capture mousedown so native OS popup never opens in CEF
@@ -290,11 +291,14 @@
     }
   }, true);
 
-  // Close on outside scroll or resize (but allow scrolling inside the menu itself)
+  // Reposition or close on outside scroll (never close when scrolling inside the menu itself)
   w.addEventListener("scroll", function (ev) {
-    if (!activeMenu) return;
+    if (!activeMenu || !activeSel) return;
     if (ev.target && activeMenu.contains(ev.target)) return;
-    closeMenu(false);
+    var r = activeSel.getBoundingClientRect();
+    var vh = w.innerHeight || d.documentElement.clientHeight || 600;
+    if (r.bottom < 0 || r.top > vh) { closeMenu(false); return; }
+    positionMenu(activeSel, activeMenu);
   }, true);
 
   w.addEventListener("resize", function () {

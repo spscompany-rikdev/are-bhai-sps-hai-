@@ -181,15 +181,28 @@ class DlClient : public CefURLRequestClient {
     g_dl.active = false; g_dl.req = nullptr;
   }
   void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-  void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t cur, int64_t total) override { g_dl.got = cur; g_dl.total = total; }
-  void OnDownloadData(CefRefPtr<CefURLRequest>, const void* d, size_t n) override {
+  void OnDownloadProgress(CefRefPtr<CefURLRequest> r, int64_t cur, int64_t total) override {
+    if (cur > g_dl.got) g_dl.got = cur;
+    if (total > 0) g_dl.total = total;
+    else if (g_dl.total <= 0 && r && r->GetResponse()) {
+      const std::string cl = r->GetResponse()->GetHeaderByName("Content-Length").ToString();
+      if (!cl.empty()) { const long long parsed = atoll(cl.c_str()); if (parsed > 0) g_dl.total = parsed; }
+    }
+  }
+  void OnDownloadData(CefRefPtr<CefURLRequest> r, const void* d, size_t n) override {
     if (failed_ || !out_) return;
     out_.write(static_cast<const char*>(d), static_cast<std::streamsize>(n));
-    if (!out_) { failed_ = true; g_dl.error = "disk is full or the folder is not writable"; }
+    if (!out_) { failed_ = true; g_dl.error = "disk is full or the folder is not writable"; return; }
+    bytes_written_ += static_cast<long long>(n);
+    if (bytes_written_ > g_dl.got) g_dl.got = bytes_written_;
+    if (g_dl.total <= 0 && r && r->GetResponse()) {
+      const std::string cl = r->GetResponse()->GetHeaderByName("Content-Length").ToString();
+      if (!cl.empty()) { const long long parsed = atoll(cl.c_str()); if (parsed > 0) g_dl.total = parsed; }
+    }
   }
   bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override { return false; }
  private:
-  std::ofstream out_; bool failed_ = false;
+  std::ofstream out_; bool failed_ = false; long long bytes_written_ = 0;
   IMPLEMENT_REFCOUNTING(DlClient);
 };
 std::string Jb(bool b) { return b ? "true" : "false"; }
@@ -256,8 +269,9 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
         else if (!inst_log.empty() && inst_err.find(inst_log) == std::string::npos) inst_err += " — " + inst_log;
       }
     }
+    const int dl_pct = g_dl.total > 0 ? std::max(0, std::min(100, static_cast<int>((g_dl.got * 100LL) / g_dl.total))) : -1;
     o << "],\"download\":{\"active\":" << Jb(g_dl.active) << ",\"file\":" << JsonEscape(g_dl.file) << ",\"got\":" << g_dl.got << ",\"total\":" << g_dl.total
-      << ",\"done\":" << Jb(g_dl.done) << ",\"error\":" << JsonEscape(g_dl.error) << "},\"install\":{\"active\":" << Jb(inst_active)
+      << ",\"percent\":" << dl_pct << ",\"done\":" << Jb(g_dl.done) << ",\"error\":" << JsonEscape(g_dl.error) << "},\"install\":{\"active\":" << Jb(inst_active)
       << ",\"done\":" << Jb(has_bin) << ",\"error\":" << JsonEscape(has_bin ? "" : inst_err) << ",\"log\":" << JsonEscape(inst_log) << "},\"x\":[";
     o << "],\"server\":{\"running\":" << Jb(up) << ",\"port\":" << (up ? g_server.port : 0) << ",\"key\":" << JsonEscape(up ? g_server.key : "") << ",\"file\":" << JsonEscape(up ? g_server.file : "")
       << "},\"url\":" << JsonEscape(s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1")

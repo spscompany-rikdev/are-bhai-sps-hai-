@@ -112,7 +112,7 @@ class DevToolsViewDel : public CefBrowserViewDelegate {
     shell_->OpenTabWithView(popup, true);
     return true;
   }
-  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
  private:
   CefRefPtr<Shell> shell_;
   IMPLEMENT_REFCOUNTING(DevToolsViewDel);
@@ -218,7 +218,7 @@ class WindowDel : public CefWindowDelegate {
         {Shell::kTab1 + 6, '7', false, true, false}, {Shell::kTab1 + 7, '8', false, true, false}, {Shell::kTab1 + 8, '9', false, true, false}};
     for (const auto& k : keys) w->SetAccelerator(k.cmd, k.key, k.shift, k.ctrl, k.alt, true);
     if (auto ov = shell_->overlay_view()) {
-      shell_->SetOverlayController(w->AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, false));
+      shell_->SetOverlayController(w->AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, true));
     }
     if (auto sf = shell_->side_fly_view()) {
       shell_->SetSideFlyController(w->AddOverlayView(sf, CEF_DOCKING_MODE_CUSTOM, false));
@@ -1555,6 +1555,12 @@ void Shell::ShowOverlay(const std::string& kind, const std::string& html, int x,
   EmitTo(overlay_view_, "overlayOpen", "{\"kind\":" + JsonEscape(kind) + ",\"html\":" + JsonEscape(html) + ",\"cls\":" + JsonEscape(cls) + "}");
   if (focus) {
     overlay_view_->RequestFocus();
+    auto focus_ov = [](CefRefPtr<Shell> s, std::string k) {
+      if (!s || s->gone_ || !s->overlay_open_ || s->ov_kind_ != k || !s->overlay_view_) return;
+      s->overlay_view_->RequestFocus();
+    };
+    CefPostTask(TID_UI, base::BindOnce(focus_ov, CefRefPtr<Shell>(this), kind));
+    CefPostDelayedTask(TID_UI, base::BindOnce(focus_ov, CefRefPtr<Shell>(this), kind), 35);
   } else if (!same_omni && chrome_view_) {
     chrome_view_->RequestFocus();
     if (kind == "omni") {
@@ -1693,11 +1699,11 @@ void Shell::AttachDevToolsView(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBr
   if (opener && opener->GetBrowser()) {
     if (Tab* ot = ByBrowser(opener->GetBrowser())) devtools_tab_id_ = ot->id;
   }
-  // Attach synchronously with Alloy runtime style matching UiViewDel/PopupWinDel so
-  // CEF Views never mixes Alloy and Chrome styles or drops the popup view before mount.
+  // CEF Views only supports Chrome runtime style for DevTools popups; host it in a
+  // matching Chrome-style CefWindow so DevTools opens cleanly without crashing.
   if (!popup->GetWindow()) {
     CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(
-        new PopupWinDel(this, popup, 1100, 720, "DevTools - SPS Browser", CEF_RUNTIME_STYLE_ALLOY));
+        new PopupWinDel(this, popup, 1100, 720, "DevTools - SPS Browser", CEF_RUNTIME_STYLE_CHROME));
     if (auto b = popup->GetBrowser(); b && w) popup_wins_[b->GetIdentifier()] = w;
   } else if (auto b = popup->GetBrowser()) {
     popup_wins_[b->GetIdentifier()] = popup->GetWindow();

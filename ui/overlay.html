@@ -26,8 +26,9 @@ html:not([data-anim=off]) #drop .qb{transition:transform .12s,filter .12s,backgr
 #drop .it{height:34px;border-radius:9px;display:flex;align-items:center;gap:10px;padding:0 12px;cursor:pointer;white-space:nowrap;overflow:hidden;font-size:13px}
 #drop .it:hover,#drop .it.sel{background:var(--hover)}#drop .it small{margin-left:auto;color:var(--mut);padding-left:16px}#drop .it span{overflow:hidden;text-overflow:ellipsis}
 #drop hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
-#drop input:not([type=checkbox]):not([type=range]){width:100%;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 12px;color:var(--fg);font:14px var(--font);outline:0;margin-bottom:6px;user-select:text}
-#drop input:focus{border-color:var(--acc)}
+#drop input:not([type=checkbox]):not([type=range]),#drop textarea{box-sizing:border-box;width:100%;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 12px;color:var(--fg);font:14px var(--font);outline:0;margin-bottom:6px;user-select:text;cursor:text}
+#drop textarea{height:auto;min-height:60px;padding:8px 12px}
+#drop input:focus,#drop textarea:focus{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 30%,transparent)}
 .gdot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
 #drop .gc{display:flex;gap:8px;padding:6px 10px}#drop .gc button{width:22px;height:22px;border-radius:50%;border:2px solid transparent}#drop .gc button.sel{border-color:var(--fg)}
 :root{--g-blue:#3b82f6;--g-red:#ef4444;--g-green:#22a55b;--g-yellow:#eab308;--g-purple:#8b5cf6;--g-pink:#ec4899;--g-cyan:#06b6d4;--g-orange:#f97316;--g-grey:#8b92a1}
@@ -60,9 +61,11 @@ sps.on("downloads",function(L){
       var pct=$("dc").querySelector('[data-dlpct="'+d.id+'"]');
       if(pct){
         if(d.state==="progress"){
-          var parts=[p>=0?p+"%":"Downloading"];
+          var dp=d.percent>=0?d.percent:(d.total>0?Math.round((d.bytes*100)/d.total):(d.bytes>0?-1:0));
+          var parts=[dp>=0?dp+"%":"Downloading…"];
           if(d.total>0)parts.push(fmtDlBytes(d.bytes)+" / "+fmtDlBytes(d.total));
           else if(d.bytes>0)parts.push(fmtDlBytes(d.bytes));
+          else parts.push("Starting…");
           if(d.speedBps>0)parts.push(fmtDlBytes(d.speedBps)+"/s");
           var eta=fmtDlEta(d.etaSec);if(eta)parts.push(eta);
           if(d.autoOpen)parts.push("Opening when complete…");
@@ -108,8 +111,8 @@ sps.on("overlayOpen",function(d){
   $("dc").innerHTML=d.html||"";
   $("dc").scrollTop=0;$("dc").scrollLeft=0;
   fillIcons($("dc"));
-  var fi=$("dc").querySelector("input:not([type=checkbox]):not([type=range])");
-  if(fi&&dropKind!=="omni")try{fi.focus({preventScroll:true})}catch(e){}
+  var fi=$("dc").querySelector("input:not([type=checkbox]):not([type=range]):not([readonly]),textarea");
+  if(fi&&dropKind!=="omni"){try{fi.focus({preventScroll:true})}catch(e){}setTimeout(function(){if(document.body.contains(fi)&&dropKind!=="omni")try{fi.focus({preventScroll:true})}catch(e){}},45)}
   if(!isXp&&dropKind!=="omni")setTimeout(syncSize,20);
 });
 sps.on("overlayPatch",function(d){
@@ -127,14 +130,17 @@ document.addEventListener("keydown",function(e){
   var t=e.target;
   if(t&&t.id){
     if(e.key==="ArrowDown"||e.key==="ArrowUp"||e.key==="Enter"){
-      if(t.id==="pq"||t.id==="gname"||t.id==="nwn"||t.id==="pgi"||t.id==="pnn"){
+      if(t.id==="wp-url-in"&&e.key==="Enter"){
+        e.preventDefault();var wb=$("dc").querySelector('[data-a="wp-add"]');if(wb)wb.click();return;
+      }
+      if(t.id==="pq"||t.id==="gname"||t.id==="nwn"||t.id==="pgi"||t.id==="pnn"||t.id==="pdn"||t.id==="apn"){
         if(e.key==="Enter"||t.id==="pq")e.preventDefault();
         sps.send("overlayAction",{op:"keydown",kind:dropKind,id:t.id,key:e.key,shiftKey:!!e.shiftKey,value:t.value||""});
       }
     }
   }
 });
-$("dc").addEventListener("mousedown",function(e){if(dropKind==="omni")e.preventDefault()});
+$("dc").addEventListener("mousedown",function(e){if(dropKind==="omni"){e.preventDefault();return}var inp=e.target&&e.target.closest&&e.target.closest("input:not([type=checkbox]):not([type=range]),textarea");if(inp)setTimeout(function(){try{inp.focus({preventScroll:true})}catch(x){}},0)});
 $("dc").addEventListener("dblclick",function(e){if(dropKind!=="dl")return;if(e.target.closest("button"))return;var card=e.target.closest(".dlcard");if(!card)return;var id=card.getAttribute("data-dlid"),st=card.getAttribute("data-dlstate");if(!id)return;var act=st==="done"?"dlOpen":(st==="progress"||st==="paused")?"dlAutoOpen":"";if(act)sps.send("overlayAction",{op:"click",kind:"dl",act:act,dataset:{id:id},extra:{},cls:""})});
 $("dc").addEventListener("click",function(e){
   var a=e.target.closest("[data-a]");

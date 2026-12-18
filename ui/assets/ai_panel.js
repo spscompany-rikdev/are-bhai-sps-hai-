@@ -565,7 +565,7 @@
     dlTimer = setTimeout(function () { w.sps.send('aiModels').then(function (i) {
       if (!i) return; state.info = i; var d = i.download || {};
       if (d.active) { if (state.view === 'models') drawModels(); pollDl(); } else { if (d.done) { S.toast('Model downloaded'); state.sel = 'L:' + d.file; logAct('Model downloaded: ' + (d.file || '')); } else if (d.error && d.error !== 'cancelled') S.toast(d.error); drawHead(); if (state.view === 'models') drawModels(); }
-    }); }, 1000);
+    }); }, 400);
   }
   function drawModels() {
     var i = state.info, c = $('aitools'); if (!c) return;
@@ -583,7 +583,7 @@
     var cards = (SPSAI.SPS_CATALOG || []).map(function (m) {
       var instOk = !!installedByFile[String(m.file || '').toLowerCase()];
       var busy = d.active && d.file === m.file;
-      var pct = busy && d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : 0;
+      var pct = busy ? (d.percent >= 0 ? Math.min(100, Math.max(0, d.percent)) : (d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : (d.got > 0 ? -1 : 0))) : 0;
       var licOk = isLicenseAccepted(m.id);
       var btn = '';
       if (instOk) {
@@ -591,10 +591,10 @@
       } else if (busy) {
         btn = '<button class="ghost" data-cancel="1">Cancel</button>';
       } else if (!m.external) {
-        btn = '<button class="primary" data-dl="' + esc(m.file) + '" data-mid="' + esc(m.id) + '"' + (d.active || !licOk ? ' disabled' : '') + '>Download from Hugging Face</button>';
+        btn = '<button class="primary" data-dl="' + esc(m.file) + '" data-mid="' + esc(m.id) + '"' + (d.active ? ' disabled' : '') + '>' + (licOk ? 'Download' : 'Accept license and download') + '</button>';
       } else {
-        btn = '<button class="primary" data-hfopen="' + esc(m.hfUrl) + '" data-mid="' + esc(m.id) + '"' + (!licOk ? ' disabled' : '') + '>Open on Hugging Face</button> ' +
-              '<button class="ghost" data-hfcopy="' + esc(m.hfUrl) + '"' + (!licOk ? ' disabled' : '') + '>Copy link</button>';
+        btn = '<button class="primary" data-hfopen="' + esc(m.hfUrl) + '" data-mid="' + esc(m.id) + '">' + (licOk ? 'Download from Hugging Face' : 'Accept license and download') + '</button> ' +
+              '<button class="ghost" data-hfcopy="' + esc(m.hfUrl) + '">Copy link</button>';
       }
       return '<div class="card" style="margin:8px 0;padding:10px 12px">' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>' + esc(m.spsName) + '</b>' +
@@ -605,8 +605,8 @@
         '<input type="checkbox" data-lic="' + esc(m.id) + '"' + (licOk ? ' checked' : '') + '>' +
         '<span>I accept the <a href="#" data-open="' + esc(m.licenseUrl) + '">' + esc(m.license) + '</a> license terms</span></label>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">' + btn +
-        (busy ? ' <span class="mut">' + (d.total > 0 ? pct + '% · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : fmtMB(d.got)) + '</span>' : '') + '</div>' +
-        (busy ? '<div style="height:4px;background:rgba(128,128,128,.25);border-radius:2px;margin-top:6px"><div style="height:4px;width:' + pct + '%;background:var(--accent,#c96442);border-radius:2px"></div></div>' : '') +
+        (busy ? ' <span class="mut" data-aidlpct="' + esc(m.file) + '">' + (d.total > 0 ? '<b>' + pct + '%</b> · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : (d.got > 0 ? 'Downloading… · ' + fmtMB(d.got) : '<b>0%</b> · Starting…')) + '</span>' : '') + '</div>' +
+        (busy ? '<div style="height:5px;background:rgba(128,128,128,.25);border-radius:3px;margin-top:6px;overflow:hidden"><div style="height:100%;width:' + (pct >= 0 ? Math.max(2, pct) : 100) + '%;opacity:' + (pct >= 0 ? '1' : '0.45') + ';background:var(--accent,#c96442);border-radius:3px;transition:width .2s"></div></div>' : '') +
         '</div>';
     }).join('');
     c.innerHTML = engBox + safetyBox + '<div style="font-weight:600;font-size:12.5px;margin:8px 0 4px">2. SPS AI Models (Hugging Face)</div>' + cards +
@@ -623,7 +623,12 @@
     c.querySelectorAll('[data-open]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); w.sps.send('openUrl', { url: a.dataset.open }); }; });
     c.querySelectorAll('[data-hfopen]').forEach(function (b) {
       b.onclick = function () {
-        if (!isLicenseAccepted(b.dataset.mid)) { S.toast('Please accept the license terms first'); return; }
+        if (!isLicenseAccepted(b.dataset.mid)) {
+          acceptLicense(b.dataset.mid);
+          logAct('Accepted license for ' + b.dataset.mid);
+          drawModels();
+        }
+        S.toast('License accepted — opening Hugging Face download page');
         w.sps.send('openUrl', { url: b.dataset.hfopen });
       };
     });
@@ -632,8 +637,12 @@
     });
     c.querySelectorAll('[data-dl]').forEach(function (b) {
       b.onclick = function () {
-        if (!isLicenseAccepted(b.dataset.mid)) { S.toast('Please accept the license terms first'); return; }
-        w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('Downloading…'); logAct('Started downloading ' + b.dataset.dl); refreshInfo(pollDl); } });
+        if (!isLicenseAccepted(b.dataset.mid)) {
+          acceptLicense(b.dataset.mid);
+          logAct('Accepted license for ' + b.dataset.mid);
+          drawModels();
+        }
+        w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('License accepted — downloading…'); logAct('Started downloading ' + b.dataset.dl); refreshInfo(pollDl); } });
       };
     });
     c.querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownloadCancel').then(function () { refreshInfo(); }); }; });
