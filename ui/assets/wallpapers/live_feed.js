@@ -34,6 +34,39 @@
     return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : "";
   }
 
+  var UNSAFE_RE = /\b(?:porn|porno|pornography|pornhub|xvideos|xnxx|xhamster|redtube|brazzers|onlyfans|nsfw|r18|18\+|xxx|hentai|rule34|ecchi|doujin|waifu\s*nsfw|erotic|erotica|erotism|sex|sexual|sexy|sexting|nude|nudes|nudity|nudist|naked|topless|bottomless|undressed|strip|stripper|striptease|lingerie|bikini|swimsuit|boudoir|cleavage|boob|boobs|breasts?|nipple|nipples|areola|tits|titties|butt|buttocks|booty|twerk|milf|bdsm|fetish|kinky|dominatrix|bondage|spanking|pussy|vagina|vulva|clit|clitoris|penis|dick|cock|cunt|blowjob|handjob|footjob|cum|cumshot|orgasm|masturbat\w*|dildo|vibrator|anal|doggystyle|threesome|orgy|incest|rape|camgirl|escort|prostitut\w*|playboy|penthouse|hustler|fhm|maxim|centerfold|pinup|pin-up|adult\s*(?:only|content|video|photo|pic|image|model)|explicit|gore|gory|behead\w*|corpse|autopsy|mutilat\w*|self[-\s]?harm)\b/i;
+  var UNSAFE_WIKI_CAT_RE = /(?:nudity|nude|naked|erotic|erotica|pornograph|sexual|topless|lingerie|bikini|boudoir|fetish|bdsm|pin-?up|playboy|nsfw|adult\s*content|explicit)/i;
+
+  function normalizeCheckText(s) {
+    return String(s || "")
+      .toLowerCase()
+      .replace(/[._*+|~`^]+/g, " ")
+      .replace(/0/g, "o")
+      .replace(/1/g, "i")
+      .replace(/3/g, "e")
+      .replace(/4/g, "a")
+      .replace(/5/g, "s")
+      .replace(/@/g, "a")
+      .replace(/\$/g, "s");
+  }
+
+  function isUnsafeText(s) {
+    var raw = String(s || "");
+    if (!raw) return false;
+    if (UNSAFE_RE.test(raw)) return true;
+    var norm = normalizeCheckText(raw);
+    if (UNSAFE_RE.test(norm)) return true;
+    // Catch spaced-out obfuscations like "p o r n", "n u d e", "s e x"
+    var despaced = norm.replace(/\b([a-z])\s+(?=[a-z]\b)/g, "$1");
+    if (despaced !== norm && UNSAFE_RE.test(despaced)) return true;
+    return false;
+  }
+
+  function isSafeItem(item) {
+    if (!item) return false;
+    return !isUnsafeText(item.title) && !isUnsafeText(item.url) && !isUnsafeText(item.credit) && !isUnsafeText(item.meta);
+  }
+
   function cleanTitle(s) {
     s = String(s || "Wallpaper")
       .replace(/^File:/i, "")
@@ -86,13 +119,14 @@
 
   function fetchWikimedia(query, page) {
     var offset = Math.max(0, ((page || 1) - 1) * 18);
-    var q = encodeURIComponent(query + " filetype:bitmap");
+    var q = encodeURIComponent(query + " filetype:bitmap -nude -nudity -naked -erotic -erotica -nsfw -porn -lingerie -boudoir -bikini -topless -sexual -fetish -bdsm -pinup -playboy");
     var url = "https://commons.wikimedia.org/w/api.php"
       + "?action=query&format=json&origin=*"
       + "&generator=search&gsrnamespace=6"
       + "&gsrsearch=" + q
       + "&gsrlimit=24&gsroffset=" + offset
-      + "&prop=imageinfo&iiprop=url|size|mime"
+      + "&prop=imageinfo&iiprop=url|size|mime|extmetadata"
+      + "&iiextmetadatafilter=Categories|ImageDescription|ObjectName"
       + "&iiurlwidth=640";
     return fetchJson(url).then(function (data) {
       var pages = (data && data.query && data.query.pages) || {};
@@ -106,9 +140,16 @@
         var wpx = Number(ii.width || 0), hpx = Number(ii.height || 0);
         if (wpx < 900 || hpx < 500) return;
         if (wpx / hpx < 0.9 || wpx / hpx > 3.2) return;
+        var em = ii.extmetadata || {};
+        var metaText = [
+          (em.Categories && em.Categories.value) || "",
+          (em.ImageDescription && em.ImageDescription.value) || "",
+          (em.ObjectName && em.ObjectName.value) || ""
+        ].join(" ");
+        if (UNSAFE_WIKI_CAT_RE.test(metaText) || isUnsafeText(p.title) || isUnsafeText(metaText)) return;
         var full = safeUrl(ii.url);
         var thumb = safeUrl(ii.thumburl || ii.url);
-        if (!full || !thumb) return;
+        if (!full || !thumb || isUnsafeText(full)) return;
         out.push({
           id: "wiki-" + p.pageid,
           source: "Wikimedia",
@@ -186,7 +227,7 @@
   function fetchUnsplash(query, page) {
     var key = getKeys().unsplash;
     if (!key) return Promise.reject(new Error("Add your free Unsplash Access Key in Keys to enable Unsplash search."));
-    var url = "https://api.unsplash.com/search/photos?per_page=18&orientation=landscape"
+    var url = "https://api.unsplash.com/search/photos?per_page=18&orientation=landscape&content_filter=high"
       + "&page=" + (page || 1)
       + "&query=" + encodeURIComponent(query);
     return fetchJson(url, { headers: { Authorization: "Client-ID " + key, Accept: "application/json" } }).then(function (data) {
@@ -256,6 +297,9 @@
     var page = Math.max(1, Number((opts && opts.page) || 1));
     var cat = findCat(opts && opts.category);
     var customQ = String((opts && opts.query) || "").trim();
+    if (customQ && isUnsafeText(customQ)) {
+      return Promise.reject(new Error("Adult or unsafe searches are blocked in Live 4K Wallpapers."));
+    }
     var wikiQ = customQ || cat.wiki;
     var nasaQ = customQ || cat.nasa;
     var cacheKey = [source, cat.id, customQ, page].join("|");
@@ -292,8 +336,9 @@
     }
 
     return task.then(function (list) {
-      CACHE.set(cacheKey, list);
-      return list;
+      var safe = (list || []).filter(isSafeItem);
+      CACHE.set(cacheKey, safe);
+      return safe;
     });
   }
 
@@ -333,6 +378,7 @@
     saveKeys: saveKeys,
     search: search,
     downloadPhoto: downloadPhoto,
+    isUnsafeText: isUnsafeText,
     clearCache: function () { CACHE.clear(); }
   };
 })(window);
