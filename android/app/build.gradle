@@ -6,7 +6,16 @@ plugins {
 def appVersion = System.getenv("VERSION") ?: "38.0.0"
 def parts = appVersion.tokenize('.')
 def code = 1
-try { code = parts[0].toInteger() * 10000 + (parts.size() > 1 ? parts[1].toInteger() : 0) * 100 + (parts.size() > 2 ? parts[2].toInteger() : 0) } catch (Exception ignored) { }
+try {
+    long major = parts.size() > 0 ? Math.max(0L, parts[0].replaceAll(/[^0-9]/, '').toLong()) : 0L
+    long minor = parts.size() > 1 ? Math.max(0L, parts[1].replaceAll(/[^0-9]/, '').toLong()) : 0L
+    long patch = parts.size() > 2 ? Math.max(0L, parts[2].replaceAll(/[^0-9]/, '').toLong()) : 0L
+    // Keep Android versionCode strictly positive and within signed 32-bit int limits (Play max: 2100000000)
+    long raw = major * 10000L + Math.min(minor, 99L) * 100L + Math.min(patch, 99L)
+    code = (int) Math.min(Math.max(raw, 1L), 2100000000L)
+} catch (Exception ignored) {
+    code = 1
+}
 
 android {
     namespace 'com.spscompany.spsbrowser'

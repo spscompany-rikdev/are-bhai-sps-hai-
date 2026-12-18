@@ -508,9 +508,9 @@ bool Shell::HandleExtrasCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
     const bool jpg = buf[0] == 0xFF && buf[1] == 0xD8, png = buf[0] == 0x89 && buf[1] == 'P' && buf[2] == 'N' && buf[3] == 'G';
     if (!jpg && !png) return ok("{\"ok\":false,\"message\":\"Only JPG and PNG pictures can be used.\"}");
     const std::string dir = ProfileDataDir() + "/wallpapers";
-    std::error_code ec;
-    fs::create_directories(fs::path(dir), ec);
-    for (const auto& e : fs::directory_iterator(fs::path(dir), ec)) { std::error_code e2; if (e.path().filename().string().rfind("bg_", 0) == 0) fs::remove(e.path(), e2); }
+    std::error_code w_ec;
+    fs::create_directories(fs::path(dir), w_ec);
+    for (const auto& e : fs::directory_iterator(fs::path(dir), w_ec)) { std::error_code e2; if (e.path().filename().string().rfind("bg_", 0) == 0) fs::remove(e.path(), e2); }
     const std::string name = "bg_" + std::to_string(static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count())) + (png ? ".png" : ".jpg");
     std::ofstream f(fs::path(dir) / fs::path(std::u8string(name.begin(), name.end())), std::ios::binary | std::ios::trunc);
     if (!f) return ok("{\"ok\":false,\"message\":\"The picture could not be saved.\"}");
