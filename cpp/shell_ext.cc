@@ -544,6 +544,7 @@ std::string Shell::SaveCustomExtension(CefRefPtr<CefDictionaryValue> m) {
 
 // A package in the old SPS format ({"name","code","match","type","icon","show_in_toolbar"}) becomes an extension written here.
 void Shell::RemoveExtension(const std::string& id) {
+  if (id.empty() || id.find_first_of("/\\.") != std::string::npos) return;
   std::error_code ec;
   CefRefPtr<CefListValue> list = ListOf(store_.Get("extensions")), nl = CefListValue::Create();
   for (size_t i = 0; i < list->GetSize(); ++i) {
@@ -828,8 +829,8 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
   if (cmd == "extStorage") {   // chrome.storage of the extension pages: one small JSON file per extension (and area)
     const std::string id = Str(m, "id"), op = Str(m, "op"), area = Str(m, "area");
     if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok("null");
-    if (area == "session") { /* kept like the others: simple */ }
-    const std::string file = ProfileDataDir() + "/ext_storage/" + id + "-" + (area.empty() ? "local" : area.substr(0, 12)) + ".json";
+    const std::string safe_area = (area == "sync" || area == "session" || area == "managed") ? area : "local";
+    const std::string file = ProfileDataDir() + "/ext_storage/" + id + "-" + safe_area + ".json";
     CefRefPtr<CefDictionaryValue> d = CefDictionaryValue::Create();
     { CefRefPtr<CefValue> v = CefParseJSON(ReadAll(file, 8u << 20), JSON_PARSER_RFC); if (v && v->GetType() == VTYPE_DICTIONARY) d = v->GetDictionary(); }
     CefRefPtr<CefValue> kv = m->HasKey("keys") ? m->GetValue("keys") : nullptr;
@@ -871,12 +872,14 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
     if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok("{\"ok\":false,\"error\":\"Extension not found.\"}");
     if (!SettingBool("extensions_enabled")) return ok("{\"ok\":false,\"error\":\"Extensions are switched off in Settings.\"}");
     Tab* t = Active();
+    CefRefPtr<CefBrowser> b = t ? BrowserOf(t) : nullptr;
     const bool is_http = t && (t->url.rfind("http://", 0) == 0 || t->url.rfind("https://", 0) == 0);
-    if (!t || !t->internal.empty() || !t->browser || !is_http) return ok("{\"ok\":false,\"error\":\"Open a normal web page first.\"}");
+    if (!t || !t->internal.empty() || !b || !is_http) return ok("{\"ok\":false,\"error\":\"Open a normal web page first.\"}");
+    if (t->priv) return ok("{\"ok\":false,\"error\":\"Extensions do not run in private tabs.\"}");
     if (SettingBool("banking_block_extensions") && IsBankingUrl(t->url)) return ok("{\"ok\":false,\"error\":\"Banking shield: extensions are paused on bank pages.\"}");
     const std::string dir = ProfileDataDir() + "/extensions/" + id;
     if (op == "tabReload") {
-      t->browser->Reload();
+      b->Reload();
       return ok("{\"ok\":true}");
     }
     if (op == "tabMsg") {
@@ -994,6 +997,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
   if (cmd == "extReload" || cmd == "extManifest") {   // developer mode only
     if (!SettingBool("extension_dev_mode")) return ok(Msg("Turn on Extension developer mode in Settings > Sync and extensions.", false));
     const std::string id = Str(m, "id");
+    if (id.empty() || id.find_first_of("/\\.") != std::string::npos) return ok(Msg("Extension not found.", false));
     CefRefPtr<CefListValue> l = ListOf(store_.Get("extensions"));
     for (size_t i = 0; i < l->GetSize(); ++i) {
       CefRefPtr<CefDictionaryValue> e = l->GetDictionary(i);
@@ -1125,24 +1129,12 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
   }
   if (cmd == "extToggle" || cmd == "extRemove") {
     const std::string id = Str(m, "id");
+    if (id.empty() || id.find_first_of("/\\.") != std::string::npos) return ok("{\"ok\":false,\"error\":\"Invalid extension id.\"}");
     if (cmd == "extRemove") { RemoveExtension(id); return ok("{\"ok\":true}"); }
     CefRefPtr<CefListValue> list = ListOf(store_.Get("extensions")), nl = CefListValue::Create();
     for (size_t i = 0; i < list->GetSize(); ++i) {
       CefRefPtr<CefDictionaryValue> e = list->GetDictionary(i)->Copy(false);
       if (e->GetString("id") == id) {
-        if (cmd == "extRemove") {
-          fs::remove_all(ProfileDataDir() + "/extensions/" + id, ec);
-          fs::remove(ProfileDataDir() + "/lists/filters-ext-" + id + ".txt", ec);
-          fs::remove(ProfileDataDir() + "/lists/ext-disabled-" + id + ".txt", ec);
-          CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-          if (st->HasKey("pinned_extensions") && st->GetType("pinned_extensions") == VTYPE_LIST) {
-            CefRefPtr<CefListValue> pins = st->GetList("pinned_extensions"), np = CefListValue::Create();
-            for (size_t k = 0; k < pins->GetSize(); ++k) if (pins->GetType(k) == VTYPE_STRING && pins->GetString(k).ToString() != id) np->SetString(np->GetSize(), pins->GetString(k));
-            CefRefPtr<CefValue> pv = CefValue::Create(); pv->SetList(np);
-            st->SetValue("pinned_extensions", pv);
-          }
-          continue;
-        }
         const bool on = Bool(m, "enabled", true);
         e->SetBool("enabled", on);
         if (!on) fs::rename(ProfileDataDir() + "/lists/filters-ext-" + id + ".txt", ProfileDataDir() + "/lists/ext-disabled-" + id + ".txt", ec);

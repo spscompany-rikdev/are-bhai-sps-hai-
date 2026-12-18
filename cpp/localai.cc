@@ -173,7 +173,7 @@ class DlClient : public CefURLRequestClient {
     const bool good = r->GetRequestStatus() == UR_SUCCESS && r->GetResponse() && r->GetResponse()->GetStatus() == 200 && !failed_ && g_dl.active;
     if (good && fs::file_size(g_dl.part, ec) > 50ull * 1024 * 1024) {
       fs::rename(g_dl.part, g_dl.dest, ec);
-      if (ec) g_dl.error = "could not save the model file"; else g_dl.done = true;
+      if (ec) g_dl.error = "could not save the model file"; else { if (g_dl.total > 0) g_dl.got = g_dl.total; g_dl.done = true; }
     } else {
       if (g_dl.error.empty() && g_dl.active) g_dl.error = "download failed (check your internet connection and free disk space)";
       fs::remove(g_dl.part, ec);

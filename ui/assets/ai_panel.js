@@ -559,15 +559,80 @@
     var ib = $('aiinstbtn'); if (ib) ib.onclick = function () { startEngineInstall(); };
   }
 
-  function refreshInfo(cb) { w.sps.send('aiModels').then(function (i) { if (i) { state.info = i; } drawHead(); if (state.view === 'models') drawModels(); if (cb) cb(); }); }
+  function ensureAiProgCss() {
+    if (document.getElementById('sps-ai-prog-css')) return;
+    var st = document.createElement('style');
+    st.id = 'sps-ai-prog-css';
+    st.textContent =
+      '@keyframes spsAiProgSlide{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}' +
+      '.sps-aidl-track{height:6px;background:rgba(128,128,128,.22);border-radius:99px;margin-top:6px;overflow:hidden;position:relative}' +
+      '.sps-aidl-fill{height:100%;background:var(--acc,#1a73e8);border-radius:99px;transition:width .25s ease}' +
+      '.sps-aidl-fill.indet{width:35%!important;animation:spsAiProgSlide 1.2s ease-in-out infinite;transition:none}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function dlPctOf(d) {
+    if (!d || !d.active) return 0;
+    if (d.total > 0) return Math.max(0, Math.min(100, d.percent >= 0 ? d.percent : Math.round(d.got * 100 / d.total)));
+    return d.got > 0 ? -1 : 0;
+  }
+  function dlTextOf(d, pct) {
+    if (d.total > 0) return '<b>' + pct + '%</b> · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total);
+    if (d.got > 0) return 'Downloading… · ' + fmtMB(d.got);
+    return '<b>0%</b> · Starting…';
+  }
+  function updateDlInPlace(d) {
+    var c = $('aitools'); if (!c || !d || !d.file) return false;
+    var txtEl = null, barEl = null;
+    var texts = c.querySelectorAll('[data-aidlpct]');
+    for (var ti = 0; ti < texts.length; ti++) { if (texts[ti].getAttribute('data-aidlpct') === d.file) { txtEl = texts[ti]; break; } }
+    var bars = c.querySelectorAll('[data-aidlbar]');
+    for (var bi = 0; bi < bars.length; bi++) { if (bars[bi].getAttribute('data-aidlbar') === d.file) { barEl = bars[bi]; break; } }
+    if (!txtEl || !barEl) return false;
+    var pct = dlPctOf(d);
+    txtEl.innerHTML = dlTextOf(d, pct);
+    if (pct >= 0) {
+      barEl.classList.remove('indet');
+      barEl.style.width = Math.max(2, pct) + '%';
+    } else {
+      barEl.classList.add('indet');
+      barEl.style.width = '35%';
+    }
+    return true;
+  }
+  function refreshInfo(cb) {
+    w.sps.send('aiModels').then(function (i) {
+      if (i) {
+        state.info = i;
+        if (i.download && i.download.active) pollDl();
+      }
+      drawHead();
+      if (state.view === 'models') drawModels();
+      if (cb) cb();
+    }).catch(function () { if (cb) cb(); });
+  }
   function pollDl() {
     clearTimeout(dlTimer);
-    dlTimer = setTimeout(function () { w.sps.send('aiModels').then(function (i) {
-      if (!i) return; state.info = i; var d = i.download || {};
-      if (d.active) { if (state.view === 'models') drawModels(); pollDl(); } else { if (d.done) { S.toast('Model downloaded'); state.sel = 'L:' + d.file; logAct('Model downloaded: ' + (d.file || '')); } else if (d.error && d.error !== 'cancelled') S.toast(d.error); drawHead(); if (state.view === 'models') drawModels(); }
-    }); }, 400);
+    dlTimer = setTimeout(function () {
+      w.sps.send('aiModels').then(function (i) {
+        if (!i) { pollDl(); return; }
+        state.info = i;
+        var d = i.download || {};
+        if (d.active) {
+          if (state.view === 'models' && !updateDlInPlace(d)) drawModels();
+          pollDl();
+        } else {
+          if (d.done) { S.toast('Model downloaded'); state.sel = 'L:' + d.file; logAct('Model downloaded: ' + (d.file || '')); }
+          else if (d.error && d.error !== 'cancelled') S.toast(d.error);
+          drawHead();
+          if (state.view === 'models') drawModels();
+        }
+      }).catch(function () {
+        if (state.info && state.info.download && state.info.download.active) pollDl();
+      });
+    }, 350);
   }
   function drawModels() {
+    ensureAiProgCss();
     var i = state.info, c = $('aitools'); if (!c) return;
     if (!i) { c.innerHTML = '<div class="mut">Loading…</div>'; return; }
     var d = i.download || {}, inst = i.install || {};
@@ -576,7 +641,7 @@
         (inst.active ? '<span class="mut" style="font-size:12px">Installing…</span>' : '<button class="primary" id="aimodinst">Install llama.cpp</button>')) +
       '</div>' + (inst.active ? '<div class="mut" style="margin-top:4px;font-size:12px">' + esc(inst.log || 'Downloading…') + '</div>' : '') +
       (!i.binary && inst.error && !inst.active ? '<div style="color:#d33;margin-top:4px;font-size:12px">' + esc(inst.error) + '</div>' : '') + '</div>';
-    var safetyBox = '<div class="card" style="margin-bottom:8px;background:#faf9f5;border-color:#d9d4c5;font-size:12px">' +
+    var safetyBox = '<div class="card" style="margin-bottom:8px;background:var(--acc-soft,var(--card));border-color:var(--line);color:var(--fg);font-size:12px">' +
       '<b>Safe Do Live Guardrails</b> — All SPS AI models run locally with human confirmation for destructive actions, instant <b>Stop / Esc</b> emergency halt, and no unaudited OS wrappers. For full desktop control, use a non-Admin Windows account.</div>';
     var installedByFile = {};
     (i.catalog || []).forEach(function (m) { installedByFile[String(m.file || '').toLowerCase()] = !!m.installed; });
@@ -584,7 +649,7 @@
     var cards = (SPSAI.SPS_CATALOG || []).map(function (m) {
       var instOk = !!installedByFile[String(m.file || '').toLowerCase()];
       var busy = d.active && d.file === m.file;
-      var pct = busy ? (d.percent >= 0 ? Math.min(100, Math.max(0, d.percent)) : (d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : (d.got > 0 ? -1 : 0))) : 0;
+      var pct = busy ? dlPctOf(d) : 0;
       var licOk = isLicenseAccepted(m.id);
       var btn = '';
       if (instOk) {
@@ -606,8 +671,8 @@
         '<input type="checkbox" data-lic="' + esc(m.id) + '"' + (licOk ? ' checked' : '') + '>' +
         '<span>I accept the <a href="#" data-open="' + esc(m.licenseUrl) + '">' + esc(m.license) + '</a> license terms</span></label>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">' + btn +
-        (busy ? ' <span class="mut" data-aidlpct="' + esc(m.file) + '">' + (d.total > 0 ? '<b>' + pct + '%</b> · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : (d.got > 0 ? 'Downloading… · ' + fmtMB(d.got) : '<b>0%</b> · Starting…')) + '</span>' : '') + '</div>' +
-        (busy ? '<div style="height:5px;background:rgba(128,128,128,.25);border-radius:3px;margin-top:6px;overflow:hidden"><div style="height:100%;width:' + (pct >= 0 ? Math.max(2, pct) : 100) + '%;opacity:' + (pct >= 0 ? '1' : '0.45') + ';background:var(--accent,#c96442);border-radius:3px;transition:width .2s"></div></div>' : '') +
+        (busy ? ' <span class="mut" data-aidlpct="' + esc(m.file) + '">' + dlTextOf(d, pct) + '</span>' : '') + '</div>' +
+        (busy ? '<div class="sps-aidl-track"><div class="sps-aidl-fill' + (pct < 0 ? ' indet' : '') + '" data-aidlbar="' + esc(m.file) + '" style="width:' + (pct >= 0 ? Math.max(2, pct) : 35) + '%"></div></div>' : '') +
         '</div>';
     }).join('');
     c.innerHTML = engBox + safetyBox + '<div style="font-weight:600;font-size:12.5px;margin:8px 0 4px">2. SPS AI Models (Hugging Face)</div>' + cards +
