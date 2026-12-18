@@ -10,8 +10,8 @@ using namespace sps::ai;
 int main() {
   CHECK(Catalog().size() == 6);
   CHECK(ModelRoles("DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf") == std::vector<std::string>{"think"});
-  CHECK(ModelRoles("qwen2.5-coder-3b.gguf") == std::vector<std::string>{"agent"});
-  CHECK(ModelRoles("my-own.gguf").size() == 2);
+  CHECK(ModelRoles("qwen2.5-coder-3b.gguf") == (std::vector<std::string>{"agent", "special"}));
+  CHECK(ModelRoles("my-own.gguf").size() == 3);
   // Use the system temp folder and the portable ("/") spelling: on Windows %HOME% / HOME can be missing, MSYS-style or contain backslashes,
   // and SandboxResolve always returns forward slashes, so the expected string must be built the same way.
   std::error_code tec;

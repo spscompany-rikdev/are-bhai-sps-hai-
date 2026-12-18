@@ -4,12 +4,13 @@
    The AI can NEVER run programs or scripts: there is no such tool, and files it writes are scanned and sandboxed (C++ side). */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.SPSAI = factory(); })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var MODES = ['chat', 'agent', 'think', 'special'];
+  var MODES = ['chat', 'agent', 'think', 'special', 'do_live'];
   var MODE_INFO = {
     chat: { icon: 'chat', label: 'Chat', desc: 'Everyday questions. Can search the web and give links. No computer actions.' },
     agent: { icon: 'bot', label: 'Agent', desc: 'Does real work in a private sandbox: writes files, researches. Asks before touching anything important.' },
     think: { icon: 'brain', label: 'Think', desc: 'Deep reasoning. Shows its full thinking, then the answer.' },
-    special: { icon: 'bolt', label: 'Special', desc: 'Plans steps cleanly, then executes with tools and retries until it works. (Deep thinking is in Think mode.)' }
+    special: { icon: 'bolt', label: 'Special', desc: 'Plans steps cleanly, then executes with tools and retries until it works. (Deep thinking is in Think mode.)' },
+    do_live: { icon: 'spark', label: 'Do Live', desc: 'Autonomous safe multi-AI operator: automatically hands over steps between specialized SPS AI models with human confirmation.' }
   };
   /* temperature, repeat penalty, max tokens, label  (same numbers as the Python browser) */
   var PHASE = {
@@ -17,7 +18,8 @@
     agent: { t: 0.2, rp: 1.05, max: 3072, label: 'Agent' },
     think: { t: 0.6, rp: 1.0, max: 2500, label: 'Deep Think' },
     sp_think: { t: 0.6, rp: 1.08, max: 512, label: 'Special · planning' },
-    sp_work: { t: 0.2, rp: 1.05, max: 3072, label: 'Special · working' }
+    sp_work: { t: 0.2, rp: 1.05, max: 3072, label: 'Special · working' },
+    do_live: { t: 0.2, rp: 1.05, max: 3072, label: 'Do Live · auto-handover' }
   };
   /* user controls (AI panel -> Settings): context window, how much history is sent, creativity, answer length */
   var OPTS = { ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true, custom: '', netAuto: false, off: [] };
@@ -47,6 +49,7 @@
     chat: ['safe', 'browser', 'net'],
     agent: ['safe', 'browser', 'net', 'os_read', 'os_write'],
     special: ['safe', 'browser', 'net', 'os_read', 'os_write'],
+    do_live: ['safe', 'browser', 'net', 'os_read', 'os_write'],
     think: []
   };
   /* kind: safe | browser | net | os_read | os_write.  ask: always asks the person.  There is no "exec" kind on purpose. */
@@ -138,6 +141,33 @@
     markdown_table: { kind: 'safe', sig: 'markdown_table(csv)', desc: 'convert CSV lines into a clean formatted Markdown table' },
     ask_user: { kind: 'safe', sig: 'ask_user(question, options, allow_other, multi)', desc: 'ask the user a clarifying question with clickable multiple-choice options and an Other / your own answer input before acting' }
   };
+
+  var SPS_CATALOG = [
+    { id: 'ui-tars-1.5-7b', file: 'UI-TARS-1.5-7B.Q4_K_M.gguf', spsName: 'SPS AI Vision Pro', base: 'UI-TARS 1.5 7B (Q4_K_M + mmproj)', role: 'Vision & UI Action', roles: ['do_live', 'agent'], ram: 6500, desc: 'Best click accuracy & UI reasoning on 16 GB CPU RAM', license: 'Apache-2.0', licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0', hfUrl: 'https://huggingface.co/ByteDance-Seed/UI-TARS-1.5-7B', external: true },
+    { id: 'ui-tars-2b-sft', file: 'UI-TARS-2B-SFT.Q4_K_M.gguf', spsName: 'SPS AI Vision Fast', base: 'UI-TARS 2B SFT (Q4_K_M)', role: 'Fast Vision Action', roles: ['do_live', 'agent'], ram: 2000, desc: 'Fastest CPU screen-to-click alternative', license: 'Apache-2.0', licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0', hfUrl: 'https://huggingface.co/bytedance-research/UI-TARS-2B-SFT', external: true },
+    { id: 'qwen2.5-vl-3b', file: 'Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf', spsName: 'SPS AI Screen Reader', base: 'Qwen2.5-VL 3B (Q4_K_M)', role: 'Screen & Image Reader', roles: ['do_live', 'agent'], ram: 2600, desc: 'Lightweight OCR, UI text & bounding-box reader for CPU', license: 'Apache-2.0', licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0', hfUrl: 'https://huggingface.co/Qwen/Qwen2.5-VL-3B-Instruct', external: true },
+    { id: 'whisper-base', file: 'ggml-base.bin', spsName: 'SPS AI Voice Ears', base: 'whisper.cpp base', role: 'Local Voice Input', roles: ['do_live'], ram: 500, desc: 'Converts live microphone speech to agent commands (~500 MB RAM)', license: 'MIT', licenseUrl: 'https://opensource.org/licenses/MIT', hfUrl: 'https://huggingface.co/ggerganov/whisper.cpp', external: true },
+    { id: 'qwen2.5-coder-3b', file: 'qwen2.5-coder-3b-instruct-q8_0.gguf', spsName: 'SPS AI Coder & Agent', base: 'Qwen2.5-Coder 3B', role: 'Agent & Special', roles: ['agent', 'special', 'do_live'], ram: 3900, desc: 'Best for coding, files, and multi-tool browser tasks', license: 'Qwen Research / Apache-2.0', licenseUrl: 'https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF', hfUrl: 'https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF', external: false },
+    { id: 'phi-3-mini', file: 'Phi-3-mini-4k-instruct-Q4_K_M.gguf', spsName: 'SPS AI General Agent', base: 'Phi-3 Mini 3.8B', role: 'Chat, Agent & Special', roles: ['chat', 'agent', 'special', 'do_live'], ram: 2400, desc: 'Smartest balanced CPU model for everyday & tool work', license: 'MIT', licenseUrl: 'https://opensource.org/licenses/MIT', hfUrl: 'https://huggingface.co/bartowski/Phi-3-mini-4k-instruct-GGUF', external: false },
+    { id: 'gemma-2-2b', file: 'gemma-2-2b-it-Q4_K_M.gguf', spsName: 'SPS AI Balanced Agent', base: 'Gemma 2 2B', role: 'Chat, Agent & Special', roles: ['chat', 'agent', 'special', 'do_live'], ram: 1600, desc: 'Lightweight Agent & Special model for fast CPU systems', license: 'Gemma Terms of Use', licenseUrl: 'https://ai.google.dev/gemma/terms', hfUrl: 'https://huggingface.co/bartowski/gemma-2-2b-it-GGUF', external: false },
+    { id: 'deepseek-r1-1.5b', file: 'DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf', spsName: 'SPS AI Deep Think', base: 'DeepSeek-R1 1.5B', role: 'Think & Planner', roles: ['think', 'do_live'], ram: 2300, desc: 'Deep step-by-step reasoning and task planning', license: 'MIT', licenseUrl: 'https://opensource.org/licenses/MIT', hfUrl: 'https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF', external: false },
+    { id: 'qwen2-1.5b', file: 'qwen2-1_5b-instruct-q4_k_m.gguf', spsName: 'SPS AI Chat Lite', base: 'Qwen2 1.5B', role: 'Chat only (low-B)', roles: ['chat'], ram: 950, desc: 'Fast low-memory model for normal chat only', license: 'Apache-2.0', licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0', hfUrl: 'https://huggingface.co/Qwen/Qwen2-1.5B-Instruct-GGUF', external: false },
+    { id: 'tinyllama-1.1b', file: 'tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf', spsName: 'SPS AI Chat Mini', base: 'TinyLlama 1.1B', role: 'Chat only (low-B)', roles: ['chat'], ram: 700, desc: 'Ultra-light model for basic chat only', license: 'Apache-2.0', licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0', hfUrl: 'https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF', external: false }
+  ];
+  function spsMetaFor(file) {
+    var f = String(file || '').toLowerCase();
+    for (var i = 0; i < SPS_CATALOG.length; i++) if (SPS_CATALOG[i].file.toLowerCase() === f) return SPS_CATALOG[i];
+    return null;
+  }
+  function pickHandover(taskText) {
+    var t = String(taskText || '').toLowerCase();
+    if (/\b(voice|mic|microphone|speak|say|listen|audio|transcribe)\b/.test(t)) return { id: 'whisper-base', label: 'SPS AI Voice Ears' };
+    if (/\b(screen|screenshot|see|image|photo|picture|button|cursor|click|ui|icon|visual)\b/.test(t)) return { id: 'ui-tars-2b-sft', label: 'SPS AI Vision Fast' };
+    if (/\b(plan|think|reason|compare|analyz|strategy|debug|why)\b/.test(t)) return { id: 'deepseek-r1-1.5b', label: 'SPS AI Deep Think' };
+    if (/\b(code|python|html|js|css|file|download|save|script|program|build|fix)\b/.test(t)) return { id: 'qwen2.5-coder-3b', label: 'SPS AI Coder & Agent' };
+    return { id: 'phi-3-mini', label: 'SPS AI General Agent' };
+  }
+
   var SMALL = ['calc', 'now', 'set_timer', 'list_timers', 'read_page', 'summarize_page', 'web_search', 'fetch_url', 'wikipedia_summary', 'weather', 'open_url', 'new_tab', 'open_and_search', 'youtube_search', 'open_multiple_tabs', 'duplicate_tab', 'go_back', 'go_forward', 'zoom_page', 'read_downloads', 'list_tabs', 'switch_tab', 'add_bookmark', 'open_browser_page', 'list_dir', 'read_file', 'write_file', 'create_download', 'append_file', 'word_count', 'json_format', 'base64_tool', 'uuid_gen', 'url_encode_decode', 'csv_to_json', 'timestamp_convert', 'hash_sha256', 'password_gen', 'unit_convert', 'date_diff', 'slugify', 'sort_lines', 'color_convert', 'base_convert', 'roman_numeral', 'text_case', 'random_pick', 'dice_roll', 'percent_calc', 'emi_calc', 'markdown_table', 'ask_user', 'set_setting', 'write_task_file', 'read_task_file', 'complete_task_item', 'delete_task_file'];
   var NEVER = /^(run_?python|run_?command|run_?shell|run_?code|run_?script|run_?js|run_?program|run_?exe|python3?|shell|bash|sh|zsh|cmd(\.exe)?|powershell|pwsh|terminal|console|exec(ute)?(_python|_command)?|eval|system|os_system|subprocess|popen|spawn|start_process|launch(_app)?|open_app|start_program|code_interpreter|interpreter|kill_process|taskkill|install_package|pip_install|npm_install|winget_install|download_and_run|run_installer|sudo|runas|registry_write|reg_add|schedule_task|create_service)$/i;
 
@@ -165,6 +195,7 @@
     var s = BASE, p = phase || mode;
     if (p === 'think') s += '\nThink step by step before answering. Put all your reasoning inside <think>...</think>, then give the final answer after it.';
     if (p === 'sp_think') s += '\nYou are ONLY planning. Output a short numbered action plan (1., 2., 3.) with concrete tool calls for the Agent. Do NOT output <think> tags, do NOT write long essays, and do NOT call tools.';
+    if (p === 'do_live') s += '\nYou are in DO LIVE autonomous multi-AI mode inside SPS Browser. Break tasks into clear, safe steps, use tools directly, NEVER perform destructive or unauthorized actions, ask_user when ambiguous, and NEVER claim an action succeeded unless a tool returned [ok].';
     if (p === 'agent' || p === 'sp_work') s += '\nDo NOT output <think> reasoning tags. You are a browser operator inside SPS Browser working with user permission. Act directly with tools and NEVER claim you opened a tab, switched tabs, searched, clicked, or saved something unless a tool returned [ok]. When a request is ambiguous or needs the user to choose, call ask_user(question, options, allow_other, multi) so they can pick a choice or type their own answer. When asked to write code or create a file for download, write the FULL complete working code (never placeholders) and call create_download(filename, content) so the user gets a real download card in chat. When asked to open a tab and search, use open_and_search(query, engine).';
     if (mode === 'chat') s += '\nYou cannot change the computer.' + (OPTS.off.indexOf('web') < 0 ? ' When the user needs fresh facts, use web_search and give the links you used.' : '');
     if (OPTS.custom) s += '\n\nUser instructions:\n' + OPTS.custom;
@@ -986,7 +1017,7 @@
     var self = this, final = '', toolsOk = 0, nudges = 0;
     var lastUser = '';
     for (var mi = msgs.length - 1; mi >= 0; mi--) { if (msgs[mi].role === 'user') { lastUser = String(msgs[mi].content || ''); break; } }
-    var wantsBrowserAct = (mode === 'agent' || mode === 'special') && phase !== 'sp_think' && /\b(open|launch|go to|visit|navigate|new tab|switch tab|close tab|reload|refresh|duplicate tab|search for|search on|google|youtube|list tabs|bookmarks?|downloads?|zoom|scroll|click|fill|read this page|summarize this page)\b/i.test(lastUser);
+    var wantsBrowserAct = (mode === 'agent' || mode === 'special' || mode === 'do_live') && phase !== 'sp_think' && /\b(open|launch|go to|visit|navigate|new tab|switch tab|close tab|reload|refresh|duplicate tab|search for|search on|google|youtube|list tabs|bookmarks?|downloads?|zoom|scroll|click|fill|read this page|summarize this page)\b/i.test(lastUser);
     var claimsActionDone = function (txt) {
       return /\b(i(?:'ve| have)?\s+(?:opened|switched|closed|reloaded|duplicated|navigated|searched|clicked|filled|scrolled|saved|bookmarked|deleted|updated|created|set)|tab\s+(?:is now|has been)\s+(?:open|opened|closed|switched)|done[.!]?\s+(?:i|the tab|it))/i.test(String(txt || ''));
     };
@@ -1030,7 +1061,7 @@
     var past = this.history.slice(-(OPTS.turns + 1), -1);
     var out;
     try {
-      var autoTasks = (mode === 'agent' || mode === 'special') ? splitMultiTasks(text) : [];
+      var autoTasks = (mode === 'agent' || mode === 'special' || mode === 'do_live') ? splitMultiTasks(text) : [];
       if (autoTasks.length >= 2) {
         MEM_TASKS = autoTasks.map(function (t) { return { text: t, done: false }; });
         try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eW) { }
@@ -1039,6 +1070,7 @@
         for (var ti = 0; ti < MEM_TASKS.length; ti++) {
           this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: 'running', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
           var taskTxt = MEM_TASKS[ti].text;
+          if (mode === 'do_live') { var ho = pickHandover(taskTxt); this.emit({ type: 'handover', to: ho.label, modelId: ho.id, task: taskTxt }); }
           var extraLive = '';
           if (OPTS.off.indexOf('web') < 0 && /\b(search|google|look up|find online|current|latest|today|who is|prime minister|president|news|weather|price of|features of)\b/i.test(taskTxt)) {
             var qClean = taskTxt.replace(/^(so|and|then|also|after that|please)\s+/ig, '').replace(/\b(search for|search|tell me|and)\b/ig, ' ').replace(/\s+/g, ' ').trim();
@@ -1081,6 +1113,14 @@
           if (last.ok && !this._lastBad) break;
         }
         out = last;
+      } else if (mode === 'do_live') {
+        var ho1 = pickHandover('plan ' + text);
+        var ho2 = pickHandover(text);
+        this.emit({ type: 'handover', to: ho1.label + ' → ' + ho2.label, modelId: ho2.id, task: text.slice(0, 80) });
+        var dlPlan = [{ role: 'system', content: systemPrompt('do_live', 'sp_think', ctx) }].concat(past, [{ role: 'user', content: text }]);
+        var dlP = await this.loop('do_live', 'sp_think', dlPlan, 'Do Live · ' + ho1.label);
+        var dlWork = [{ role: 'system', content: systemPrompt('do_live', 'do_live', Object.assign({}, ctx, { plan: dlP.text, small: small })) }].concat(past, [{ role: 'user', content: text }]);
+        out = await this.loop('do_live', 'do_live', dlWork, 'Do Live · ' + ho2.label);
       } else {
         var ph = mode;
         var sm = [{ role: 'system', content: systemPrompt(mode, ph, Object.assign({}, ctx, { small: small })) }].concat(past, [{ role: 'user', content: text }]);
@@ -1090,7 +1130,7 @@
       if (e && e.name === 'AbortError') { this.emit({ type: 'stopped' }); return { text: '', ok: false, stopped: true }; }
       this.emit({ type: 'error', text: String(e.message || e) }); return { text: '', ok: false, error: String(e.message || e) };
     } finally { this.abort = null; }
-    if (!this._emittedFile && (mode === 'agent' || mode === 'special') && out && out.text) {
+    if (!this._emittedFile && (mode === 'agent' || mode === 'special' || mode === 'do_live') && out && out.text) {
       var autoFiles = inferDownloadFiles(text, out.text);
       for (var afi = 0; afi < autoFiles.length; afi++) {
         var af = autoFiles[afi];
@@ -1104,5 +1144,5 @@
 
   return { MODES: MODES, MODE_INFO: MODE_INFO, PHASE: PHASE, TOOLS: TOOLS, MODE_KINDS: MODE_KINDS, toolsFor: toolsFor, toolPrompt: toolPrompt, systemPrompt: systemPrompt,
     splitThink: splitThink, parseToolCall: parseToolCall, calc: calc, htmlToText: htmlToText, parseSearch: parseSearch, isPrivateHost: isPrivateHost,
-    normalizeUrl: normalizeUrl, cleanModelText: cleanModelText, splitMultiTasks: splitMultiTasks, listModels: listModels, complete: complete, setOptions: setOptions, options: OPTS, estTokens: estTokens, fitContext: fitContext, Session: Session, NEVER: NEVER };
+    SPS_CATALOG: SPS_CATALOG, spsMetaFor: spsMetaFor, pickHandover: pickHandover, normalizeUrl: normalizeUrl, cleanModelText: cleanModelText, splitMultiTasks: splitMultiTasks, listModels: listModels, complete: complete, setOptions: setOptions, options: OPTS, estTokens: estTokens, fitContext: fitContext, Session: Session, NEVER: NEVER };
 });

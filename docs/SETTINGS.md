@@ -1,4 +1,4 @@
-# Settings (419)
+# Settings (527)
 
 Status: **live** works at once · **restart** works after a restart · **guard** page protection injected at document start (next page load) · **ui** browser UI behaviour · **saved** stored, not enforced yet
 
@@ -696,3 +696,159 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Auto refresh enabled | `auto_refresh_enabled` | `false` | guard |
 | Auto refresh interval | `auto_refresh_interval` | `60` | guard |
 | Vpn conf | `vpn_conf` | `""` | live |
+
+## Chrome Parity Suite (108 features)
+
+
+### Tab Management
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Tab hover card preview images | `chrome_tab_hover_cards_images` | `true` | ui |
+| Show tab search button | `chrome_tab_search_button` | `true` | ui |
+| Auto-collapse inactive tab groups | `chrome_tab_group_auto_collapse` | `false` | ui |
+| Duplicate tab keeps group | `chrome_tab_duplicate_keep_group` | `true` | ui |
+| Open new links beside active tab | `chrome_tab_new_adjacent` | `true` | ui |
+| Switch to last active tab on close | `chrome_tab_switch_last_active` | `false` | ui |
+| Tab close button position | `chrome_tab_close_btn_side` | `right` | ui |
+| Keep pinned tabs awake | `chrome_tab_keep_pinned_awake` | `true` | ui |
+| Show RAM usage on tab hover | `chrome_tab_memory_in_hover` | `true` | ui |
+| Auto-scroll tab strip to active tab | `chrome_tab_scroll_to_active` | `true` | ui |
+| Mute new tabs by default | `chrome_tab_mute_site_default` | `false` | ui |
+| Drag tab to screen edge for split view | `chrome_tab_split_drag_edge` | `true` | ui |
+| Show saved tab groups on bookmarks bar | `chrome_tab_group_save_bar` | `true` | ui |
+| Show count badge on tab stacks | `chrome_tab_stack_badge` | `true` | ui |
+
+### Omnibox & Search
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Inline URL autocomplete | `chrome_omni_inline_autocomplete` | `true` | ui |
+| Show lock / Not secure badge | `chrome_omni_show_https_badge` | `true` | ui |
+| Show Copy Link icon in address bar | `chrome_omni_copy_link_btn` | `true` | ui |
+| Context menu 'Search with default engine' | `chrome_omni_search_selected_menu` | `true` | ui |
+| Highlight matching query in suggestions | `chrome_omni_highlight_query` | `true` | ui |
+| Show site favicons in suggestions | `chrome_omni_show_favicons` | `true` | ui |
+| Maximum omnibox suggestions | `chrome_omni_max_suggestions` | `8` | ui |
+| Simplify URL when unfocused | `chrome_omni_trim_path_blur` | `false` | ui |
+| Middle-click address bar to Paste & Go | `chrome_omni_middle_paste_go` | `true` | ui |
+| Instant currency conversion in omnibox | `chrome_omni_currency_calc` | `true` | ui |
+| Instant timezone conversion in omnibox | `chrome_omni_timezone_calc` | `true` | ui |
+| Switch to open tab suggestion | `chrome_omni_tab_switch_match` | `true` | ui |
+
+### Downloads & Files
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Double-click download to open when complete | `chrome_dl_double_click_auto_open` | `true` | ui |
+| Show downloads bubble on completion | `chrome_dl_bubble_on_complete` | `true` | ui |
+| Play subtle sound when download completes | `chrome_dl_finish_sound` | `false` | ui |
+| Keep download source URL metadata | `chrome_dl_preserve_referrer` | `true` | ui |
+| Warn before closing with active downloads | `chrome_dl_warn_exit_active` | `true` | ui |
+| Auto-rename duplicate filenames | `chrome_dl_auto_rename_dupes` | `true` | ui |
+| Show live download speed | `chrome_dl_speed_mbps` | `true` | ui |
+| Download PDFs instead of opening inline | `chrome_dl_pdf_external` | `false` | ui |
+| Offer to resume interrupted downloads | `chrome_dl_resume_on_start` | `false` | ui |
+| Show 'Show in folder' button | `chrome_dl_show_in_folder_btn` | `true` | ui |
+
+### Privacy & Security
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Run Safety Check on startup | `chrome_priv_safety_check_startup` | `true` | ui |
+| Send Global Privacy Control (GPC) header | `chrome_priv_gpc_header` | `true` | ui |
+| Third-party storage partitioning | `chrome_priv_partition_storage` | `true` | ui |
+| Bounce tracking mitigation | `chrome_priv_block_bounce_trackers` | `true` | ui |
+| HTTPS-First warning prompt | `chrome_priv_https_first_prompt` | `true` | ui |
+| Auto-revoke unused site permissions | `chrome_priv_auto_revoke_perms` | `true` | ui |
+| Block insecure mixed-content downloads | `chrome_priv_block_mixed_dl` | `true` | ui |
+| Copy clean link (strip tracking params) | `chrome_priv_copy_clean_link` | `true` | ui |
+| Block popups from sandboxed iframes | `chrome_priv_block_sandbox_popups` | `true` | ui |
+| Prompt before local network access | `chrome_priv_local_net_prompt` | `true` | ui |
+| Use quieter notification permission UI | `chrome_priv_quiet_notif_default` | `false` | ui |
+| Clear site data when last tab closes | `chrome_priv_clear_site_on_close` | `false` | ui |
+| Warn on reused or weak passwords | `chrome_priv_weak_pw_warning` | `true` | ui |
+| Disable hyperlink auditing (ping) | `chrome_priv_disable_hyperlink_audit` | `true` | ui |
+
+### Autofill & Passwords
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Enable passkey / WebAuthn prompts | `chrome_af_passkey_support` | `true` | ui |
+| Payment method autofill | `chrome_af_payment_methods` | `true` | ui |
+| IBAN / bank field autofill | `chrome_af_iban_support` | `false` | ui |
+| Require confirmation to export passwords | `chrome_af_pw_export_confirm` | `true` | ui |
+| Password vault auto-lock (minutes) | `chrome_af_vault_autolock_min` | `15` | ui |
+| Show reveal/hide password eye icon | `chrome_af_pw_reveal_toggle` | `true` | ui |
+| One-time code (OTP) clipboard helper | `chrome_af_otp_helper` | `true` | ui |
+| Show saved card nicknames | `chrome_af_card_nickname` | `true` | ui |
+| Always prompt for CVC verification | `chrome_af_cvc_prompt` | `true` | ui |
+| Autofill prediction hints | `chrome_af_field_tooltips` | `false` | ui |
+
+### Appearance & Accessibility
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Dock side panel on the right | `chrome_ui_side_panel_right` | `true` | ui |
+| Show Home button on toolbar | `chrome_ui_show_home_btn` | `true` | ui |
+| Show Reading Mode button in omnibox | `chrome_ui_reader_omnibox_btn` | `true` | ui |
+| Dynamic system accent color | `chrome_ui_dynamic_accent` | `false` | ui |
+| Modern thin overlay scrollbars | `chrome_ui_overlay_scrollbars` | `true` | ui |
+| Always underline links | `chrome_ui_force_underline_links` | `false` | ui |
+| Enable Live Caption bar | `chrome_ui_live_caption` | `false` | ui |
+| Enhanced keyboard focus rings | `chrome_ui_focus_ring_boost` | `false` | ui |
+| Show image alt-text tooltips | `chrome_ui_alt_text_tooltip` | `true` | ui |
+| Auto-hide zoom indicator | `chrome_ui_zoom_autohide` | `true` | ui |
+| Match scrollbars to dark mode | `chrome_ui_dark_scrollbars` | `true` | ui |
+| Compact bookmarks bar spacing | `chrome_ui_compact_bm_bar` | `false` | ui |
+| Smooth theme transition | `chrome_ui_smooth_theme_fade` | `true` | ui |
+| Crisp HiDPI vector icons | `chrome_ui_high_dpi_icons` | `true` | ui |
+
+### Media & PiP
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Global media controls button | `chrome_media_global_controls` | `true` | ui |
+| Auto Picture-in-Picture on tab switch | `chrome_media_auto_pip` | `true` | ui |
+| Hardware-accelerated video decode | `chrome_media_hw_decode` | `true` | ui |
+| Duck background tab audio | `chrome_media_audio_ducking` | `false` | ui |
+| Remember volume per site | `chrome_media_remember_vol` | `true` | ui |
+| Skip silent gaps in podcasts | `chrome_media_skip_silence` | `false` | ui |
+| Audio equalizer preset | `chrome_media_eq_preset` | `flat` | ui |
+| Hardware media key support | `chrome_media_lockscreen_keys` | `true` | ui |
+| Hide local IP with WebRTC mDNS | `chrome_media_webrtc_mdns` | `true` | ui |
+| Enable Cast / screen mirror option | `chrome_media_cast_prompt` | `true` | ui |
+
+### Performance & Battery
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Memory Saver aggressiveness | `chrome_perf_mem_saver_mode` | `balanced` | ui |
+| Energy Saver battery threshold (%) | `chrome_perf_energy_threshold` | `20` | ui |
+| Page preloading mode | `chrome_perf_preload_mode` | `standard` | ui |
+| Lazy-load offscreen iframes | `chrome_perf_lazy_iframes` | `true` | ui |
+| Throttle background tab timers | `chrome_perf_throttle_bg_timers` | `true` | ui |
+| Persistent GPU shader cache | `chrome_perf_gpu_shader_cache` | `true` | ui |
+| Auto-discard crashed background tabs | `chrome_perf_discard_crashed` | `true` | ui |
+| Show mini FPS / RAM overlay | `chrome_perf_hud_overlay` | `false` | ui |
+| Pause heavy background canvas loops | `chrome_perf_pause_bg_canvas` | `true` | ui |
+| Adaptive slow-network hints | `chrome_perf_net_hint` | `true` | ui |
+| Pre-warm new tab assets | `chrome_perf_startup_prewarm` | `true` | ui |
+| Max renderer processes (0 = auto) | `chrome_perf_renderer_limit` | `0` | ui |
+
+### Developer Tools
+
+| Setting | Key | Default | Status |
+|---|---|---|---|
+| Open DevTools on new tabs | `chrome_dev_auto_open_newtab` | `false` | ui |
+| Preserve network log across navigations | `chrome_dev_preserve_netlog` | `false` | ui |
+| Disable cache while DevTools is open | `chrome_dev_disable_cache` | `false` | ui |
+| Show pixel rulers on Inspect | `chrome_dev_show_rulers` | `false` | ui |
+| Enable JS/CSS source maps | `chrome_dev_sourcemaps` | `true` | ui |
+| Quick 'Copy CSS selector' helper | `chrome_dev_copy_selector` | `true` | ui |
+| Built-in JSON pretty-print viewer | `chrome_dev_json_pretty` | `true` | ui |
+| Sanitize cookies in HAR exports | `chrome_dev_har_sanitize` | `true` | ui |
+| Show timestamps in Console | `chrome_dev_console_timestamps` | `false` | ui |
+| Emulate prefers-color-scheme | `chrome_dev_emulate_scheme` | `auto` | ui |
+| Toggle live page edit (designMode) | `chrome_dev_design_mode` | `false` | ui |
+| Notify on uncaught JS page errors | `chrome_dev_auto_error_open` | `false` | ui |

@@ -167,6 +167,10 @@ for cid, ctitle, subs in CATS:
     order = [k for st, ks in subs for k in ks]
     items.sort(key=lambda i: (order.index(i["k"]) if i["k"] in order else 9999, i["k"]))
     if items: out.append({"id": cid, "title": ctitle, "items": items})
+cp_path = os.path.join(ROOT, "tools", "chrome_parity_settings.json")
+if os.path.exists(cp_path):
+    for cp_cat in json.load(open(cp_path, encoding="utf-8")):
+        out.append(cp_cat)
 total = sum(len(c["items"]) for c in out)
 for c in out:
     for i in c["items"]:

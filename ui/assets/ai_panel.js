@@ -449,6 +449,13 @@
       });
     });
   }
+  var acceptedLicenses = {};
+  try { w.sps.send('storeGet', { key: 'ai_licenses' }).then(function (v) { if (v && typeof v === 'object') acceptedLicenses = v; }).catch(function () {}); } catch (eLic) {}
+  function acceptLicense(id) {
+    acceptedLicenses[id] = Date.now();
+    store('ai_licenses', acceptedLicenses);
+  }
+  function isLicenseAccepted(id) { return !!acceptedLicenses[id]; }
   var instTimer = null;
   function pollInst() {
     clearTimeout(instTimer);
@@ -529,7 +536,7 @@
       var has = function (v) { return v === 'X' || i.found.some(function (f) { return 'L:' + f.file === v; }); };
       if (!want || !has(want)) want = i.server.running && i.server.file ? 'L:' + i.server.file : (i.found.length ? 'L:' + i.found[0].file : 'X');   /* a downloaded model is chosen by default */
       state.sel = want;
-      i.found.forEach(function (f) { opts += '<option value="L:' + esc(f.file) + '"' + (want === 'L:' + f.file ? ' selected' : '') + '>' + esc(f.file) + ' (' + f.roles.join('/') + ')</option>'; });
+      i.found.forEach(function (f) { var sm = SPSAI.spsMetaFor ? SPSAI.spsMetaFor(f.file) : null; var nm = sm ? (sm.spsName + ' · ' + sm.role) : (f.file + ' (' + f.roles.join('/') + ')'); opts += '<option value="L:' + esc(f.file) + '"' + (want === 'L:' + f.file ? ' selected' : '') + '>' + esc(nm) + '</option>'; });
       opts += '<option value="X"' + (want === 'X' ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
     }
     $('aimodel').innerHTML = opts;
@@ -569,16 +576,66 @@
         (inst.active ? '<span class="mut" style="font-size:12px">Installing…</span>' : '<button class="primary" id="aimodinst">Install llama.cpp</button>')) +
       '</div>' + (inst.active ? '<div class="mut" style="margin-top:4px;font-size:12px">' + esc(inst.log || 'Downloading…') + '</div>' : '') +
       (!i.binary && inst.error && !inst.active ? '<div style="color:#d33;margin-top:4px;font-size:12px">' + esc(inst.error) + '</div>' : '') + '</div>';
-    c.innerHTML = engBox + '<div class="card"><b>2. Local Models (.gguf)</b>' + i.catalog.map(function (m) {
-      var busy = d.active && d.file === m.file, pct = busy && d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : 0, btn;
-      if (m.installed) btn = '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete the downloaded file">Remove</button>';
-      else if (busy) btn = '<button class="ghost" data-cancel="1">Cancel</button>';
-      else btn = '<button class="primary" data-dl="' + esc(m.file) + '"' + (d.active ? ' disabled' : '') + '>Download</button>';
-      return '<div style="margin:8px 0"><b>' + esc(m.label) + '</b> <span class="mut">· ' + esc(m.desc) + ' · needs about ' + fmtMB(m.ram * 1048576) + ' RAM</span><div style="margin-top:4px">' + btn +
-        (busy ? ' <span class="mut">' + (d.total > 0 ? pct + '% · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : fmtMB(d.got)) + '</span><div style="height:4px;background:rgba(128,128,128,.25);border-radius:2px;margin-top:4px"><div style="height:4px;width:' + pct + '%;background:var(--accent,#4a8cff);border-radius:2px"></div></div>' : '') + '</div></div>';
-    }).join('') + '<div class="mut" style="margin-top:6px">Models come from the official Hugging Face addresses over https and are saved in <code>' + esc(i.dirs[1]) + '</code>. ' + (i.binary ? '' : 'The local engine <code>llama-server</code> is not installed yet at <code>' + esc(i.binaryPath) + '</code>.') + (d.error && !d.active && d.error !== 'cancelled' ? ' <span style="color:#d33">' + esc(d.error) + '</span>' : '') + '</div></div>';
+    var safetyBox = '<div class="card" style="margin-bottom:8px;background:#faf9f5;border-color:#d9d4c5;font-size:12px">' +
+      '<b>Safe Do Live Guardrails</b> — All SPS AI models run locally with human confirmation for destructive actions, instant <b>Stop / Esc</b> emergency halt, and no unaudited OS wrappers. For full desktop control, use a non-Admin Windows account.</div>';
+    var installedByFile = {};
+    (i.catalog || []).forEach(function (m) { installedByFile[String(m.file || '').toLowerCase()] = !!m.installed; });
+    var cards = (SPSAI.SPS_CATALOG || []).map(function (m) {
+      var instOk = !!installedByFile[String(m.file || '').toLowerCase()];
+      var busy = d.active && d.file === m.file;
+      var pct = busy && d.total > 0 ? Math.min(100, Math.round(d.got * 100 / d.total)) : 0;
+      var licOk = isLicenseAccepted(m.id);
+      var btn = '';
+      if (instOk) {
+        btn = '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete model file">Remove</button>';
+      } else if (busy) {
+        btn = '<button class="ghost" data-cancel="1">Cancel</button>';
+      } else if (!m.external) {
+        btn = '<button class="primary" data-dl="' + esc(m.file) + '" data-mid="' + esc(m.id) + '"' + (d.active || !licOk ? ' disabled' : '') + '>Download from Hugging Face</button>';
+      } else {
+        btn = '<button class="primary" data-hfopen="' + esc(m.hfUrl) + '" data-mid="' + esc(m.id) + '"' + (!licOk ? ' disabled' : '') + '>Open on Hugging Face</button> ' +
+              '<button class="ghost" data-hfcopy="' + esc(m.hfUrl) + '"' + (!licOk ? ' disabled' : '') + '>Copy link</button>';
+      }
+      return '<div class="card" style="margin:8px 0;padding:10px 12px">' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>' + esc(m.spsName) + '</b>' +
+        '<span class="ai-badge ok">' + esc(m.role) + '</span>' +
+        '<span class="mut" style="font-size:11px;margin-left:auto">~' + fmtMB(m.ram * 1048576) + ' RAM</span></div>' +
+        '<div class="mut" style="font-size:12px;margin:4px 0">' + esc(m.base) + ' · ' + esc(m.desc) + '</div>' +
+        '<label style="display:flex;align-items:center;gap:6px;font-size:11.5px;margin:6px 0;cursor:pointer">' +
+        '<input type="checkbox" data-lic="' + esc(m.id) + '"' + (licOk ? ' checked' : '') + '>' +
+        '<span>I accept the <a href="#" data-open="' + esc(m.licenseUrl) + '">' + esc(m.license) + '</a> license terms</span></label>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">' + btn +
+        (busy ? ' <span class="mut">' + (d.total > 0 ? pct + '% · ' + fmtMB(d.got) + ' / ' + fmtMB(d.total) : fmtMB(d.got)) + '</span>' : '') + '</div>' +
+        (busy ? '<div style="height:4px;background:rgba(128,128,128,.25);border-radius:2px;margin-top:6px"><div style="height:4px;width:' + pct + '%;background:var(--accent,#c96442);border-radius:2px"></div></div>' : '') +
+        '</div>';
+    }).join('');
+    c.innerHTML = engBox + safetyBox + '<div style="font-weight:600;font-size:12.5px;margin:8px 0 4px">2. SPS AI Models (Hugging Face)</div>' + cards +
+      '<div class="mut" style="margin-top:6px;font-size:11.5px">Models are downloaded from official Hugging Face repos and saved in <code>' + esc(i.dirs[1]) + '</code>. ' +
+      (d.error && !d.active && d.error !== 'cancelled' ? '<span style="color:#d33">' + esc(d.error) + '</span>' : '') + '</div>';
     var mi = $('aimodinst'); if (mi) mi.onclick = function () { startEngineInstall(); };
-    c.querySelectorAll('[data-dl]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('Downloading…'); logAct('Started downloading ' + b.dataset.dl); refreshInfo(pollDl); } }); }; });
+    c.querySelectorAll('[data-lic]').forEach(function (cb) {
+      cb.onchange = function () {
+        if (cb.checked) acceptLicense(cb.dataset.lic);
+        else { delete acceptedLicenses[cb.dataset.lic]; store('ai_licenses', acceptedLicenses); }
+        drawModels();
+      };
+    });
+    c.querySelectorAll('[data-open]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); w.sps.send('openUrl', { url: a.dataset.open }); }; });
+    c.querySelectorAll('[data-hfopen]').forEach(function (b) {
+      b.onclick = function () {
+        if (!isLicenseAccepted(b.dataset.mid)) { S.toast('Please accept the license terms first'); return; }
+        w.sps.send('openUrl', { url: b.dataset.hfopen });
+      };
+    });
+    c.querySelectorAll('[data-hfcopy]').forEach(function (b) {
+      b.onclick = function () { if (navigator.clipboard) { navigator.clipboard.writeText(b.dataset.hfcopy); S.toast('Hugging Face link copied'); } };
+    });
+    c.querySelectorAll('[data-dl]').forEach(function (b) {
+      b.onclick = function () {
+        if (!isLicenseAccepted(b.dataset.mid)) { S.toast('Please accept the license terms first'); return; }
+        w.sps.send('aiDownload', { file: b.dataset.dl }).then(function (r) { if (r && r.error) S.toast(r.error); else { S.toast('Downloading…'); logAct('Started downloading ' + b.dataset.dl); refreshInfo(pollDl); } });
+      };
+    });
     c.querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownloadCancel').then(function () { refreshInfo(); }); }; });
     c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { dlg('Delete this model file from your computer?').then(function (yes) { if (!yes) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { logAct('Deleted model ' + b.dataset.rm); refreshInfo(); }); }); }; });
     c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { $('aimodel').value = 'L:' + b.dataset.use; S.session = null; state.view = 'chat'; applyView(); S.toast('Model selected'); }; });
@@ -645,6 +702,7 @@
       },
       event: function (e) {
         if (e.type === 'phase') m.phase = e.label;
+        else if (e.type === 'handover') { m.steps.push({ name: 'handover', label: 'Auto-handover: ' + e.to, status: 'ok', args: (e.task || '').slice(0, 60) }); logAct('Handover -> ' + e.to); }
         else if (e.type === 'delta') { m.think = e.split.think; m.text = e.split.answer; }
         else if (e.type === 'taskPlan') {
           m.taskPlan = { file: e.file, tasks: e.tasks || [], deleted: false };
@@ -709,7 +767,7 @@
   }
   function mount(main, deps) {
     S = deps; S.session = null; state.view = 'chat';
-    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative;z-index:70}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);color:var(--fg);white-space:nowrap}.aibar button{min-width:32px;height:32px;color:var(--fg)!important;background:var(--hover)!important;border:1px solid var(--line)!important;border-radius:10px;cursor:pointer;font-size:16px}.aimenu{position:absolute;right:0;top:38px;z-index:60;min-width:230px;background:var(--card)!important;color:var(--fg)!important;opacity:1!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{height:auto!important;min-height:34px;line-height:1.35!important;box-shadow:none!important;border:0!important;display:block;width:100%;text-align:left;border:0;background:transparent!important;color:var(--fg)!important;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px;opacity:1!important}.aimi:hover{background:var(--hover)!important}.aichat.on{outline:2px solid var(--acc,#4a8cff)}    .aisug{display:block;width:100%;text-align:left;margin:6px 0}' + '.aiview,.aiview main.claude{--bg:#faf9f5;--bar:#faf9f5;--fg:#29261e;--mut:#6f6b60;--line:#e6e2d6;--hover:#f0eee6;--card:#ffffff;--surface:#ffffff;--acc:#c96442;--acc-soft:#f6e8e1;--acc-fg:#fff;--shadow:0 6px 24px rgba(60,50,30,.12);color-scheme:light}body.aiview{background:#faf9f5;color:#29261e}body.aiview header{background:#faf9f5;color:#29261e;border-color:#e6e2d6}body.aiview nav{background:#faf9f5;border-color:#e6e2d6}main.claude{background:#faf9f5;color:#29261e;font-family:"Segoe UI",system-ui,sans-serif}\nmain.claude .aimodes{grid-template-columns:repeat(4,1fr);gap:4px;background:#f0eee6;border-radius:12px;padding:3px}main.claude .aimode{height:30px;border:0;border-radius:9px;background:transparent;font-size:12px;color:#6f6b60;gap:4px}main.claude .aimode.on{background:#fff;color:#29261e;box-shadow:0 1px 3px rgba(60,50,30,.15)}\nmain.claude .msg{border:0;padding:0}main.claude .msg.u{background:#f0eee6;border-radius:16px;padding:9px 14px;margin:14px 0 8px 34px}main.claude .msg.a{background:transparent;margin:6px 0 14px;padding:2px 2px;font-family:Georgia,"Times New Roman",serif;font-size:15.5px;line-height:1.7;color:#29261e}\nmain.claude .aitxt{white-space:pre-wrap}main.claude .aic{background:#f0eee6;border:1px solid #e6e2d6}main.claude .aistep{border-left-color:#d9d4c5;background:#fff;border-radius:6px;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aiph{color:#c96442;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aith{font-family:"Segoe UI",system-ui,sans-serif}\n.aigreet{text-align:center;padding:34px 10px 26px}.aispark{width:44px;height:44px;object-fit:contain}.aihi{font:500 24px Georgia,"Times New Roman",serif;margin:6px 0 4px;color:#29261e}\n.aicomp{background:#fff;border:1px solid #e6e2d6;border-radius:20px;padding:10px 12px 8px;box-shadow:0 2px 12px rgba(60,50,30,.08);margin-top:8px}.aicomp:focus-within{border-color:#c96442;box-shadow:0 2px 14px rgba(201,100,66,.18)}\n.aicomp textarea{border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;resize:none;width:100%;min-height:52px;max-height:200px;font:inherit;font-size:14.5px;color:#29261e!important;padding:2px}.aitools{display:flex;align-items:flex-end;gap:8px}#aichips{flex:1;display:flex;flex-wrap:wrap;gap:5px}\n.aichip{height:26px;padding:0 9px;border-radius:13px;border:1px solid #e6e2d6;background:#fff;color:#6f6b60;font:600 11.5px "Segoe UI",system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:4px;opacity:.75}.aichip:hover{background:#f0eee6}.aichip.on{background:#f6e8e1;color:#a94d2f;border-color:#e8c6b8;opacity:1}\nmain.claude #aisend{height:34px;min-width:68px;border-radius:17px;background:#c96442;color:#fff;border:0;font-weight:600;cursor:pointer;padding:0 16px}main.claude #aisend:hover{background:#b5573a}main.claude .aibar button,main.claude .airow button{background:#fff!important;border-color:#e6e2d6!important}main.claude select{background:#fff;color:#29261e;border:1px solid #e6e2d6;border-radius:10px}main.claude .card{background:#fff;border-color:#e6e2d6}' +
+    if (!$('aistyle')) { var st = document.createElement('style'); st.id = 'aistyle'; st.textContent = '.aibar{display:flex;align-items:center;gap:6px;margin-bottom:8px;position:relative;z-index:70}.aibar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}.aibar .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--hover);color:var(--fg);white-space:nowrap}.aibar button{min-width:32px;height:32px;color:var(--fg)!important;background:var(--hover)!important;border:1px solid var(--line)!important;border-radius:10px;cursor:pointer;font-size:16px}.aimenu{position:absolute;right:0;top:38px;z-index:60;min-width:230px;background:var(--card)!important;color:var(--fg)!important;opacity:1!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px}.aimenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.aimi{height:auto!important;min-height:34px;line-height:1.35!important;box-shadow:none!important;border:0!important;display:block;width:100%;text-align:left;border:0;background:transparent!important;color:var(--fg)!important;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px;opacity:1!important}.aimi:hover{background:var(--hover)!important}.aichat.on{outline:2px solid var(--acc,#4a8cff)}    .aisug{display:block;width:100%;text-align:left;margin:6px 0}' + '.aiview,.aiview main.claude{--bg:#faf9f5;--bar:#faf9f5;--fg:#29261e;--mut:#6f6b60;--line:#e6e2d6;--hover:#f0eee6;--card:#ffffff;--surface:#ffffff;--acc:#c96442;--acc-soft:#f6e8e1;--acc-fg:#fff;--shadow:0 6px 24px rgba(60,50,30,.12);color-scheme:light}body.aiview{background:#faf9f5;color:#29261e}body.aiview header{background:#faf9f5;color:#29261e;border-color:#e6e2d6}body.aiview nav{background:#faf9f5;border-color:#e6e2d6}main.claude{background:#faf9f5;color:#29261e;font-family:"Segoe UI",system-ui,sans-serif}\nmain.claude .aimodes{grid-template-columns:repeat(5,1fr);gap:4px;background:#f0eee6;border-radius:12px;padding:3px}main.claude .aimode{height:30px;border:0;border-radius:9px;background:transparent;font-size:12px;color:#6f6b60;gap:4px}main.claude .aimode.on{background:#fff;color:#29261e;box-shadow:0 1px 3px rgba(60,50,30,.15)}\nmain.claude .msg{border:0;padding:0}main.claude .msg.u{background:#f0eee6;border-radius:16px;padding:9px 14px;margin:14px 0 8px 34px}main.claude .msg.a{background:transparent;margin:6px 0 14px;padding:2px 2px;font-family:Georgia,"Times New Roman",serif;font-size:15.5px;line-height:1.7;color:#29261e}\nmain.claude .aitxt{white-space:pre-wrap}main.claude .aic{background:#f0eee6;border:1px solid #e6e2d6}main.claude .aistep{border-left-color:#d9d4c5;background:#fff;border-radius:6px;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aiph{color:#c96442;font-family:"Segoe UI",system-ui,sans-serif}main.claude .aith{font-family:"Segoe UI",system-ui,sans-serif}\n.aigreet{text-align:center;padding:34px 10px 26px}.aispark{width:44px;height:44px;object-fit:contain}.aihi{font:500 24px Georgia,"Times New Roman",serif;margin:6px 0 4px;color:#29261e}\n.aicomp{background:#fff;border:1px solid #e6e2d6;border-radius:20px;padding:10px 12px 8px;box-shadow:0 2px 12px rgba(60,50,30,.08);margin-top:8px}.aicomp:focus-within{border-color:#c96442;box-shadow:0 2px 14px rgba(201,100,66,.18)}\n.aicomp textarea{border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;resize:none;width:100%;min-height:52px;max-height:200px;font:inherit;font-size:14.5px;color:#29261e!important;padding:2px}.aitools{display:flex;align-items:flex-end;gap:8px}#aichips{flex:1;display:flex;flex-wrap:wrap;gap:5px}\n.aichip{height:26px;padding:0 9px;border-radius:13px;border:1px solid #e6e2d6;background:#fff;color:#6f6b60;font:600 11.5px "Segoe UI",system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:4px;opacity:.75}.aichip:hover{background:#f0eee6}.aichip.on{background:#f6e8e1;color:#a94d2f;border-color:#e8c6b8;opacity:1}\nmain.claude #aisend{height:34px;min-width:68px;border-radius:17px;background:#c96442;color:#fff;border:0;font-weight:600;cursor:pointer;padding:0 16px}main.claude #aisend:hover{background:#b5573a}main.claude .aibar button,main.claude .airow button{background:#fff!important;border-color:#e6e2d6!important}main.claude select{background:#fff;color:#29261e;border:1px solid #e6e2d6;border-radius:10px}main.claude .card{background:#fff;border-color:#e6e2d6}' +
       '.aidots{display:inline-flex;align-items:center;gap:5px;padding:8px 4px}.aidots span{width:8px;height:8px;border-radius:50%;background:var(--acc,#c96442);animation:aidance 1.1s ease-in-out infinite}.aidots span:nth-child(2){animation-delay:.16s}.aidots span:nth-child(3){animation-delay:.32s}@keyframes aidance{0%,80%,100%{transform:translateY(0);opacity:.38}40%{transform:translateY(-6px);opacity:1}}' +
       '.ai-tl{margin:8px 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card,#fff);font:12.5px/1.45 "Segoe UI",system-ui,sans-serif}.ai-tl-item{margin:2px 0;padding:3px 2px;border-radius:6px}.ai-tl-item summary{display:flex;align-items:center;gap:7px;cursor:pointer;list-style:none}.ai-tl-item summary::-webkit-details-marker{display:none}.ai-tl-item summary:hover{background:var(--hover);border-radius:6px}.ai-tl-txt{font-weight:500;color:var(--fg);white-space:nowrap}.ai-tl-arg{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-size:11.5px}.ai-tl-pre{margin:4px 0 2px 22px;padding:6px 8px;border-radius:8px;background:var(--hover);color:var(--fg);font-size:11.5px;max-height:180px;overflow:auto;white-space:pre-wrap}.ai-ic{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex:none;font-size:11px;font-weight:700}.ai-ic.ok{color:#157f3b}.ai-ic.bad{color:#c62828}.ai-ic.spin{border:2px solid var(--line);border-top-color:var(--acc,#c96442);border-radius:50%;width:13px;height:13px;animation:aisp .75s linear infinite}@keyframes aisp{to{transform:rotate(360deg)}}.ai-tl-foot{display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:11.5px;color:var(--mut)}.ai-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-weight:600;font-size:11px}.ai-badge.ok{background:rgba(21,127,59,.12);color:#157f3b}.ai-badge.bad{background:rgba(198,40,40,.12);color:#c62828}' +
       '.aicursor{display:inline-block;width:2px;height:15px;background:var(--acc,#c96442);margin-left:3px;vertical-align:text-bottom;animation:aicur .8s steps(2) infinite}@keyframes aicur{0%{opacity:1}100%{opacity:0}}' +

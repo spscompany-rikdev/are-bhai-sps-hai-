@@ -1,0 +1,1286 @@
+[
+  {
+    "id": "chrome_parity",
+    "title": "Chrome Parity Suite (108 features)",
+    "items": [
+      {
+        "k": "chrome_tab_hover_cards_images",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Tab hover card preview images",
+        "s": "ui",
+        "h": "Show live page thumbnail preview inside tab hover cards.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_search_button",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Show tab search button",
+        "s": "ui",
+        "h": "Display quick tab-search dropdown button in the tab strip (Ctrl+Shift+A).",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_group_auto_collapse",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Tab Management",
+        "l": "Auto-collapse inactive tab groups",
+        "s": "ui",
+        "h": "Automatically fold tab groups when switching to a tab outside the group.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_duplicate_keep_group",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Duplicate tab keeps group",
+        "s": "ui",
+        "h": "Keep duplicated tabs inside the same named tab group.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_new_adjacent",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Open new links beside active tab",
+        "s": "ui",
+        "h": "Place newly opened tabs immediately to the right of the current tab.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_switch_last_active",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Tab Management",
+        "l": "Switch to last active tab on close",
+        "s": "ui",
+        "h": "Return focus to the previously viewed tab when closing the current tab.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_close_btn_side",
+        "py": "",
+        "t": "str",
+        "d": "right",
+        "sub": "Tab Management",
+        "l": "Tab close button position",
+        "s": "ui",
+        "h": "Place tab close (×) buttons on the right or left edge of each tab.",
+        "o": [
+          [
+            "right",
+            "Right"
+          ],
+          [
+            "left",
+            "Left"
+          ]
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_keep_pinned_awake",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Keep pinned tabs awake",
+        "s": "ui",
+        "h": "Prevent Memory Saver from discarding pinned tabs.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_memory_in_hover",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Show RAM usage on tab hover",
+        "s": "ui",
+        "h": "Display approximate memory usage inside each tab's hover preview card.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_scroll_to_active",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Auto-scroll tab strip to active tab",
+        "s": "ui",
+        "h": "Keep the selected tab scrolled into view when many tabs are open.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_mute_site_default",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Tab Management",
+        "l": "Mute new tabs by default",
+        "s": "ui",
+        "h": "Silence audio on newly opened tabs until unmuted manually.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_split_drag_edge",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Drag tab to screen edge for split view",
+        "s": "ui",
+        "h": "Enable split-view snapping when dragging tabs to the left or right edge.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_group_save_bar",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Show saved tab groups on bookmarks bar",
+        "s": "ui",
+        "h": "Pin saved tab groups as clickable chips on the bookmarks bar.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_tab_stack_badge",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Tab Management",
+        "l": "Show count badge on tab stacks",
+        "s": "ui",
+        "h": "Display the number of tabs inside each collapsed tab group.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_inline_autocomplete",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Inline URL autocomplete",
+        "s": "ui",
+        "h": "Autocomplete known domain names directly inside the address bar as you type.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_show_https_badge",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Show lock / Not secure badge",
+        "s": "ui",
+        "h": "Display a clear security status chip inside the address bar.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_copy_link_btn",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Show Copy Link icon in address bar",
+        "s": "ui",
+        "h": "Quick one-click copy URL icon inside the omnibox.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_search_selected_menu",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Context menu 'Search with default engine'",
+        "s": "ui",
+        "h": "Search highlighted text directly in a new tab from the right-click menu.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_highlight_query",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Highlight matching query in suggestions",
+        "s": "ui",
+        "h": "Bold matching terms inside address bar suggestions.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_show_favicons",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Show site favicons in suggestions",
+        "s": "ui",
+        "h": "Display website icons next to history, bookmark, and search rows.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_max_suggestions",
+        "py": "",
+        "t": "int",
+        "d": 8,
+        "sub": "Omnibox & Search",
+        "l": "Maximum omnibox suggestions",
+        "s": "ui",
+        "h": "Limit how many suggestion rows appear in the address bar dropdown (4–16).",
+        "r": [
+          4,
+          16
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_trim_path_blur",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Omnibox & Search",
+        "l": "Simplify URL when unfocused",
+        "s": "ui",
+        "h": "Show clean domain when the address bar is not focused; show full URL on click.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_middle_paste_go",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Middle-click address bar to Paste & Go",
+        "s": "ui",
+        "h": "Paste clipboard contents and navigate immediately on middle-click.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_currency_calc",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Instant currency conversion in omnibox",
+        "s": "ui",
+        "h": "Show quick currency conversion hints while typing in the address bar.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_timezone_calc",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Instant timezone conversion in omnibox",
+        "s": "ui",
+        "h": "Convert times across world cities directly inside the address bar.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_omni_tab_switch_match",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Omnibox & Search",
+        "l": "Switch to open tab suggestion",
+        "s": "ui",
+        "h": "Offer 'Switch to this tab' when typing a URL that is already open.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_double_click_auto_open",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Downloads & Files",
+        "l": "Double-click download to open when complete",
+        "s": "ui",
+        "h": "Toggle Chrome-style 'Opening when complete…' by double-clicking an active download.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_bubble_on_complete",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Downloads & Files",
+        "l": "Show downloads bubble on completion",
+        "s": "ui",
+        "h": "Automatically surface the toolbar Downloads dropdown when a file finishes.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_finish_sound",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Downloads & Files",
+        "l": "Play subtle sound when download completes",
+        "s": "ui",
+        "h": "Play a soft chime when a file finishes downloading.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_preserve_referrer",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Downloads & Files",
+        "l": "Keep download source URL metadata",
+        "s": "ui",
+        "h": "Store the originating page URL for reference in the Downloads manager.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_warn_exit_active",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Downloads & Files",
+        "l": "Warn before closing with active downloads",
+        "s": "ui",
+        "h": "Prompt before exiting the browser if files are still downloading.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_auto_rename_dupes",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Downloads & Files",
+        "l": "Auto-rename duplicate filenames",
+        "s": "ui",
+        "h": "Append (1), (2), etc. automatically instead of overwriting existing files.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_speed_mbps",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Downloads & Files",
+        "l": "Show live download speed",
+        "s": "ui",
+        "h": "Display transfer speed and ETA in the Downloads dropdown and manager.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_pdf_external",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Downloads & Files",
+        "l": "Download PDFs instead of opening inline",
+        "s": "ui",
+        "h": "Save PDF files directly to your Downloads folder instead of previewing.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_resume_on_start",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Downloads & Files",
+        "l": "Offer to resume interrupted downloads",
+        "s": "ui",
+        "h": "Show a retry prompt for interrupted downloads after restarting.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dl_show_in_folder_btn",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Downloads & Files",
+        "l": "Show 'Show in folder' button",
+        "s": "ui",
+        "h": "Keep the quick folder reveal icon on every completed download card.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_safety_check_startup",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Run Safety Check on startup",
+        "s": "ui",
+        "h": "Check saved settings, extensions, and update status in the background.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_gpc_header",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Send Global Privacy Control (GPC) header",
+        "s": "ui",
+        "h": "Request that websites do not sell or share your personal data.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_partition_storage",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Third-party storage partitioning",
+        "s": "ui",
+        "h": "Isolate localStorage, IndexedDB, and caches per top-level site.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_block_bounce_trackers",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Bounce tracking mitigation",
+        "s": "ui",
+        "h": "Clear state for redirect-only tracker domains automatically.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_https_first_prompt",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "HTTPS-First warning prompt",
+        "s": "ui",
+        "h": "Ask before loading unencrypted HTTP websites.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_auto_revoke_perms",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Auto-revoke unused site permissions",
+        "s": "ui",
+        "h": "Remove camera, mic, or location permissions for sites not visited in 60 days.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_block_mixed_dl",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Block insecure mixed-content downloads",
+        "s": "ui",
+        "h": "Warn or block HTTP file downloads initiated from HTTPS pages.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_copy_clean_link",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Copy clean link (strip tracking params)",
+        "s": "ui",
+        "h": "Offer 'Copy clean link' without utm_*, fbclid, or gclid trackers.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_block_sandbox_popups",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Block popups from sandboxed iframes",
+        "s": "ui",
+        "h": "Prevent embedded third-party frames from spawning popup windows.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_local_net_prompt",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Prompt before local network access",
+        "s": "ui",
+        "h": "Require permission before public sites connect to LAN/localhost devices.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_quiet_notif_default",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Privacy & Security",
+        "l": "Use quieter notification permission UI",
+        "s": "ui",
+        "h": "Collapse intrusive notification permission prompts into an omnibox icon.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_clear_site_on_close",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Privacy & Security",
+        "l": "Clear site data when last tab closes",
+        "s": "ui",
+        "h": "Automatically wipe cookies and storage for sites listed in your rule list.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_weak_pw_warning",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Warn on reused or weak passwords",
+        "s": "ui",
+        "h": "Highlight weak or duplicated entries inside the Password Manager.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_priv_disable_hyperlink_audit",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Privacy & Security",
+        "l": "Disable hyperlink auditing (ping)",
+        "s": "ui",
+        "h": "Strip `<a ping>` background beacon tracking on link clicks.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_passkey_support",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Autofill & Passwords",
+        "l": "Enable passkey / WebAuthn prompts",
+        "s": "ui",
+        "h": "Allow passwordless sign-in with platform passkeys where supported.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_payment_methods",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Autofill & Passwords",
+        "l": "Payment method autofill",
+        "s": "ui",
+        "h": "Offer to fill saved payment method details on checkout forms.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_iban_support",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Autofill & Passwords",
+        "l": "IBAN / bank field autofill",
+        "s": "ui",
+        "h": "Recognize and offer autofill for IBAN fields (disabled by default for safety).",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_pw_export_confirm",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Autofill & Passwords",
+        "l": "Require confirmation to export passwords",
+        "s": "ui",
+        "h": "Show a security confirmation dialog before exporting saved credentials.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_vault_autolock_min",
+        "py": "",
+        "t": "int",
+        "d": 15,
+        "sub": "Autofill & Passwords",
+        "l": "Password vault auto-lock (minutes)",
+        "s": "ui",
+        "h": "Automatically re-lock the password vault after inactivity (0 = never).",
+        "r": [
+          0,
+          240
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_pw_reveal_toggle",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Autofill & Passwords",
+        "l": "Show reveal/hide password eye icon",
+        "s": "ui",
+        "h": "Allow toggling password visibility on login forms.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_otp_helper",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Autofill & Passwords",
+        "l": "One-time code (OTP) clipboard helper",
+        "s": "ui",
+        "h": "Detect copied 6-digit verification codes and offer one-click paste.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_card_nickname",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Autofill & Passwords",
+        "l": "Show saved card nicknames",
+        "s": "ui",
+        "h": "Display custom card nicknames in the autofill popup.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_cvc_prompt",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Autofill & Passwords",
+        "l": "Always prompt for CVC verification",
+        "s": "ui",
+        "h": "Never store raw CVC/CVV codes permanently in local autofill data.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_af_field_tooltips",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Autofill & Passwords",
+        "l": "Autofill prediction hints",
+        "s": "ui",
+        "h": "Display subtle labels showing detected field types on forms.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_side_panel_right",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Dock side panel on the right",
+        "s": "ui",
+        "h": "Place the AI, Downloads, Bookmarks, and Lab side panel on the right edge.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_show_home_btn",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Show Home button on toolbar",
+        "s": "ui",
+        "h": "Keep the Home button visible beside Reload.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_reader_omnibox_btn",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Show Reading Mode button in omnibox",
+        "s": "ui",
+        "h": "Display a quick Reader View toggle on article pages.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_dynamic_accent",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Appearance & Accessibility",
+        "l": "Dynamic system accent color",
+        "s": "ui",
+        "h": "Match browser buttons and active tabs to your OS accent color.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_overlay_scrollbars",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Modern thin overlay scrollbars",
+        "s": "ui",
+        "h": "Use slim rounded scrollbars matching Chrome Material styling.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_force_underline_links",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Appearance & Accessibility",
+        "l": "Always underline links",
+        "s": "ui",
+        "h": "Improve readability by underlining clickable links on all pages.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_live_caption",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Appearance & Accessibility",
+        "l": "Enable Live Caption bar",
+        "s": "ui",
+        "h": "Prepare the accessible live caption strip for supported media.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_focus_ring_boost",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Appearance & Accessibility",
+        "l": "Enhanced keyboard focus rings",
+        "s": "ui",
+        "h": "Draw high-contrast outlines around focused buttons and inputs.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_alt_text_tooltip",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Show image alt-text tooltips",
+        "s": "ui",
+        "h": "Reveal image descriptions when hovering over images without titles.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_zoom_autohide",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Auto-hide zoom indicator",
+        "s": "ui",
+        "h": "Hide the omnibox zoom badge briefly after changing page zoom.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_dark_scrollbars",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Match scrollbars to dark mode",
+        "s": "ui",
+        "h": "Automatically render dark scrollbars on dark-themed pages.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_compact_bm_bar",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Appearance & Accessibility",
+        "l": "Compact bookmarks bar spacing",
+        "s": "ui",
+        "h": "Fit more bookmark chips on a single bookmarks bar row.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_smooth_theme_fade",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Smooth theme transition",
+        "s": "ui",
+        "h": "Cross-fade surface colors smoothly when switching between light and dark.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_ui_high_dpi_icons",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Appearance & Accessibility",
+        "l": "Crisp HiDPI vector icons",
+        "s": "ui",
+        "h": "Render all toolbar and menu SVG icons at native device pixel ratio.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_global_controls",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Media & PiP",
+        "l": "Global media controls button",
+        "s": "ui",
+        "h": "Control playing audio/video across all tabs from one toolbar popover.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_auto_pip",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Media & PiP",
+        "l": "Auto Picture-in-Picture on tab switch",
+        "s": "ui",
+        "h": "Float playing video automatically when switching away from a video tab.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_hw_decode",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Media & PiP",
+        "l": "Hardware-accelerated video decode",
+        "s": "ui",
+        "h": "Use GPU decoding for smoother 4K playback and lower CPU usage.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_audio_ducking",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Media & PiP",
+        "l": "Duck background tab audio",
+        "s": "ui",
+        "h": "Lower volume on background tabs when the active tab starts playing audio.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_remember_vol",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Media & PiP",
+        "l": "Remember volume per site",
+        "s": "ui",
+        "h": "Save and restore video/audio volume levels for each domain.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_skip_silence",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Media & PiP",
+        "l": "Skip silent gaps in podcasts",
+        "s": "ui",
+        "h": "Offer silence-skipping option in the media controls popover.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_eq_preset",
+        "py": "",
+        "t": "str",
+        "d": "flat",
+        "sub": "Media & PiP",
+        "l": "Audio equalizer preset",
+        "s": "ui",
+        "h": "Choose a subtle Web Audio EQ profile for browser media.",
+        "o": [
+          [
+            "flat",
+            "Flat"
+          ],
+          [
+            "bass",
+            "Bass"
+          ],
+          [
+            "voice",
+            "Voice"
+          ],
+          [
+            "cinema",
+            "Cinema"
+          ]
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_lockscreen_keys",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Media & PiP",
+        "l": "Hardware media key support",
+        "s": "ui",
+        "h": "Respond to keyboard Play/Pause, Next, and Previous media keys.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_webrtc_mdns",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Media & PiP",
+        "l": "Hide local IP with WebRTC mDNS",
+        "s": "ui",
+        "h": "Obfuscate local LAN IP addresses during WebRTC video calls.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_media_cast_prompt",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Media & PiP",
+        "l": "Enable Cast / screen mirror option",
+        "s": "ui",
+        "h": "Show Cast menu entry for compatible local display receivers.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_mem_saver_mode",
+        "py": "",
+        "t": "str",
+        "d": "balanced",
+        "sub": "Performance & Battery",
+        "l": "Memory Saver aggressiveness",
+        "s": "ui",
+        "h": "Choose how soon inactive tabs free RAM (off, moderate, balanced, maximum).",
+        "o": [
+          [
+            "off",
+            "Off"
+          ],
+          [
+            "moderate",
+            "Moderate"
+          ],
+          [
+            "balanced",
+            "Balanced"
+          ],
+          [
+            "maximum",
+            "Maximum"
+          ]
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_energy_threshold",
+        "py": "",
+        "t": "int",
+        "d": 20,
+        "sub": "Performance & Battery",
+        "l": "Energy Saver battery threshold (%)",
+        "s": "ui",
+        "h": "Activate Energy Saver automatically below this battery percentage.",
+        "r": [
+          5,
+          80
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_preload_mode",
+        "py": "",
+        "t": "str",
+        "d": "standard",
+        "sub": "Performance & Battery",
+        "l": "Page preloading mode",
+        "s": "ui",
+        "h": "Preload likely next pages for faster navigation.",
+        "o": [
+          [
+            "off",
+            "Off"
+          ],
+          [
+            "standard",
+            "Standard"
+          ],
+          [
+            "extended",
+            "Extended"
+          ]
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_lazy_iframes",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Performance & Battery",
+        "l": "Lazy-load offscreen iframes",
+        "s": "ui",
+        "h": "Defer loading embedded iframes until scrolled into view.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_throttle_bg_timers",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Performance & Battery",
+        "l": "Throttle background tab timers",
+        "s": "ui",
+        "h": "Slow down JavaScript timers in hidden tabs to save CPU and battery.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_gpu_shader_cache",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Performance & Battery",
+        "l": "Persistent GPU shader cache",
+        "s": "ui",
+        "h": "Cache compiled shaders on disk for faster repeat page rendering.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_discard_crashed",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Performance & Battery",
+        "l": "Auto-discard crashed background tabs",
+        "s": "ui",
+        "h": "Release memory from crashed hidden tabs until revisited.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_hud_overlay",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Performance & Battery",
+        "l": "Show mini FPS / RAM overlay",
+        "s": "ui",
+        "h": "Display a tiny performance HUD badge in the corner while debugging.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_pause_bg_canvas",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Performance & Battery",
+        "l": "Pause heavy background canvas loops",
+        "s": "ui",
+        "h": "Throttle animation loops in occluded or background tabs.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_net_hint",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Performance & Battery",
+        "l": "Adaptive slow-network hints",
+        "s": "ui",
+        "h": "Warn when a page stalls due to high latency or packet loss.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_startup_prewarm",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Performance & Battery",
+        "l": "Pre-warm new tab assets",
+        "s": "ui",
+        "h": "Cache New Tab HTML and wallpapers for instant tab opens.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_perf_renderer_limit",
+        "py": "",
+        "t": "int",
+        "d": 0,
+        "sub": "Performance & Battery",
+        "l": "Max renderer processes (0 = auto)",
+        "s": "ui",
+        "h": "Optionally cap Chromium renderer process count for low-RAM PCs.",
+        "r": [
+          0,
+          64
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_auto_open_newtab",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Developer Tools",
+        "l": "Open DevTools on new tabs",
+        "s": "ui",
+        "h": "Automatically launch DevTools when opening a new web tab.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_preserve_netlog",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Developer Tools",
+        "l": "Preserve network log across navigations",
+        "s": "ui",
+        "h": "Keep prior requests visible when reloading or navigating.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_disable_cache",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Developer Tools",
+        "l": "Disable cache while DevTools is open",
+        "s": "ui",
+        "h": "Always fetch fresh assets while inspecting a page.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_show_rulers",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Developer Tools",
+        "l": "Show pixel rulers on Inspect",
+        "s": "ui",
+        "h": "Display viewport rulers while inspecting DOM elements.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_sourcemaps",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Developer Tools",
+        "l": "Enable JS/CSS source maps",
+        "s": "ui",
+        "h": "Load original source maps in DevTools when debugging minified code.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_copy_selector",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Developer Tools",
+        "l": "Quick 'Copy CSS selector' helper",
+        "s": "ui",
+        "h": "Add quick element selector copy in context tools.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_json_pretty",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Developer Tools",
+        "l": "Built-in JSON pretty-print viewer",
+        "s": "ui",
+        "h": "Format raw JSON responses with collapsible trees and syntax colors.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_har_sanitize",
+        "py": "",
+        "t": "bool",
+        "d": true,
+        "sub": "Developer Tools",
+        "l": "Sanitize cookies in HAR exports",
+        "s": "ui",
+        "h": "Strip sensitive Cookie/Authorization headers from exported network logs.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_console_timestamps",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Developer Tools",
+        "l": "Show timestamps in Console",
+        "s": "ui",
+        "h": "Prefix DevTools console messages with exact millisecond timestamps.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_emulate_scheme",
+        "py": "",
+        "t": "str",
+        "d": "auto",
+        "sub": "Developer Tools",
+        "l": "Emulate prefers-color-scheme",
+        "s": "ui",
+        "h": "Override CSS light/dark media query for testing web pages.",
+        "o": [
+          [
+            "auto",
+            "Auto"
+          ],
+          [
+            "light",
+            "Light"
+          ],
+          [
+            "dark",
+            "Dark"
+          ]
+        ],
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_design_mode",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Developer Tools",
+        "l": "Toggle live page edit (designMode)",
+        "s": "ui",
+        "h": "Allow editing text on the active page temporarily for mockups.",
+        "v": "v50"
+      },
+      {
+        "k": "chrome_dev_auto_error_open",
+        "py": "",
+        "t": "bool",
+        "d": false,
+        "sub": "Developer Tools",
+        "l": "Notify on uncaught JS page errors",
+        "s": "ui",
+        "h": "Show a subtle badge in the status bar when a page logs uncaught errors.",
+        "v": "v50"
+      }
+    ]
+  }
+]
