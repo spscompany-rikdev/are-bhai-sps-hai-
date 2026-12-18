@@ -1128,7 +1128,8 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
 
   // ----- profiles -----
   if (cmd == "profileList") {
-    CefRefPtr<CefValue> v = store_.Get("profiles");
+    Store& gs = GlobalStore();
+    CefRefPtr<CefValue> v = gs.Get("profiles");
     std::string o = "[\"Default\"";
     if (v && v->GetType() == VTYPE_LIST) for (size_t i = 0; i < v->GetList()->GetSize(); ++i) o += "," + JsonEscape(v->GetList()->GetString(i));
     auto OpenList = []() { std::string r = "["; bool f = true; for (const std::string& n : Shell::OpenProfiles()) { r += (f ? "" : ",") + JsonEscape(n); f = false; } return r + "]"; };
@@ -1137,13 +1138,15 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
   if (cmd == "profileCreate") {
     const std::string n = Str(m, "name");
     if (!SafeProfile(n) || n == "Default") return fail(400, "use letters, numbers, space, - or _ (max 24)");
-    CefRefPtr<CefValue> v = store_.Get("profiles");
+    Store& gs = GlobalStore();
+    CefRefPtr<CefValue> v = gs.Get("profiles");
     CefRefPtr<CefListValue> l = v && v->GetType() == VTYPE_LIST ? v->GetList()->Copy() : CefListValue::Create();
     for (size_t i = 0; i < l->GetSize(); ++i) if (l->GetString(i) == n) return fail(409, "exists");
     l->SetString(l->GetSize(), n);
     CefRefPtr<CefValue> nv = CefValue::Create();
     nv->SetList(l);
-    store_.Set("profiles", nv);
+    gs.Set("profiles", nv);
+    gs.Save();
     return ok();
   }
   if (cmd == "winCtl") return ok(WindowCtl(Str(m, "op")));

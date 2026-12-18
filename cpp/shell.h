@@ -208,6 +208,10 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void StartPickerThen(std::function<void(const std::string&)> go);
   void SetProfile(const std::string& p) { profile_ = p == "Default" ? "" : p; profile_set_ = true; }
   std::string ProfileName();                             // "Default" or the profile of this window
+  std::string ProfileDataDir();                          // root data_dir_ for Default, data_dir_/profiles/<name> for others
+  static std::map<std::string, std::shared_ptr<Store>>& GlobalProfileStores();
+  std::shared_ptr<Store> StoreForProfile(const std::string& profile);
+  Store& GlobalStore();                                  // root store.json (shared profile list, last-active profile)
   static std::vector<std::string> OpenProfiles();        // profiles that already have a window
   void OpenProfileWindow(const std::string& name, bool force_new = false);       // that profile in its own window (forward when already open)
   bool ProfilesLeftToOpen();                             // more than one profile exists and one of them has no window

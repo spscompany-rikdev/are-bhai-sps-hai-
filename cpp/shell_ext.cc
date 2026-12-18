@@ -379,6 +379,31 @@ std::vector<std::string> NormalizeMatches(const std::string& input) {
 // ---------------------------------------------------------------- installing and writing extensions
 namespace {
 CefRefPtr<CefListValue> ListOf(CefRefPtr<CefValue> v) { return v && v->GetType() == VTYPE_LIST ? v->GetList()->Copy() : CefListValue::Create(); }
+
+// Finds the shallowest folder containing manifest.json inside an extracted archive, skipping __MACOSX and dot-folders.
+std::string FindManifestRoot(const std::string& tmp) {
+  std::error_code ec;
+  if (fs::is_regular_file(tmp + "/manifest.json", ec)) return tmp;
+  std::string best;
+  size_t best_depth = static_cast<size_t>(-1);
+  for (auto it = fs::recursive_directory_iterator(tmp, fs::directory_options::skip_permission_denied, ec);
+       !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+    const std::string name = it->path().filename().string();
+    if (it->is_directory(ec) && (name == "__MACOSX" || (!name.empty() && name[0] == '.'))) {
+      it.disable_recursion_pending();
+      continue;
+    }
+    if (it->is_regular_file(ec) && name == "manifest.json") {
+      const size_t d = static_cast<size_t>(it.depth());
+      if (d <= 4 && d < best_depth) {
+        best_depth = d;
+        best = it->path().parent_path().string();
+        if (d == 0) break;
+      }
+    }
+  }
+  return best.empty() ? tmp : best;
+}
 }  // namespace
 
 // Copies a checked extension folder into the profile, converts its block rules and records it.  Returns the reply JSON.
@@ -421,9 +446,9 @@ std::string Shell::InstallExtensionFolder(const std::string& src, const std::str
   const std::string lf = data_dir_ + "/lists/filters-ext-" + id + ".txt";
   if (!abp.empty()) std::ofstream(lf, std::ios::binary | std::ios::trunc) << abp; else fs::remove(lf, ec);
   CefRefPtr<CefListValue> list = ListOf(store_.Get("extensions")), nl = CefListValue::Create();
-  bool was_enabled = true;
+  bool was_enabled = true, is_new = true;
   for (size_t i = 0; i < list->GetSize(); ++i) {
-    if (list->GetDictionary(i)->GetString("id") == id) { was_enabled = Bool(list->GetDictionary(i), "enabled", true); continue; }
+    if (list->GetDictionary(i)->GetString("id") == id) { was_enabled = Bool(list->GetDictionary(i), "enabled", true); is_new = false; continue; }
     nl->SetDictionary(nl->GetSize(), list->GetDictionary(i)->Copy(false));
   }
   CefRefPtr<CefDictionaryValue> e = CefDictionaryValue::Create();
@@ -436,7 +461,21 @@ std::string Shell::InstallExtensionFolder(const std::string& src, const std::str
   e->SetList("perms", perms);
   nl->SetDictionary(nl->GetSize(), e);
   CefRefPtr<CefValue> nv = CefValue::Create(); nv->SetList(nl); store_.Set("extensions", nv);
+  if (is_new) {
+    CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
+    CefRefPtr<CefListValue> pins = ListOf(st->HasKey("pinned_extensions") ? st->GetValue("pinned_extensions") : nullptr);
+    bool already = false;
+    for (size_t i = 0; i < pins->GetSize(); ++i) if (pins->GetString(i) == id) { already = true; break; }
+    if (!already) {
+      pins->SetString(pins->GetSize(), id);
+      CefRefPtr<CefValue> pv = CefValue::Create(); pv->SetList(pins);
+      st->SetValue("pinned_extensions", pv);
+    }
+  }
+  store_.Save();
   LoadExtensions(); ReloadFilters();
+  ++ext_rev_;
+  PushStoreState();
   return Msg(name + " was added (" + std::to_string(mf.scripts.size()) + " script group(s), " + std::to_string(rules) + " block rule(s)" + (skipped ? ", " + std::to_string(skipped) + " unsupported rule(s) skipped" : "") + ")." + (note.empty() ? "" : " " + note), true, ",\"id\":" + JsonEscape(id));
 }
 
@@ -566,7 +605,7 @@ bool Shell::InstallFromStorePage(const std::string& page_url) {
     std::error_code ec;
     const std::string tmp = self->data_dir_ + "/tmp/ext-" + RandomHex(10);
     if (!ExtractZip(zip, tmp, &err)) { fs::remove_all(tmp, ec); self->Notice("Extension not installed", err, true); return; }
-    const std::string res = self->InstallExtensionFolder(tmp, id, "store", id);
+    const std::string res = self->InstallExtensionFolder(FindManifestRoot(tmp), id, "store", id);
     fs::remove_all(tmp, ec);
     CefRefPtr<CefValue> rv = CefParseJSON(res, JSON_PARSER_RFC);
     const bool ok2 = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->GetBool("ok");
@@ -600,14 +639,7 @@ std::string Shell::InstallExtensionData(const std::string& data, const std::stri
   if (!CrxToZip(data, &zip, &err)) return Msg(err, false);
   const std::string tmp = data_dir_ + "/tmp/ext-" + RandomHex(10);
   if (!ExtractZip(zip, tmp, &err)) { fs::remove_all(tmp, ec); return Msg(err, false); }
-  std::string root = tmp;
-  if (!fs::exists(tmp + "/manifest.json", ec)) {   // a single top folder around the extension
-    std::string only;
-    int n = 0;
-    for (auto& e : fs::directory_iterator(tmp, ec)) { if (e.is_directory(ec)) { only = e.path().string(); } ++n; }
-    if (n == 1 && !only.empty() && fs::exists(only + "/manifest.json", ec)) root = only;
-  }
-  const std::string r = InstallExtensionFolder(root, "", source, "");
+  const std::string r = InstallExtensionFolder(FindManifestRoot(tmp), "", source, "");
   fs::remove_all(tmp, ec);
   return r;
 }
@@ -905,7 +937,7 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
         std::error_code ec2;
         const std::string tmp = self->data_dir_ + "/tmp/ext-" + RandomHex(10);
         if (!ExtractZip(zip, tmp, &err)) { fs::remove_all(tmp, ec2); cb->Success(Msg(err, false)); return; }
-        const std::string r = self->InstallExtensionFolder(tmp, store_id, "store", store_id);
+        const std::string r = self->InstallExtensionFolder(FindManifestRoot(tmp), store_id, "store", store_id);
         fs::remove_all(tmp, ec2);
         cb->Success(r);
       });

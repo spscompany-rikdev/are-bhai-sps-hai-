@@ -4,6 +4,7 @@
 #include <cmath>
 #include "include/cef_audio_handler.h"
 #include <chrono>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -24,6 +25,7 @@
 #include "update_check.h"
 
 namespace sps {
+namespace fs = std::filesystem;
 
 // ───────────────────────── Store ─────────────────────────
 void Store::Load(const std::string& path) {
@@ -653,7 +655,15 @@ class OverlayContextHandler : public CefRequestContextHandler {
 void Shell::Create() {
   CEF_REQUIRE_UI_THREAD();
   g_shells.push_back(this);
-  if (!sibling_) store_.Load(data_dir_ + "/store.json");
+  if (!sibling_) {
+    const std::string key = (profile_.empty() || profile_ == "Default") ? "" : profile_;
+    const std::string pdir = ProfileDataDir();
+    std::error_code ec;
+    fs::create_directories(pdir, ec);
+    store_.Load(pdir + "/store.json");
+    GlobalProfileStores()[key] = store_sp_;
+    if (!key.empty()) (void)StoreForProfile("");
+  }
   client_ = new Client(this);
   CefMessageRouterConfig cfg;
   router_ = CefMessageRouterBrowserSide::Create(cfg);
@@ -1491,16 +1501,47 @@ bool Shell::PreparePicker() {
   if (wv && wv->GetType() == VTYPE_BOOL && wv->GetBool()) return false;   // restarted by the memory watchdog: straight back into the same profile
   return Setting("profile_picker_on_start", true) && start_url_.empty();
 }
+std::map<std::string, std::shared_ptr<Store>>& Shell::GlobalProfileStores() {
+  static std::map<std::string, std::shared_ptr<Store>> m;
+  return m;
+}
+std::string Shell::ProfileDataDir() {
+  const std::string n = ProfileName();
+  if (n.empty() || n == "Default") return data_dir_;
+  return data_dir_ + "/profiles/" + n;
+}
+std::shared_ptr<Store> Shell::StoreForProfile(const std::string& profile) {
+  const std::string key = (profile.empty() || profile == "Default") ? "" : profile;
+  auto& m = GlobalProfileStores();
+  auto it = m.find(key);
+  if (it != m.end() && it->second) return it->second;
+  auto st = std::make_shared<Store>();
+  if (key.empty()) {
+    st->Load(data_dir_ + "/store.json");
+  } else {
+    std::error_code ec;
+    const std::string pdir = data_dir_ + "/profiles/" + key;
+    fs::create_directories(pdir, ec);
+    st->Load(pdir + "/store.json");
+  }
+  m[key] = st;
+  return st;
+}
+Store& Shell::GlobalStore() {
+  return *StoreForProfile("");
+}
 void Shell::StartPickerThen(std::function<void(const std::string&)> go) {
   g_after_pick = std::move(go);
-  CefRefPtr<Shell> s = new Shell("sps://profiles", app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  CefRefPtr<Shell> s = new Shell("sps://profiles", app_version_, exe_dir_, data_dir_, 0, StoreForProfile(""));
   s->SetAppMode("Choose a profile - SPS Browser", false);
   s->picker_ = true;
   g_keep.push_back(s);
   s->Create();
 }
 std::string Shell::ProfileName() {
-  std::string p = profile_set_ ? profile_ : (store_.Dict("settings")->HasKey("profile") ? store_.Dict("settings")->GetString("profile").ToString() : std::string());
+  if (profile_set_) return profile_.empty() ? "Default" : profile_;
+  Store& gs = GlobalStore();
+  std::string p = gs.Dict("settings")->HasKey("profile") ? gs.Dict("settings")->GetString("profile").ToString() : std::string();
   return p.empty() ? "Default" : p;
 }
 std::vector<std::string> Shell::OpenProfiles() {
@@ -1517,21 +1558,22 @@ bool Shell::FocusProfileWindow(const std::string& name) {
 }
 void Shell::OpenProfileWindow(const std::string& n, bool force_new) {
   for (Shell* x : g_shells) if (!x->picker_ && !x->profile_set_) x->SetProfile(x->ProfileName());
-  store_.Dict("settings")->SetString("profile", n == "Default" ? "" : n);
-  store_.Save();
+  Store& gs = GlobalStore();
+  gs.Dict("settings")->SetString("profile", n == "Default" ? "" : n);
+  gs.Save();
   if (!force_new && FocusProfileWindow(n)) return;
-  CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, StoreForProfile(n));
   s->SetProfile(n);
   g_keep.push_back(s);
   s->Create();
 }
 bool Shell::HasMultipleProfiles() {
-  CefRefPtr<CefValue> pv = store_.Get("profiles");
+  CefRefPtr<CefValue> pv = GlobalStore().Get("profiles");
   const size_t total = 1 + (pv && pv->GetType() == VTYPE_LIST ? pv->GetList()->GetSize() : 0);
   return total > 1;
 }
 bool Shell::ProfilesLeftToOpen() {
-  CefRefPtr<CefValue> pv = store_.Get("profiles");
+  CefRefPtr<CefValue> pv = GlobalStore().Get("profiles");
   const size_t total = 1 + (pv && pv->GetType() == VTYPE_LIST ? pv->GetList()->GetSize() : 0);
   return total > 1 && total > OpenProfiles().size();
 }
@@ -1540,13 +1582,14 @@ void Shell::PickerDone(const std::string& profile, bool force_new) {
   CefRefPtr<CefWindow> pw = window_;
   // windows that followed the stored default keep their profile from now on
   for (Shell* x : g_shells) if (!x->picker_ && !x->profile_set_) x->SetProfile(x->ProfileName());
-  store_.Dict("settings")->SetString("profile", profile == "Default" ? "" : profile);
-  store_.Save();
+  Store& gs = GlobalStore();
+  gs.Dict("settings")->SetString("profile", profile == "Default" ? "" : profile);
+  gs.Save();
   auto go = std::move(g_after_pick);
   g_after_pick = nullptr;
   if (go) go(profile);
   else if (force_new || !FocusProfileWindow(profile)) {
-    CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, store_sp_);
+    CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, StoreForProfile(profile));
     s->SetProfile(profile);
     g_keep.push_back(s);
     s->Create();
@@ -1777,7 +1820,7 @@ void Shell::ShowWebPanel(const std::string& url) {
 void Shell::OpenProfilePicker() {
   for (Shell* x : g_shells) if (x->picker_) { if (x->window_) { x->window_->Show(); x->window_->Activate(); } return; }
   g_after_pick = nullptr;
-  CefRefPtr<Shell> s = new Shell("sps://profiles", app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  CefRefPtr<Shell> s = new Shell("sps://profiles", app_version_, exe_dir_, data_dir_, 0, StoreForProfile(""));
   s->SetAppMode("Choose a profile - SPS Browser", false);
   s->picker_ = true;
   g_keep.push_back(s);
@@ -1785,13 +1828,16 @@ void Shell::OpenProfilePicker() {
 }
 
 void Shell::NewWindow(const std::string& url) {
-  CefRefPtr<Shell> s = new Shell(url, app_version_, exe_dir_, data_dir_, 0, store_sp_);
-  s->SetProfile(ProfileName());
+  const std::string pn = ProfileName();
+  CefRefPtr<Shell> s = new Shell(url, app_version_, exe_dir_, data_dir_, 0, StoreForProfile(pn));
+  s->SetProfile(pn);
   g_keep.push_back(s);
   s->Create();
 }
 void Shell::NewAppWindow(const std::string& url, const std::string& name, bool pip) {
-  CefRefPtr<Shell> s = new Shell(url, app_version_, exe_dir_, data_dir_, 0, store_sp_);
+  const std::string pn = ProfileName();
+  CefRefPtr<Shell> s = new Shell(url, app_version_, exe_dir_, data_dir_, 0, StoreForProfile(pn));
+  s->SetProfile(pn);
   s->SetAppMode(name, pip);
   g_keep.push_back(s);
   s->Create();

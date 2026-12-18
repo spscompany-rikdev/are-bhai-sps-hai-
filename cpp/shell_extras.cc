@@ -507,7 +507,7 @@ bool Shell::HandleExtrasCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
     bin->GetData(buf.data(), buf.size(), 0);
     const bool jpg = buf[0] == 0xFF && buf[1] == 0xD8, png = buf[0] == 0x89 && buf[1] == 'P' && buf[2] == 'N' && buf[3] == 'G';
     if (!jpg && !png) return ok("{\"ok\":false,\"message\":\"Only JPG and PNG pictures can be used.\"}");
-    const std::string dir = data_dir_ + "/wallpapers";
+    const std::string dir = ProfileDataDir() + "/wallpapers";
     std::error_code ec;
     fs::create_directories(fs::path(dir), ec);
     for (const auto& e : fs::directory_iterator(fs::path(dir), ec)) { std::error_code e2; if (e.path().filename().string().rfind("bg_", 0) == 0) fs::remove(e.path(), e2); }
@@ -677,10 +677,13 @@ bool Shell::HandleExtrasCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
   if (cmd == "profileDelete") {
     const std::string name = StrOf(m, "name");
     if (name.empty() || name == "Default") return ok("{\"ok\":false,\"message\":\"The Default profile cannot be removed.\"}");
-    CefRefPtr<CefListValue> l = ListOf(store_.Get("profiles")), keep = CefListValue::Create();
+    Store& gs = GlobalStore();
+    CefRefPtr<CefListValue> l = ListOf(gs.Get("profiles")), keep = CefListValue::Create();
     for (size_t i = 0; i < l->GetSize(); ++i) if (l->GetType(i) == VTYPE_STRING && l->GetString(i).ToString() != name) keep->SetString(keep->GetSize(), l->GetString(i));
-    store_.Set("profiles", ListVal(keep));
-    store_.Save();
+    gs.Set("profiles", ListVal(keep));
+    gs.Save();
+    auto open = Shell::OpenProfiles();
+    if (std::find(open.begin(), open.end(), name) == open.end()) GlobalProfileStores().erase(name);
     return ok("{\"ok\":true}");
   }
   return false;
