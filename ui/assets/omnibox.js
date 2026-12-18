@@ -117,12 +117,13 @@
     var lowTitle = title.toLowerCase(), host = "";
     try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch (e) { host = url.replace(/^https?:\/\//i, "").split("/")[0].toLowerCase(); }
     var path = url.replace(/^https?:\/\/[^/]+/i, "").toLowerCase();
+    if (!q) return 0;
     if (host.indexOf(q) === 0) return 100 - Math.min(20, host.length - q.length);
+    if (q.length < 2) return 0;   // single-letter queries only match site starts, not random history
     if (lowTitle.indexOf(q) === 0) return 85;
-    if (host.indexOf(q) > 0) return 70;
+    if (host.indexOf("." + q) >= 0) return 72;
     if ((" " + lowTitle).indexOf(" " + q) >= 0) return 60;
-    if (lowTitle.indexOf(q) >= 0) return 40;
-    if (path.indexOf(q) >= 0 && !isSerpUrl(url)) return 25;
+    if (q.length >= 3 && path.indexOf("/" + q) >= 0 && !isSerpUrl(url)) return 30;
     return 0;
   }
 
@@ -166,14 +167,19 @@
       if (isAddr) {
         localRows.slice(0, 4).forEach(function (m) { out.push(m.row); });
       } else {
+        var engLbl = (opts.engine || "Google") + " Suggestion";
+        var webList = Array.isArray(opts.web) ? opts.web : [];
         var webSeen = {}; webSeen[t.toLowerCase()] = 1;
-        (opts.web || []).forEach(function (s) {
+        webList.forEach(function (s) {
           var k = String(s || "").toLowerCase();
-          if (!k || webSeen[k] || out.length >= 9) return;
+          if (!k || webSeen[k] || out.length >= 8) return;
           webSeen[k] = 1;
-          out.push({ kind: "search", label: s, hint: "Google Suggestion", text: s });
+          out.push({ kind: "search", label: s, hint: engLbl, text: s });
         });
-        localRows.slice(0, 3).forEach(function (m) { if (out.length < 12) out.push(m.row); });
+        var maxLocal = webList.length ? 2 : 3;
+        localRows.filter(function (m) { return m.sc >= 60; }).slice(0, maxLocal).forEach(function (m) {
+          if (out.length < 11) out.push(m.row);
+        });
       }
       return out.slice(0, 12);
     }

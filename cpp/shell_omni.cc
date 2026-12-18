@@ -90,7 +90,8 @@ std::vector<std::string> Shell::SplitMultiSearch(const std::string& text) {
 bool Shell::OmniSuggest(const std::string& q, bool priv, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) {
   if (!SettingBool("search_suggestions") || priv || q.empty() || q.size() > 120 || q.find("://") != std::string::npos) { cb->Success("{\"s\":[]}"); return true; }
   CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-  const std::string eng = st->HasKey("search_engine") && st->GetType("search_engine") == VTYPE_STRING ? st->GetString("search_engine").ToString() : "https://www.google.com/search?q=";
+  std::string eng = st->HasKey("search_engine") && st->GetType("search_engine") == VTYPE_STRING ? st->GetString("search_engine").ToString() : "";
+  if (eng.empty()) eng = "https://www.google.com/search?q=";
   std::string url;
   if (eng.find("duckduckgo") != std::string::npos) url = "https://duckduckgo.com/ac/?type=list&q=";
   else if (eng.find("google.") != std::string::npos) url = "https://suggestqueries.google.com/complete/search?client=firefox&q=";
@@ -391,7 +392,8 @@ bool Shell::NewTabCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> 
   if (ui && ui->GetType() == VTYPE_DICTIONARY) root->SetDictionary("ui", ui->GetDictionary());
   root->SetInt("blocked", static_cast<int>(blocked_total_));
   // the engine's name for the placeholder of the search box
-  const std::string eng = SettingStr("search_engine");
+  std::string eng = SettingStr("search_engine");
+  if (eng.empty()) eng = "https://www.google.com/search?q=";
   const char* engine_name = eng.find("duckduckgo") != std::string::npos ? "DuckDuckGo" : eng.find("google.") != std::string::npos ? "Google" : eng.find("bing.") != std::string::npos ? "Bing" :
                             eng.find("brave.") != std::string::npos ? "Brave Search" : eng.find("startpage.") != std::string::npos ? "Startpage" : eng.find("ecosia.") != std::string::npos ? "Ecosia" : "the web";
   root->SetString("engine", engine_name);

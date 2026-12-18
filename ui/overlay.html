@@ -65,9 +65,28 @@ sps.on("downloads",function(L){
           else if(d.bytes>0)parts.push(fmtDlBytes(d.bytes));
           if(d.speedBps>0)parts.push(fmtDlBytes(d.speedBps)+"/s");
           var eta=fmtDlEta(d.etaSec);if(eta)parts.push(eta);
+          if(d.autoOpen)parts.push("Opening when complete…");
           pct.textContent=parts.join(" · ");
         }else if(d.state==="paused"){
-          pct.textContent=(d.queued?"Queued":"Paused")+(d.total>0?" · "+fmtDlBytes(d.bytes)+" / "+fmtDlBytes(d.total):"");
+          pct.textContent=(d.queued?"Queued":"Paused")+(d.total>0?" · "+fmtDlBytes(d.bytes)+" / "+fmtDlBytes(d.total):"")+(d.autoOpen?" · Opening when complete…":"");
+        }else if(d.state==="done"){
+          pct.textContent="Done"+(d.total>0?" · "+fmtDlBytes(d.total):(d.bytes>0?" · "+fmtDlBytes(d.bytes):""));
+        }else if(d.state==="failed"){
+          pct.textContent="Failed"+(d.why?" · "+d.why:"");
+        }else{
+          pct.textContent="Cancelled";
+        }
+      }
+      var card=pct?pct.closest(".dlcard"):(bar?bar.closest(".dlcard"):null);
+      if(card&&(d.state==="progress"||d.state==="paused")){
+        var tb=card.querySelector('[data-a="dlPause"],[data-a="dlResume"]');
+        if(tb){
+          var want=d.state==="paused"?"dlResume":"dlPause";
+          if(tb.getAttribute("data-a")!==want){
+            tb.setAttribute("data-a",want);
+            tb.title=d.state==="paused"?"Resume":"Pause";
+            tb.innerHTML=icon(d.state==="paused"?"play":"pause",15);
+          }
         }
       }
     });
@@ -116,6 +135,7 @@ document.addEventListener("keydown",function(e){
   }
 });
 $("dc").addEventListener("mousedown",function(e){if(dropKind==="omni")e.preventDefault()});
+$("dc").addEventListener("dblclick",function(e){if(dropKind!=="dl")return;if(e.target.closest("button"))return;var card=e.target.closest(".dlcard");if(!card)return;var id=card.getAttribute("data-dlid"),st=card.getAttribute("data-dlstate");if(!id)return;var act=st==="done"?"dlOpen":(st==="progress"||st==="paused")?"dlAutoOpen":"";if(act)sps.send("overlayAction",{op:"click",kind:"dl",act:act,dataset:{id:id},extra:{},cls:""})});
 $("dc").addEventListener("click",function(e){
   var a=e.target.closest("[data-a]");
   if(!a)return;

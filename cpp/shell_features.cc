@@ -965,17 +965,17 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     for (size_t i = 0; i < downloads_.size(); ++i) {
       const Dl& d = downloads_[i];
       o << (i ? "," : "") << "{\"id\":" << d.id << ",\"name\":" << JsonEscape(d.name) << ",\"url\":" << JsonEscape(d.url) << ",\"state\":" << JsonEscape(d.state) << ",\"percent\":" << d.percent
-        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"speedBps\":" << d.speed_bps << ",\"etaSec\":" << d.eta_sec << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
+        << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"speedBps\":" << d.speed_bps << ",\"etaSec\":" << d.eta_sec << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << ",\"autoOpen\":" << (d.auto_open ? "true" : "false") << "}";
     }
     return ok(o.str() + "]");
   }
   if (cmd == "dlOpenFolder") { platform::OpenPath(DownloadsDir()); return ok(); }
-  if (cmd == "dlPause" || cmd == "dlResume" || cmd == "dlCancel" || cmd == "dlOpen" || cmd == "dlShow" || cmd == "dlRemove" || cmd == "dlDelete" || cmd == "dlRetry") {
+  if (cmd == "dlPause" || cmd == "dlResume" || cmd == "dlCancel" || cmd == "dlOpen" || cmd == "dlShow" || cmd == "dlRemove" || cmd == "dlDelete" || cmd == "dlRetry" || cmd == "dlAutoOpen") {
     const uint32_t id = static_cast<uint32_t>(m->GetInt("id"));
     auto it = std::find_if(downloads_.begin(), downloads_.end(), [&](const Dl& d) { return d.id == id; });
     if (it == downloads_.end()) return fail(404, "no such download");
     if (cmd == "dlPause" && it->cb) {
-      const long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      const long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
       it->user_paused = true; it->held = false; it->queued = false;
       it->want_state = "paused"; it->op_until_ms = now_ms + 2000;
       it->state = "paused"; it->speed_bps = 0; it->eta_sec = -1;
@@ -984,7 +984,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
       EmitDownloads();
     }
     else if (cmd == "dlResume") {
-      const long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      const long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
       it->user_paused = false; it->held = false; it->queued = false;
       it->prev_ms = 0; it->prev_bytes = it->bytes; it->speed_bps = 0; it->eta_sec = -1;
       if (it->cb && (it->state == "paused" || it->state == "progress")) {
@@ -1008,6 +1008,14 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     else if (cmd == "dlShow" && !it->path.empty()) platform::ShowInFolder(it->path);
     else if (cmd == "dlRemove") { downloads_.erase(it); EmitDownloads(); }
     else if (cmd == "dlDelete") { if (!it->path.empty()) std::remove(it->path.c_str()); downloads_.erase(it); EmitDownloads(); }
+    else if (cmd == "dlAutoOpen") {
+      if (it->state == "progress" || it->state == "paused") {
+        it->auto_open = m->HasKey("on") ? m->GetBool("on") : !it->auto_open;
+        EmitDownloads();
+        return ok("{\"autoOpen\":" + std::string(it->auto_open ? "true" : "false") + "}");
+      }
+      return ok("{\"autoOpen\":false}");
+    }
     else if (cmd == "dlRetry") { const std::string u = it->url; downloads_.erase(it); if (!u.empty()) { if (auto br = BrowserOf(Active())) br->GetHost()->StartDownload(u); else if (b) b->GetHost()->StartDownload(u); } EmitDownloads(); }
     return ok();
   }

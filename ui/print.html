@@ -47,9 +47,9 @@ function say(s,bad){$("fr").classList.add("hide");$("msg").classList.remove("hid
 function preview(){clearTimeout(t);t=setTimeout(function(){say("Loading preview…");var o=opts();send("printPreview",o).then(function(r){if(r&&r.ok&&r.url){$("fr").src=r.url+"#toolbar=0&navpanes=0";$("fr").classList.remove("hide");$("msg").classList.add("hide")}else say(r&&r.message||"No preview",true)}).catch(function(e){say(e.message,true)})},350)}
 function sync(){var pdf=$("dest").value==="pdf";$("go").textContent=pdf?"Save PDF":"Print";$("printBtn").classList.toggle("hide",!pdf);$("rowcopies").classList.toggle("hide",pdf);$("rowcolor").classList.toggle("hide",pdf);$("rowduplex").classList.toggle("hide",pdf);
  $("pages").classList.toggle("hide",$("pgsel").value!=="range");$("rowcp").classList.toggle("hide",$("paper").value!=="custom");$("rowcm").classList.toggle("hide",$("mar").value!=="custom");$("scale").classList.toggle("hide",$("scsel").value!=="c");
- $("rowarea").classList.toggle("hide",!info.area&&false);$("usearea").disabled=!info.area;
+ $("rowarea").classList.remove("hide");$("usearea").disabled=!info.area;
  if(info.area){var ap=info.area.split(",");$("areatip").textContent=ap.length===4?ap[2]+"×"+ap[3]+" px":"Selected";}else{$("areatip").textContent=""}
- $("tip").textContent=info.os==="windows"&&!pdf?"On Windows the PDF opens in your PDF program where you pick the printer.":"";}
+ $("tip").textContent=info.os==="windows"&&!pdf?"Prints directly via your system printer dialog.":"";}
 ["dest","pgsel","paper","mar","scsel","lay","bg","hdr","usearea"].forEach(function(i){$(i).onchange=function(){sync();preview()}});
 ["pages","scale","pw","ph","mt","mb","ml","mr"].forEach(function(i){$(i).oninput=preview});
 $("cancel").onclick=function(){send("printClose")};
@@ -63,5 +63,5 @@ send("printInfo").then(function(i){info=i||{};$("ttl").textContent=info.title||i
  $("paper").value=info.paper||"A4";$("mar").value=info.margins||"default";if(info.scale&&info.scale!==100){$("scsel").value="c";$("scale").value=info.scale}
  $("lay").value=info.landscape?"l":"p";$("bg").checked=!!info.background;$("hdr").checked=info.headers!==false;
  if(info.area){$("usearea").checked=true}else{$("usearea").checked=false}
- return send("printers").then(function(p){printers=(p&&p.list)||[];var h=$("dest");if(info.os!=="windows"||true){var d=document.createElement("option");d.value="default";d.textContent="Default printer";h.appendChild(d);printers.forEach(function(n){var o=document.createElement("option");o.value=n;o.textContent=n;h.appendChild(o)})}sync();preview()})});
+ return send("printers").then(function(p){printers=(p&&p.list)||[];var h=$("dest");h.innerHTML="";var d=document.createElement("option");d.value="default";d.textContent="Default printer";h.appendChild(d);printers.forEach(function(n){var o=document.createElement("option");o.value=n;o.textContent=n;h.appendChild(o)});var po=document.createElement("option");po.value="pdf";po.textContent="Save as PDF";h.appendChild(po);h.value="default";sync();preview()})});
 </script><script src="assets/select_fix.js"></script></body></html>

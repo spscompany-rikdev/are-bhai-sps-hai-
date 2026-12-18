@@ -19,9 +19,9 @@ const std::vector<ModelInfo>& Catalog() {
   static const std::vector<ModelInfo> c = {
       {"tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf", "TinyLlama 1.1B", "Fastest, about 600 MB RAM", 700, {"chat"}},
       {"qwen2-1_5b-instruct-q4_k_m.gguf", "Qwen2 1.5B", "Fast, about 900 MB RAM", 950, {"chat"}},
-      {"gemma-2-2b-it-Q4_K_M.gguf", "Gemma 2 2B", "Balanced, about 1.5 GB RAM", 1600, {"chat"}},
-      {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini 3.8B", "Smartest CPU model, about 2.3 GB RAM", 2400, {"chat", "agent"}},
-      {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-Coder 3B", "Best for Agent work, about 3.6 GB RAM", 3900, {"agent"}},
+      {"gemma-2-2b-it-Q4_K_M.gguf", "Gemma 2 2B", "Balanced, Agent & Special, about 1.5 GB RAM", 1600, {"chat", "agent", "special"}},
+      {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini 3.8B", "Smartest CPU model, Agent & Special, about 2.3 GB RAM", 2400, {"chat", "agent", "special"}},
+      {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-Coder 3B", "Best for Agent & Special work, about 3.6 GB RAM", 3900, {"agent", "special"}},
       {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "DeepSeek-R1 1.5B", "Deep thinker (shows reasoning), about 2 GB RAM", 2300, {"think"}}};
   return c;
 }
@@ -35,7 +35,7 @@ AutoPlan PlanAuto(int total_mb, int avail_mb, int cores, const std::string& mode
   p.ctx = budget >= 7000 ? 8192 : budget >= 3800 ? 4096 : 2048;
   p.threads = cores <= 2 ? 1 : std::min(8, std::max(1, cores / 2));      // half of the processors: the browser itself keeps the rest
   std::vector<std::string> order;
-  if (mode == "agent") order = {"qwen2.5-coder-3b-instruct-q8_0.gguf"};
+  if (mode == "agent" || mode == "special") order = {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Phi-3-mini-4k-instruct-Q4_K_M.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
   if (mode == "think") order = {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf"};
   for (const char* f : {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "gemma-2-2b-it-Q4_K_M.gguf", "qwen2-1_5b-instruct-q4_k_m.gguf", "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf"}) order.push_back(f);
   for (const std::string& f : order)
@@ -62,10 +62,11 @@ std::string ModelUrl(const std::string& file) {
 std::vector<std::string> ModelRoles(const std::string& file) {
   const std::string f = Lower(file);
   if (Has(f, "deepseek") || Has(f, "r1-distill")) return {"think"};
-  if (Has(f, "coder")) return {"agent"};
-  if (Has(f, "phi-3") || Has(f, "phi3") || Has(f, "phi-4")) return {"chat", "agent"};
-  for (const char* k : {"qwen", "tinyllama", "gemma", "llama", "mistral", "smol"}) if (Has(f, k)) return {"chat"};
-  return {"chat", "agent"};
+  if (Has(f, "qwen2.5") || Has(f, "qwen2_5") || Has(f, "2.5b") || Has(f, "2_5b") || Has(f, "coder")) return {"agent", "special"};
+  if (Has(f, "phi-3") || Has(f, "phi3") || Has(f, "phi-4") || Has(f, "phi")) return {"chat", "agent", "special"};
+  if (Has(f, "gemma")) return {"chat", "agent", "special"};
+  for (const char* k : {"tinyllama", "qwen", "0.5b", "1b", "1.1b", "1_5b", "1.5b", "2b", "llama", "mistral", "smol"}) if (Has(f, k)) return {"chat"};
+  return {"chat", "agent", "special"};
 }
 
 bool SandboxResolve(const std::string& root, const std::string& rel, std::string* out, std::string* err) {

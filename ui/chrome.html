@@ -254,6 +254,7 @@ $("tabs").addEventListener("contextmenu",function(e){
   var it=function(a,ic,txt,k){return'<div class="it" data-a="'+a+'" data-id="'+id+'">'+icon(ic,16)+'<span>'+txt+'</span>'+(k?'<small>'+k+'</small>':'')+'</div>'};
   openDrop("tab",it("tabPin",'pin',t.pinned?'Unpin tab':'Pin tab')+it("tabMute",'mute',t.muted?'Unmute tab':'Mute tab')+it("tabDuplicate",'copy','Duplicate tab')+it("tabNewWindow",'newwin','Move tab to new window')+it("tabDark",'moon','Dark mode for this page')+it("tabSleep",'clock','Put tab to sleep')+((window.SPS_UI&&SPS_UI.split)?it("splitView",'split',(t.active?'Close split view':'Show next to this tab')):'')+'<hr>'+it("groupMenu",'layers','Add to group…')+(t.group?it("groupRemove",'close','Remove from group “'+esc(t.group)+'”')+it("groupCloseAll",'close','Close group “'+esc(t.group)+'”'):'')+'<hr>'+
    it("close",'close','Close tab','Ctrl+W')+it("closeOthers",'close','Close other tabs')+it("closeRight",'close','Close tabs to the right')+'<hr>'+it("reopenClosed",'reload','Reopen closed tab','Ctrl+Shift+T')+it("newPrivate",'mask','New private tab','Ctrl+Shift+N')+it("newGuest",'user','New guest tab'))});
+$("drop").addEventListener("dblclick",function(e){if(dropKind!=="dl")return;if(e.target.closest("button"))return;var c=e.target.closest(".dlcard");if(!c)return;var id=+c.getAttribute("data-dlid"),st=c.getAttribute("data-dlstate");if(!id)return;var act=st==="done"?"dlOpen":(st==="progress"||st==="paused")?"dlAutoOpen":"";if(act)send(act,{id:id}).then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))})});
 $("drop").addEventListener("click",function(e){e.stopPropagation();var a=e.target.closest("[data-a]");if(!a)return;var k=dropKind;
   if(k==="tab"){var id=+a.dataset.id,act=a.dataset.a;
     if(act==="groupMenu"){openGroupMenu(id);return}
@@ -269,7 +270,7 @@ $("drop").addEventListener("click",function(e){e.stopPropagation();var a=e.targe
     if(a.dataset.a==="gpick"){closeDrop();send("tabGroup",{id:gid,name:a.dataset.name,color:(S.groups||{})[a.dataset.name]||"blue"})}
     else if(a.dataset.a==="gnew"){var nm=$("gname").value.trim();if(!nm)return;closeDrop();send("tabGroup",{id:gid,name:nm,color:gcolor})}
     else if(a.dataset.a==="gcol"){gcolor=a.dataset.c;[].forEach.call($("drop").querySelectorAll("[data-a=gcol]"),function(b){b.classList.toggle("sel",b.dataset.c===gcolor)})}}
-  else if(k==="dl"){var dact=a.dataset.a;if(dact==="dlFolder"){send("dlOpenFolder");return}if(dact==="dlClear"){var ch2=Promise.resolve();dlLastList.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){ch2=ch2.then(function(){return send("dlRemove",{id:d.id})})});ch2.then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))});return}send(dact,{id:+a.dataset.id}).then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))})}
+  else if(k==="dl"){var dact=a.dataset.a;if(dact==="dlFolder"){send("dlOpenFolder");return}if(dact==="dlAutoOpen"){send("dlAutoOpen",{id:+a.dataset.id}).then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))});return}if(dact==="dlClear"){var ch2=Promise.resolve();dlLastList.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){ch2=ch2.then(function(){return send("dlRemove",{id:d.id})})});ch2.then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))});return}send(dact,{id:+a.dataset.id}).then(function(){return send("dlList")}).then(function(L){patchDrop("#dc",dlHtml(L||[]))})}
   else if(k==="omni"){omniPick(+a.dataset.n)}
   else if(k==="palette"){runPalette(+a.dataset.n)}});
 /* ---- tab groups ---- */
@@ -364,9 +365,10 @@ function dlStatusText(d){
     else if(d.bytes>0)parts.push(fmtDlBytes(d.bytes));
     if(d.speedBps>0)parts.push(fmtDlBytes(d.speedBps)+"/s");
     var eta=fmtDlEta(d.etaSec);if(eta)parts.push(eta);
+    if(d.autoOpen)parts.push("Opening when complete…");
     return parts.join(" · ");
   }
-  if(d.state==="paused")return"Paused"+(d.total>0?" · "+fmtDlBytes(d.bytes)+" / "+fmtDlBytes(d.total):"");
+  if(d.state==="paused")return(d.queued?"Queued":"Paused")+(d.total>0?" · "+fmtDlBytes(d.bytes)+" / "+fmtDlBytes(d.total):"")+(d.autoOpen?" · Opening when complete…":"");
   if(d.state==="done")return"Done"+(d.total>0?" · "+fmtDlBytes(d.total):(d.bytes>0?" · "+fmtDlBytes(d.bytes):""));
   if(d.state==="failed")return"Failed"+(d.why?" · "+d.why:"");
   return"Cancelled";
@@ -374,7 +376,7 @@ function dlStatusText(d){
 var dlLastList=[],dlDropSig="";
 function dlHtml(L){
   dlLastList=L||[];
-  dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+  dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");
   var hasDone=dlLastList.some(function(d){return d.state!=="progress"&&d.state!=="paused"});
   var h='<div class="dlhead"><b>Downloads</b><button class="dlbtn" data-a="dlPanel" title="Open full Downloads manager">All downloads</button>'+(hasDone?'<button class="dlbtn" data-a="dlClear">Clear finished</button>':'')+'<button class="dlbtn" data-a="dlFolder" title="Open Downloads folder">'+icon("folder",14)+'</button></div>';
   if(!dlLastList.length)return h+'<div class="note">No downloads yet. Files you download appear here.</div>';
@@ -385,7 +387,7 @@ function dlHtml(L){
     var acts=d.state==="progress"?btn("dlPause","pause","Pause")+btn("dlCancel","close","Cancel"):d.state==="paused"?btn("dlResume","play","Resume")+btn("dlCancel","close","Cancel"):d.state==="done"?btn("dlOpen","external","Open")+btn("dlShow","folder","Show in folder")+btn("dlRemove","close","Remove from list"):btn("dlRetry","reload","Retry")+btn("dlRemove","close","Remove from list");
     var host="";try{host=new URL(d.url).hostname.replace(/^www\./,"")}catch(e){}
     var scanTxt=({clean:' · <span style="color:var(--ok)">clean</span>',scanning:' · scanning…',threat:' · <b style="color:var(--bad)">threat blocked</b>',warning:' · <b style="color:var(--warn,#b26a00)">check file</b>',checked:' · clean',trusted:' · trusted'})[d.scan]||"";
-    h+='<div class="dlcard"><div class="dlrow">'+icon("file",16)+'<span class="dlname'+(d.state==="done"?" open":"")+'"'+(d.state==="done"?' data-a="dlOpen" data-id="'+d.id+'"':'')+' title="'+esc(d.name)+'">'+esc(d.name)+'</span><div class="xa">'+acts+'</div></div>'+
+    h+='<div class="dlcard" data-dlid="'+d.id+'" data-dlstate="'+d.state+'" title="Double-click to '+(d.state==="done"?"open":"open when complete")+'"><div class="dlrow">'+icon("file",16)+'<span class="dlname'+(d.state==="done"?" open":"")+'"'+(d.state==="done"?' data-a="dlOpen" data-id="'+d.id+'"':'')+' title="'+esc(d.name)+'">'+esc(d.name)+'</span><div class="xa">'+acts+'</div></div>'+
       (d.state==="progress"||d.state==="paused"?'<div class="dlbar"><i data-dlbar="'+d.id+'" style="width:'+Math.max(2,Math.min(100,pctVal))+'%"></i></div>':'')+
       '<div class="dlmeta"><span data-dlpct="'+d.id+'">'+esc(st)+'</span>'+(host?' · '+esc(host):'')+scanTxt+'</div></div>';
   });
@@ -394,7 +396,7 @@ function dlHtml(L){
 function showDownloadsDrop(){
   send("dlList").then(function(L){
     dlLastList=L||[];
-    dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+    dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");
     var b=$("p-dl"),r=b?b.getBoundingClientRect():{right:window.innerWidth-60};
     var x=Math.max(12,Math.min(window.innerWidth-412,Math.round(r.right-400)));
     openDrop("dl",dlHtml(dlLastList),{x:x,align:"left",w:400,h:480,focus:true});
@@ -409,9 +411,9 @@ sps.on("downloads",function(L){
   var live=L.some(function(d){return d.state==="progress"});
   $("p-dl").classList.toggle("dl-live",live);
   if(dropKind==="dl"){
-    var sig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+    var sig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");
     if(sig===dlDropSig){
-      if(!HAS_OVERLAY&&$("drop").querySelector("[data-dlbar]")){
+      if($("drop").querySelector("[data-dlbar]")){
         L.forEach(function(d){
           var p=d.percent>=0?d.percent:(d.total>0?Math.round((d.bytes*100)/d.total):0);
           var bar=$("drop").querySelector('[data-dlbar="'+d.id+'"]');if(bar)bar.style.width=Math.max(2,Math.min(100,p))+"%";
@@ -909,11 +911,11 @@ sps.on("overlayAction",function(msg){
     if(k==="dl"){
       if(act==="dlPanel"){closeDrop();send("panel",{name:"downloads"});return}
       if(act==="dlFolder"){send("dlOpenFolder");return}
-      if(act==="dlClear"){var ch=Promise.resolve();dlLastList.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){ch=ch.then(function(){return send("dlRemove",{id:d.id})})});ch.then(function(){return send("dlList")}).then(function(L){dlLastList=L||[];dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");patchDrop("#dc",dlHtml(dlLastList))});return}
+      if(act==="dlClear"){var ch=Promise.resolve();dlLastList.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){ch=ch.then(function(){return send("dlRemove",{id:d.id})})});ch.then(function(){return send("dlList")}).then(function(L){dlLastList=L||[];dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");patchDrop("#dc",dlHtml(dlLastList))});return}
       if(act==="dlOpen"){send("dlOpen",{id:+ds.id});return}
       send(act,{id:+ds.id}).then(function(){return send("dlList")}).then(function(L){
         dlLastList=L||[];
-        dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+        dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");
         if(dropKind==="dl")patchDrop("#dc",dlHtml(dlLastList));
       });
       return;

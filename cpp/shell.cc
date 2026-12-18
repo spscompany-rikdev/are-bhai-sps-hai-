@@ -73,7 +73,7 @@ void Store::Save() {
 
 namespace {
 
-std::string ToUrl(std::string t, const std::string& engine = "https://duckduckgo.com/?q=") {
+std::string ToUrl(std::string t, const std::string& engine = "https://www.google.com/search?q=") {
   while (!t.empty() && t.front() == ' ') t.erase(t.begin());
   while (!t.empty() && t.back() == ' ') t.pop_back();
   if (t.empty()) return "";
@@ -112,7 +112,7 @@ class DevToolsViewDel : public CefBrowserViewDelegate {
     shell_->OpenTabWithView(popup, true);
     return true;
   }
-  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
  private:
   CefRefPtr<Shell> shell_;
   IMPLEMENT_REFCOUNTING(DevToolsViewDel);
@@ -968,7 +968,8 @@ void Shell::Navigate(const std::string& text) {
   if (internal::IsSpsUrl(text)) { OpenInternal(text); return; }
   Tab* t = Active();
   CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-  const std::string engine = st->HasKey("search_engine") ? st->GetString("search_engine").ToString() : "https://duckduckgo.com/?q=";
+  std::string engine = (st->HasKey("search_engine") && st->GetType("search_engine") == VTYPE_STRING) ? st->GetString("search_engine").ToString() : "";
+  if (engine.empty()) engine = "https://www.google.com/search?q=";
   const std::vector<std::string> many = SplitMultiSearch(text);
   if (!many.empty()) {   // multi_search: "cats | dogs" searches both, the second one in a new tab
     for (size_t i = 1; i < many.size(); ++i) { std::string k = ResolveKeyword(many[i]); OpenTab(k.empty() ? ToUrl(many[i], engine) : k, false, t && t->priv); }
@@ -1284,7 +1285,7 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
     for (const char* k : {"adblock", "threat_protection", "autofill", "save_passwords", "youtube_shield", "load_images", "javascript", "scan_downloads"})
       d->SetBool(k, Setting(k, true));
     for (const char* k : {"ask_download_location", "clear_on_exit", "secure_dns", "restore_tabs"}) d->SetBool(k, Setting(k, false));
-    if (!d->HasKey("search_engine")) d->SetString("search_engine", "https://duckduckgo.com/?q=");
+    if (!d->HasKey("search_engine") || d->GetType("search_engine") != VTYPE_STRING || d->GetString("search_engine").empty()) d->SetString("search_engine", "https://www.google.com/search?q=");
     if (!d->HasKey("homepage")) d->SetString("homepage", "");
     if (!d->HasKey("proxy_mode")) d->SetString("proxy_mode", "system");
     if (!d->HasKey("proxy_server")) d->SetString("proxy_server", "");
@@ -1305,7 +1306,7 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
     else if (val->GetType() == VTYPE_DOUBLE) s->SetInt(key, std::max(0, std::min(100000, static_cast<int>(val->GetDouble()))));
     else if (val->GetType() == VTYPE_STRING && val->GetString().size() < 300) {
       std::string sv2 = val->GetString();
-      static const char* engines[] = {"https://duckduckgo.com/?q=", "https://www.google.com/search?q=", "https://www.bing.com/search?q=", "https://search.brave.com/search?q=", "https://www.startpage.com/do/search?q=", "https://www.ecosia.org/search?q="};
+      static const char* engines[] = {"https://www.google.com/search?q=", "https://duckduckgo.com/?q=", "https://www.bing.com/search?q=", "https://search.brave.com/search?q=", "https://www.startpage.com/do/search?q=", "https://www.ecosia.org/search?q="};
       if (key == "search_engine" && std::none_of(std::begin(engines), std::end(engines), [&](const char* e) { return sv2 == e; })) { cb->Failure(400, "bad value"); return true; }
       if (key == "proxy_mode" && sv2 != "system" && sv2 != "direct" && sv2 != "manual" && sv2 != "tor") { cb->Failure(400, "bad value"); return true; }
       s->SetString(key, sv2);
@@ -1654,7 +1655,8 @@ std::string Shell::WindowCtl(const std::string& op) {
 }
 void Shell::OpenSearchTab(const std::string& text) {
   CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-  const std::string engine = st->HasKey("search_engine") ? st->GetString("search_engine").ToString() : "https://duckduckgo.com/?q=";
+  std::string engine = (st->HasKey("search_engine") && st->GetType("search_engine") == VTYPE_STRING) ? st->GetString("search_engine").ToString() : "";
+  if (engine.empty()) engine = "https://www.google.com/search?q=";
   Tab* t = Active();
   OpenTab(engine + CefURIEncode(text, false).ToString(), true, t && t->priv);
 }
@@ -1676,26 +1678,30 @@ void Shell::InspectAt(CefRefPtr<CefBrowser> b, int x, int y) {
 void Shell::AttachDevToolsView(CefRefPtr<CefBrowserView> opener, CefRefPtr<CefBrowserView> popup) {
   if (!popup || gone_) return;
   if (devtools_view_ && devtools_view_.get() != popup.get()) {
-    if (auto prev_b = devtools_view_->GetBrowser()) {
+    CefRefPtr<CefBrowserView> prev_v = devtools_view_;
+    devtools_view_ = nullptr;
+    if (auto prev_b = prev_v->GetBrowser()) {
       auto it = popup_wins_.find(prev_b->GetIdentifier());
       if (it != popup_wins_.end()) {
         CefRefPtr<CefWindow> old_w = it->second;
         popup_wins_.erase(it);
-        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> x) { if (x) x->Close(); }, old_w));
+        if (old_w) CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> x) { if (x) x->Close(); }, old_w));
       }
     }
-    devtools_view_ = nullptr;
   }
   devtools_view_ = popup;
-  if (opener) {
+  if (opener && opener->GetBrowser()) {
     if (Tab* ot = ByBrowser(opener->GetBrowser())) devtools_tab_id_ = ot->id;
   }
-  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> p) {
-    if (!s || s->gone_ || !p) return;
-    CefRefPtr<CefBrowser> b = p->GetBrowser();
-    CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(new PopupWinDel(s, p, 1100, 720, "DevTools - SPS Browser", CEF_RUNTIME_STYLE_CHROME));
-    if (b && w) s->popup_wins_[b->GetIdentifier()] = w;
-  }, CefRefPtr<Shell>(this), popup));
+  // Attach synchronously with Alloy runtime style matching UiViewDel/PopupWinDel so
+  // CEF Views never mixes Alloy and Chrome styles or drops the popup view before mount.
+  if (!popup->GetWindow()) {
+    CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(
+        new PopupWinDel(this, popup, 1100, 720, "DevTools - SPS Browser", CEF_RUNTIME_STYLE_ALLOY));
+    if (auto b = popup->GetBrowser(); b && w) popup_wins_[b->GetIdentifier()] = w;
+  } else if (auto b = popup->GetBrowser()) {
+    popup_wins_[b->GetIdentifier()] = popup->GetWindow();
+  }
 }
 bool Shell::IsDevToolsBrowser(CefRefPtr<CefBrowser> b) {
   if (!b || !devtools_view_) return false;
@@ -1708,22 +1714,28 @@ void Shell::DevToolsClosed(CefRefPtr<CefBrowser> b) {
   devtools_tab_id_ = 0;
 }
 void Shell::CloseDevToolsPanel() {
-  if (devtools_view_) {
-    if (auto db = devtools_view_->GetBrowser()) {
-      auto it = popup_wins_.find(db->GetIdentifier());
-      if (it != popup_wins_.end()) {
-        CefRefPtr<CefWindow> w = it->second;
-        popup_wins_.erase(it);
-        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> x) { if (x) x->Close(); }, w));
-      }
-    }
-  }
-  if (Tab* dt = ById(devtools_tab_id_)) {
-    if (auto db = BrowserOf(dt)) db->GetHost()->CloseDevTools();
-  }
+  CefRefPtr<CefBrowserView> dv = devtools_view_;
+  const int tid = devtools_tab_id_;
   devtools_view_ = nullptr;
   devtools_tab_id_ = 0;
   if (devtools_panel_) devtools_panel_->SetVisible(false);
+  CefRefPtr<CefWindow> win;
+  if (dv) {
+    if (auto db = dv->GetBrowser()) {
+      auto it = popup_wins_.find(db->GetIdentifier());
+      if (it != popup_wins_.end()) {
+        win = it->second;
+        popup_wins_.erase(it);
+      }
+    }
+  }
+  if (win) {
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> x) { if (x) x->Close(); }, win));
+  } else if (tid) {
+    if (Tab* dt = ById(tid)) {
+      if (auto db = BrowserOf(dt); db && db->GetHost()) db->GetHost()->CloseDevTools();
+    }
+  }
 }
 void Shell::ShowWebPanel(const std::string& url) {
   if (!wp_view_ || gone_) return;

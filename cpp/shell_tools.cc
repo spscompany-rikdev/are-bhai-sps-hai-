@@ -237,7 +237,7 @@ function key(e){if(e.key==='Escape'){e.preventDefault();done();if(window.__spsCm
 o.addEventListener('mousedown',function(e){drag=true;x0=e.clientX;y0=e.clientY;box.style.display='block';e.preventDefault()});
 o.addEventListener('mousemove',function(e){if(!drag)return;var x=Math.min(x0,e.clientX),y=Math.min(y0,e.clientY);box.style.left=x+'px';box.style.top=y+'px';box.style.width=Math.abs(e.clientX-x0)+'px';box.style.height=Math.abs(e.clientY-y0)+'px'});
 o.addEventListener('mouseup',function(e){if(!drag)return;drag=false;var x=Math.min(x0,e.clientX),y=Math.min(y0,e.clientY),w=Math.abs(e.clientX-x0),h=Math.abs(e.clientY-y0);done();
-if(w>8&&h>8&&window.__spsCmd)window.__spsCmd('area:'+Math.round(x+scrollX)+','+Math.round(y+scrollY)+','+Math.round(w)+','+Math.round(h))});
+if(w>8&&h>8&&window.__spsCmd)window.__spsCmd('area:'+Math.max(0,Math.round(x+(window.scrollX||0)))+','+Math.max(0,Math.round(y+(window.scrollY||0)))+','+Math.max(1,Math.round(w))+','+Math.max(1,Math.round(h)))});
 document.documentElement.appendChild(o)})();)JS";
 // Replies exactly once, from any thread (CEF's router callback is thread-safe).
 struct Reply {
@@ -563,15 +563,31 @@ bool Shell::HandleToolsCommand(const std::string& cmd, CefRefPtr<CefDictionaryVa
   }
   if (cmd == "printers") {
     const std::string os = OsName();
-    if (os == "windows") return ok("{\"list\":[]}");
-    std::thread([r] {
+    std::thread([r, os] {
       std::string out;
       std::string res = "{\"list\":[";
-      if (platform::RunProcess({"lpstat", "-e"}, false, &out, 5000) == 0) {
-        std::stringstream ss(out);
-        std::string line;
-        bool first = true;
-        while (std::getline(ss, line) && !line.empty()) { if (line.size() < 100) { res += (first ? "" : ",") + JsonEscape(line); first = false; } }
+      bool first = true;
+      auto push_line = [&](std::string line) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        size_t s = 0; while (s < line.size() && (line[s] == ' ' || line[s] == '\t')) ++s;
+        if (s > 0) line = line.substr(s);
+        if (!line.empty() && line.size() < 120) {
+          res += (first ? "" : ",") + JsonEscape(line);
+          first = false;
+        }
+      };
+      if (os == "windows") {
+        if (platform::RunProcess({"powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-Printer | Select-Object -ExpandProperty Name"}, false, &out, 7000) == 0) {
+          std::stringstream ss(out);
+          std::string line;
+          while (std::getline(ss, line)) push_line(line);
+        }
+      } else {
+        if (platform::RunProcess({"lpstat", "-e"}, false, &out, 5000) == 0) {
+          std::stringstream ss(out);
+          std::string line;
+          while (std::getline(ss, line)) push_line(line);
+        }
       }
       r.ok(res + "]}");
     }).detach();
@@ -635,15 +651,56 @@ bool Shell::HandleToolsCommand(const std::string& cmd, CefRefPtr<CefDictionaryVa
     } else path = dir + (cmd == "printPreview" ? "/preview-" : "/job-") + std::to_string(NowMs()) + ".pdf";
     // old previews are deleted so the folder does not grow
     if (cmd == "printPreview") for (auto& e : fs::directory_iterator(dir, ec)) if (e.path().filename().string().rfind("preview-", 0) == 0) fs::remove(e.path(), ec);
+    const std::string printer = Str(m, "printer");
+    for (char c : printer) if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-' || c == '.' || c == ' ')) return ok(Msg("Invalid printer name.", false));
+    const int copies = std::max(1, std::min(99, m->HasKey("copies") ? m->GetInt("copies") : 1));
+    const bool duplex = m->GetBool("duplex");
+    const bool color = m->HasKey("color") ? m->GetBool("color") : true;
+    CefRefPtr<CefFrame> fr = b->GetMainFrame();
+    auto apply_area_js = [&]() {
+      if (!use_area || !fr) return;
+      char js[768];
+      std::snprintf(js, sizeof js,
+        "(function(){var old=document.getElementById('__sps_area');if(old)old.remove();"
+        "var s=document.createElement('style');s.id='__sps_area';"
+        "s.textContent='@media print,screen{html,body{margin:0!important;padding:0!important;overflow:hidden!important}"
+        "html{position:relative!important;width:%.0fpx!important;height:%.0fpx!important}"
+        "body{position:absolute!important;left:-%.0fpx!important;top:-%.0fpx!important;transform:none!important}}"
+        "@page{size:%.0fpx %.0fpx;margin:0}';"
+        "(document.head||document.documentElement).appendChild(s);})();",
+        aw, ah, ax, ay, aw, ah);
+      fr->ExecuteJavaScript(js, "", 0);
+    };
+    auto remove_area_js = [](CefRefPtr<CefFrame> f) {
+      if (f) f->ExecuteJavaScript("var s=document.getElementById('__sps_area');if(s)s.remove();", "", 0);
+    };
+    // On Windows, printDevice prints DIRECTLY through Chromium's native print pipeline
+    // instead of opening the PDF in an external viewer first.
+    if (cmd == "printDevice" && sandbox::OsName() == "windows") {
+      if (use_area) {
+        apply_area_js();
+        CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefBrowser> br, CefRefPtr<CefFrame> f) {
+          if (br && br->GetHost()) br->GetHost()->Print();
+          CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefFrame> ff) {
+            if (ff) ff->ExecuteJavaScript("var s=document.getElementById('__sps_area');if(s)s.remove();", "", 0);
+          }, f), 4000);
+        }, b, fr), 150);
+      } else {
+        b->GetHost()->Print();
+      }
+      return ok(Msg("Opening printer dialog to print directly."));
+    }
     struct Done : CefPdfPrintCallback {
-      Done(Reply rr, std::string c, std::string pth, CefRefPtr<Shell> s, std::string printer, int copies, bool duplex, bool color, std::string ptitle)
-          : r(rr), cmd(std::move(c)), path(std::move(pth)), shell(s), printer(std::move(printer)), copies(copies), duplex(duplex), color(color), title(std::move(ptitle)) {}
+      Done(Reply rr, std::string c, std::string pth, CefRefPtr<Shell> s, std::string printer, int copies, bool duplex, bool color, std::string ptitle, CefRefPtr<CefFrame> f, bool area)
+          : r(rr), cmd(std::move(c)), path(std::move(pth)), shell(s), printer(std::move(printer)), copies(copies), duplex(duplex), color(color), title(std::move(ptitle)), frame(f), had_area(area) {}
       void OnPdfPrintFinished(const CefString&, bool good) override {
+        if (had_area && frame) {
+          frame->ExecuteJavaScript("var s=document.getElementById('__sps_area');if(s)s.remove();", "", 0);
+        }
         if (!good) { r.ok(Msg("The page could not be turned into a PDF.", false)); return; }
         if (cmd == "printSave") { shell->Toast("Saved " + path); r.ok("{\"ok\":true,\"path\":" + JsonEscape(path) + "}"); return; }
         if (cmd == "printPreview") { r.ok("{\"ok\":true,\"url\":" + JsonEscape(platform::FileUrl(path)) + "}"); return; }
-        // printDevice: a real printer.  CUPS (Linux/macOS) takes every option; on Windows the file is opened in the default PDF program, which has its own print dialog.
-        if (sandbox::OsName() == "windows") { platform::OpenPath(path); r.ok(Msg("The PDF was opened - press Ctrl+P there to choose the printer, copies, duplex and colour.")); return; }
+        // CUPS (Linux/macOS): send directly to the chosen printer with copies, duplex and colour options.
         std::vector<std::string> argv = {"lp"};
         if (!printer.empty()) { argv.push_back("-d"); argv.push_back(printer); }
         argv.push_back("-n"); argv.push_back(std::to_string(copies));
@@ -654,23 +711,21 @@ bool Shell::HandleToolsCommand(const std::string& cmd, CefRefPtr<CefDictionaryVa
         Reply rr = r; std::string pth = path;
         std::thread([rr, argv, pth] { std::string out; const int code = platform::RunProcess(argv, false, &out, 30000); std::error_code e; if (code == 0) rr.ok(Msg("Sent to the printer. " + out.substr(0, 120))); else rr.ok(Msg("Printing failed: " + out.substr(0, 200), false)); (void)pth; (void)e; }).detach();
       }
-      Reply r; std::string cmd, path; CefRefPtr<Shell> shell; std::string printer; int copies; bool duplex, color; std::string title;
+      Reply r; std::string cmd, path; CefRefPtr<Shell> shell; std::string printer; int copies; bool duplex, color; std::string title; CefRefPtr<CefFrame> frame; bool had_area;
       IMPLEMENT_REFCOUNTING(Done);
     };
-    const std::string printer = Str(m, "printer");
-    for (char c : printer) if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-' || c == '.' || c == ' ')) return ok(Msg("Invalid printer name.", false));
-    const int copies = std::max(1, std::min(99, m->HasKey("copies") ? m->GetInt("copies") : 1));
-    // selected area: shift the page so the chosen rectangle is the whole page, then restore
-    CefRefPtr<CefFrame> fr = b->GetMainFrame();
     if (use_area) {
-      char js[512];
-      std::snprintf(js, sizeof js, "(function(){var d=document.documentElement,s=document.createElement('style');s.id='__sps_area';s.textContent='html{width:%.0fpx!important;height:%.0fpx!important;overflow:hidden!important}body{position:absolute!important;left:-%.0fpx!important;top:-%.0fpx!important;margin:0!important}@page{size:%.0fpx %.0fpx;margin:0}';d.appendChild(s)})()", aw, ah, ax, ay, aw, ah);
-      fr->ExecuteJavaScript(js, "", 0);
+      apply_area_js();
+      // Wait briefly so the renderer applies the #__sps_area crop stylesheet before PrintToPDF snapshots the page.
+      CefRefPtr<CefPdfPrintCallback> cb_done = new Done(r, cmd, path, this, printer, copies, duplex, color, src->title, fr, true);
+      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefBrowser> br, std::string pth, CefPdfPrintSettings s, CefRefPtr<CefPdfPrintCallback> cb, CefRefPtr<CefFrame> f) {
+        if (br && br->GetHost()) br->GetHost()->PrintToPDF(pth, s, cb);
+        else { if (f) f->ExecuteJavaScript("var s=document.getElementById('__sps_area');if(s)s.remove();", "", 0); }
+      }, b, path, ps, cb_done, fr), 150);
+    } else {
+      b->GetHost()->PrintToPDF(path, ps, new Done(r, cmd, path, this, printer, copies, duplex, color, src->title, fr, false));
     }
-    b->GetHost()->PrintToPDF(path, ps, new Done(r, cmd, path, this, printer, copies, m->GetBool("duplex"), m->HasKey("color") ? m->GetBool("color") : true, src->title));
-    if (use_area) {
-      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefFrame> f) { f->ExecuteJavaScript("var s=document.getElementById('__sps_area');if(s)s.remove()", "", 0); }, fr), 2500);
-    }
+    (void)remove_area_js;
     return true;
   }
   if (cmd == "printSystem") {  // the operating system's own print dialog (copies, duplex, colour, any installed printer)

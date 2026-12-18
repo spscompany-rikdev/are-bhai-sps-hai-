@@ -324,7 +324,7 @@ void Shell::EmitDownloads() {
     const Dl& d = downloads_[i];
     o << (i ? "," : "") << "{\"id\":" << d.id << ",\"name\":" << JsonEscape(d.name) << ",\"url\":" << JsonEscape(d.url) << ",\"state\":" << JsonEscape(d.state) << ",\"percent\":" << d.percent
       << ",\"bytes\":" << d.bytes << ",\"total\":" << d.total << ",\"speedBps\":" << d.speed_bps << ",\"etaSec\":" << d.eta_sec
-      << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << "}";
+      << ",\"why\":" << JsonEscape(d.why) << ",\"scan\":" << JsonEscape(d.scan) << ",\"queued\":" << (d.held ? "true" : "false") << ",\"autoOpen\":" << (d.auto_open ? "true" : "false") << "}";
   }
   o << "]";
   EmitTo(chrome_view_, "downloads", o.str());
@@ -348,6 +348,11 @@ void Shell::FinishDownload(uint32_t id) {
       const std::string msg = rv && rv->GetType() == VTYPE_DICTIONARY && rv->GetDictionary()->HasKey("message") ? rv->GetDictionary()->GetString("message").ToString() : std::string();
       Notice(good ? "Extension installed" : "Extension not installed", msg.empty() ? name : msg, !good);
       if (good) { std::error_code ec; fs::remove(path, ec); ++ext_rev_; PushState(); }   // the package is no longer needed once it is installed; the toolbar shows the new extension at once
+      return;
+    }
+    if (d.auto_open && d.scan != "threat" && d.scan != "warning") {
+      Toast("Opening " + d.name);
+      platform::OpenPath(d.path);
       return;
     }
     if (SettingBool("auto_open_download_folder_after_save")) platform::ShowInFolder(d.path);

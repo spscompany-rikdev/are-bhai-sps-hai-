@@ -19,9 +19,10 @@ function dlLine(d){
     else if(d.bytes>0)parts.push(fmtBytes(d.bytes));
     if(d.speedBps>0)parts.push(fmtBytes(d.speedBps)+"/s");
     var eta=fmtEta(d.etaSec);if(eta)parts.push(eta);
+    if(d.autoOpen)parts.push("Opening when complete…");
     return parts.join(" \u00b7 ");
   }
-  if(d.state==="paused")return(d.queued?"Queued":"Paused")+(d.total>0?" \u00b7 "+fmtBytes(d.bytes)+" / "+fmtBytes(d.total):(d.bytes>0?" \u00b7 "+fmtBytes(d.bytes):""));
+  if(d.state==="paused")return(d.queued?"Queued":"Paused")+(d.total>0?" \u00b7 "+fmtBytes(d.bytes)+" / "+fmtBytes(d.total):(d.bytes>0?" \u00b7 "+fmtBytes(d.bytes):""))+(d.autoOpen?" \u00b7 Opening when complete…":"");
   if(d.state==="done")return"Done"+(d.total>0?" \u00b7 "+fmtBytes(d.total):(d.bytes>0?" \u00b7 "+fmtBytes(d.bytes):""));
   if(d.state==="failed")return"Failed"+(d.why?" \u00b7 "+d.why:"");
   return"Cancelled";
@@ -41,8 +42,8 @@ function drawDownloads(L){
     if(q&&((d.name||"")+" "+(d.url||"")).toLowerCase().indexOf(q)<0)return false;
     return true;
   });
-  var visSig=vis.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
-  var allSig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)}).join(",");
+  var visSig=vis.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");
+  var allSig=L.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");
   var sig=visSig+"||"+allSig+"||"+dlFilter+"||"+dlQuery;
   var stEl=$("main").querySelector("[data-dlstats]");
   if(stEl)stEl.textContent=dlStatsText(L);
@@ -89,7 +90,7 @@ function drawDownloads(L){
   $("dll").innerHTML=rowsHtml;
   if(dlML)try{dlML.destroy()}catch(e){}
   dlML=SPSMulti.attach($("dll"),{
-    onOpen:function(id){var d=dlCache.filter(function(x){return String(x.id)===String(id)})[0];if(d&&d.state==="done")send("dlOpen",{id:+id});else if(d&&d.state==="paused")send("dlResume",{id:+id})},
+    onOpen:function(id){var d=dlCache.filter(function(x){return String(x.id)===String(id)})[0];if(!d)return;if(d.state==="done")send("dlOpen",{id:+id});else if(d.state==="progress"||d.state==="paused")send("dlAutoOpen",{id:+id}).then(function(r){toast(r&&r.autoOpen?"Will open when complete":"Auto-open cancelled");return send("dlList")}).then(function(L){dlSig="";if(cur==="downloads")drawDownloads(L||[])})},
     actions:[
       {id:"pause",label:"Pause",run:function(ids){Promise.all(ids.map(function(i){return send("dlPause",{id:+i}).catch(function(){})})).then(function(){send("dlList").then(drawDownloads)})}},
       {id:"resume",label:"Resume",run:function(ids){Promise.all(ids.map(function(i){return send("dlResume",{id:+i}).catch(function(){})})).then(function(){send("dlList").then(drawDownloads)})}},
