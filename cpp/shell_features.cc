@@ -152,7 +152,11 @@ CefRefPtr<CefRequestContext> Shell::ContextFor(bool priv, const std::string& pro
 
 // ───────────────────────── ad blocker ─────────────────────────
 bool Shell::AdBlockEnabledFor(const std::string& top_host) {
-  if (!Setting("adblock", true) && !Setting("tracking_protection", true)) return false;   // tracking protection uses the same engine
+  const std::string tp_preset = SettingStr("tracking_prevention_preset");
+  const bool tp_on = Setting("tracking_protection", true);
+  const bool ab_on = Setting("adblock", true);
+  if (tp_preset == "basic" && !ab_on) return false;
+  if (tp_preset != "strict" && !ab_on && !tp_on) return false;   // tracking protection uses the same engine
   CefRefPtr<CefValue> v = store_.Get("adblock_off_sites");
   if (v && v->GetType() == VTYPE_LIST)
     for (size_t i = 0; i < v->GetList()->GetSize(); ++i) if (v->GetList()->GetString(i) == top_host) return false;
@@ -454,7 +458,16 @@ int Shell::Sleepers() {
   int n = 0;
   CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
   int mins = st->HasKey("tab_sleep_minutes") && st->GetType("tab_sleep_minutes") == VTYPE_INT ? st->GetInt("tab_sleep_minutes") : 0;
-  if (mins <= 0 && (SettingBool("memory_saver") || SettingBool("tab_sleep_enabled"))) mins = std::max(1, static_cast<int>(SettingNum("tab_memory_limit")));   // memory saver: sleep after the "tab memory limit" minutes
+  if (mins <= 0 && (SettingBool("memory_saver") || SettingBool("tab_sleep_enabled"))) {
+    const std::string mode = SettingStr("memory_saver_mode");
+    mins = mode == "moderate" ? 240 : (mode == "maximum" ? 10 : (mode == "balanced" ? 60 : std::max(1, static_cast<int>(SettingNum("tab_memory_limit")))));
+  }
+  const int archive_hours = static_cast<int>(SettingNum("auto_archive_tabs_hours"));
+  if (archive_hours > 0) {
+    const int arch_mins = archive_hours * 60;
+    mins = mins > 0 ? std::min(mins, arch_mins) : arch_mins;
+  }
+  if (mins > 0 && SettingStr("efficiency_mode") == "maximum") mins = std::max(1, mins / 2);
   if (mins > 0) {
     for (auto& t : tabs_) {
       if (t.id == active_ || t.pinned || t.sleeping || t.loading || !t.internal.empty() || !IsWebUrl(t.url) || !t.view) continue;
@@ -484,7 +497,7 @@ void Shell::Quit_Cleanup() {
   }
   CefRefPtr<CefValue> wdv = store_.Get("watchdog_restart");
   const bool wd_restart = wdv && wdv->GetType() == VTYPE_BOOL && wdv->GetBool();   // a restart by the memory watchdog is not an exit: nothing is cleared
-  if (Setting("clear_on_exit", false) && !wd_restart) {
+  if ((Setting("clear_on_exit", false) || SettingBool("forgetful_browsing")) && !wd_restart) {
     store_.Dict("workspaces")->Remove("Last session");
     CefRefPtr<CefValue> empty = CefValue::Create();
     empty->SetList(CefListValue::Create());

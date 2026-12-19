@@ -22,6 +22,7 @@ const std::vector<ModelInfo>& Catalog() {
       {"gemma-2-2b-it-Q4_K_M.gguf", "Gemma 2 2B", "Balanced, Agent & Special, about 1.5 GB RAM", 1600, {"chat", "agent", "special"}},
       {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini 3.8B", "Smartest CPU model, Agent & Special, about 2.3 GB RAM", 2400, {"chat", "agent", "special"}},
       {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-Coder 3B", "Best for Agent & Special work, about 3.6 GB RAM", 3900, {"agent", "special"}},
+      {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "Qwen3.5-Coder 9B", "Flagship 9B Coder, Agent, Special & Do Live (16 GB RAM PCs), about 7.2 GB RAM", 7200, {"agent", "special", "do_live"}},
       {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "DeepSeek-R1 1.5B", "Deep thinker (shows reasoning), about 2 GB RAM", 2300, {"think"}}};
   return c;
 }
@@ -54,6 +55,7 @@ std::string ModelUrl(const std::string& file) {
       {"gemma-2-2b-it-Q4_K_M.gguf", "bartowski/gemma-2-2b-it-GGUF"},
       {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "bartowski/Phi-3-mini-4k-instruct-GGUF"},
       {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF"},
+      {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "mradermacher/Qwen3.5-9B-Coder-GGUF"},
       {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF"},
       {"UI-TARS-1.5-7B.Q4_K_M.gguf", "mradermacher/UI-TARS-1.5-7B-GGUF"},
       {"UI-TARS-2B-SFT-Q4_K_M.gguf", "bartowski/UI-TARS-2B-SFT-GGUF"},

@@ -141,8 +141,8 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 |---|---|---|---|
 | Clear on exit | `clear_on_exit` | `false` | live |
 | Forgetful browsing (auto-clear site data when last tab closes) | `forgetful_browsing` | `false` | ui |
-| Require PIN lock to open Private tabs | `private_pin_lock` | `false` | ui |
-| Kids Mode (PIN-locked SafeSearch & child-safe filter) | `kids_mode_enabled` | `false` | ui |
+| Require PIN lock to open Private tabs | `private_pin_lock` | `false` | saved |
+| Kids Mode (PIN-locked SafeSearch & child-safe filter) | `kids_mode_enabled` | `false` | saved |
 | Profile isolation strict | `profile_isolation_strict` | `true` | ui |
 | Force safe search | `force_safe_search` | `false` | live |
 | Safe player on | `safe_player_on` | `false` | live |
@@ -337,7 +337,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Pages in dropdown | `pages_in_dropdown` | `true` | live |
 | Vertical tabs | `vertical_tabs` | `false` | live |
 | Tab position | `tab_position` | `top` | live |
-| Show Web Panels sidebar (Messengers, Music, Custom sites) | `web_panels_enabled` | `true` | ui |
+| Show Web Panels sidebar (Messengers, Music, Custom sites) | `web_panels_enabled` | `true` | saved |
 | Sidebar visible | `sidebar_visible` | `true` | live |
 | Sidebar width | `sidebar_width` | `230` | live |
 | Sidebar bookmarks tree | `sidebar_bookmarks_tree` | `true` | live |
@@ -359,9 +359,9 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 
 | Setting | Key | Default | Status |
 |---|---|---|---|
-| Enable Workspaces switcher | `workspaces_enabled` | `true` | ui |
-| Two-level tab stacks for active tab groups | `two_level_tab_stacks` | `true` | ui |
-| Peek link preview modal (Alt + Click) | `tab_peek_enabled` | `true` | ui |
+| Enable Workspaces switcher | `workspaces_enabled` | `true` | saved |
+| Two-level tab stacks for active tab groups | `two_level_tab_stacks` | `true` | saved |
+| Peek link preview modal (Alt + Click) | `tab_peek_enabled` | `true` | saved |
 | Auto-archive inactive tabs (hours, 0 = off) | `auto_archive_tabs_hours` | `0` | ui |
 | Enable tab groups | `enable_tab_groups` | `true` | live |
 | Tab grouping auto | `tab_grouping_auto` | `false` | live |
@@ -401,7 +401,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Unit converter | `unit_converter` | `true` | live |
 | Emoji picker | `emoji_picker` | `true` | live |
 | Scroll to top btn | `scroll_to_top_btn` | `true` | guard |
-| Custom shortcuts | `custom_shortcuts` | `{}` | ui |
+| Custom shortcuts | `custom_shortcuts` | `{}` | saved |
 | Shortcuts cheatsheet | `shortcuts_cheatsheet` | `true` | live |
 | Default QR service | `default_qr_service` | `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=` | ui |
 

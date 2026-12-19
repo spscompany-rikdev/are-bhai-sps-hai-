@@ -50,11 +50,19 @@ void App::OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr
   if (!process_type.empty()) return;
   cl->AppendSwitch("disable-background-networking");
   cl->AppendSwitch("no-pings");
+  // Zero-telemetry hardening (safe in both Alloy and Chrome runtime): disable Google background services, sync, and uploads.
+  cl->AppendSwitch("disable-component-update");
+  cl->AppendSwitch("disable-domain-reliability");
+  cl->AppendSwitch("disable-sync");
+  cl->AppendSwitch("disable-breakpad");
+  cl->AppendSwitch("disable-client-side-phishing-detection");
+  cl->AppendSwitch("disable-default-apps");
+  cl->AppendSwitch("metrics-recording-only");
   std::ifstream f(data_dir_ + "/store.json", std::ios::binary);
   std::stringstream ss;
   ss << f.rdbuf();
   const std::string st = ss.str();
-  std::string enable = "EncryptedClientHello,HttpsUpgrades", disable;
+  std::string enable = "EncryptedClientHello,HttpsUpgrades", disable = "AutofillServerCommunication,OptimizationHints,MediaRouter";
   auto add = [](std::string& list, const char* feature) { list += (list.empty() ? "" : ","); list += feature; };
   if (StoreBool(st, "safe_graphics", false)) {   // software drawing: no GPU (driver problems, black windows)
     for (const char* sw : {"disable-gpu", "disable-gpu-compositing", "disable-gpu-rasterization", "disable-accelerated-video-decode", "disable-accelerated-2d-canvas", "disable-gpu-memory-buffer-video-frames"}) cl->AppendSwitch(sw);

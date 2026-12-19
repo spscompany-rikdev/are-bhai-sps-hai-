@@ -33,13 +33,13 @@ custom_css custom_css_per_site page_dark_filter page_text_only_mode night_shift_
 mouse_gesture scroll_to_top_btn preload_hover_links dns_prefetch js_popups plugins_enabled fullscreen insecure_content reading_mode
 reader_mode_auto accessibility_font_scale """.split())
 
-UI = set("""dark_mode follow_system_dark_mode compact_mode font_size scroll_tabs_with_wheel double_click_tab_close tab_tooltip_full_url new_tab_show_search new_tab_show_shortcuts new_tab_show_bookmarks new_tab_show_recent_history new_tab_show_recent_tabs new_tab_show_tools new_tab_show_stats new_tab_show_workspaces newtab_show_quote newtab_show_todo new_tab_wallpaper custom_shortcuts
+UI = set("""dark_mode follow_system_dark_mode compact_mode font_size scroll_tabs_with_wheel double_click_tab_close tab_tooltip_full_url new_tab_show_search new_tab_show_shortcuts new_tab_show_stats new_tab_wallpaper 
 animations dropdown_windows smooth_tab_switch theme accent_color 
 
 
-custom_shortcuts
-search_engine new_tab_show_search new_tab_show_shortcuts new_tab_show_bookmarks new_tab_show_recent_history
-new_tab_show_recent_tabs new_tab_show_tools new_tab_show_stats new_tab_show_workspaces newtab_show_todo newtab_show_quote new_tab_wallpaper 
+
+search_engine new_tab_show_search new_tab_show_shortcuts 
+new_tab_show_stats new_tab_wallpaper 
 animation_style animation_speed tab_open_animation tab_close_animation panel_slide_animation page_transition_animation ripple_effect ui_density window_corner_radius 
 
 
@@ -304,7 +304,7 @@ DESC.update({"block_scareware": "Covers pages that claim your computer is infect
 
 # V50 Free Browser Feature Parity Suite
 GUARD |= set("""security_level tracking_prevention_preset window_letterboxing de_amp_links wayback_404_prompt duck_player_youtube spatial_navigation web_shader_preset""".split())
-UI |= set("""forgetful_browsing private_pin_lock workspaces_enabled auto_archive_tabs_hours tab_peek_enabled two_level_tab_stacks web_panels_enabled ui_sound_effects ui_sound_volume panic_button_hotkey newtab_live_wallpaper newtab_dashboard_widgets memory_saver_mode efficiency_mode cpu_limiter_pct ram_limiter_mb net_limiter_kbps kids_mode_enabled""".split())
+UI |= set("""forgetful_browsing auto_archive_tabs_hours ui_sound_effects ui_sound_volume panic_button_hotkey newtab_live_wallpaper newtab_dashboard_widgets memory_saver_mode efficiency_mode cpu_limiter_pct ram_limiter_mb net_limiter_kbps """.split())
 LABEL.update({
     "security_level": "Security level (Tor-style presets)",
     "tracking_prevention_preset": "Tracking prevention preset",
