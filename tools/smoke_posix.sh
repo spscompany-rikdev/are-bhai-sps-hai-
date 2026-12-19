@@ -11,7 +11,7 @@ mine() { pgrep -f "$DIR" | grep -v -x -e "$$" -e "$PPID" || true; }   # the brow
 N=$(mine | grep -c . || true)
 OK=1
 if kill -0 "$P" 2>/dev/null && [[ "${N:-0}" -ge 3 ]]; then echo "alive: $N processes"; OK=0; else echo "::error::browser not alive after 20 s (processes: ${N:-0})"; fi
-mine | xargs -r kill 2>/dev/null || true; kill "$P" 2>/dev/null || true
+while IFS= read -r pid; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done < <(mine); kill "$P" 2>/dev/null || true
 if [[ $OK -ne 0 ]]; then
   echo "---- program output"; tail -40 /tmp/sps_smoke.out
   for f in crash_trace.txt startup_stage.txt debug.log; do [[ -f "$DATA/$f" ]] && { echo "---- $f"; tail -60 "$DATA/$f"; }; done

@@ -183,6 +183,29 @@ class DevToolsClient : public CefClient {
   IMPLEMENT_REFCOUNTING(DevToolsClient);
 };
 
+class ChromeMv3LifeSpan : public CefLifeSpanHandler {
+ public:
+  explicit ChromeMv3LifeSpan(CefRefPtr<Shell> s) : shell_(s) {}
+  void OnAfterCreated(CefRefPtr<CefBrowser> b) override {
+    if (!b || !b->GetHost()) return;
+    platform::SetWindowIconFile(reinterpret_cast<void*>(b->GetHost()->GetWindowHandle()), platform::ExeDir() + "/assets/sps.ico");
+  }
+  bool DoClose(CefRefPtr<CefBrowser>) override { return false; }
+  void OnBeforeClose(CefRefPtr<CefBrowser> b) override { if (shell_ && b) shell_->PopupBrowserClosed(b); }
+ private:
+  CefRefPtr<Shell> shell_;
+  IMPLEMENT_REFCOUNTING(ChromeMv3LifeSpan);
+};
+
+class ChromeMv3Client : public CefClient {
+ public:
+  explicit ChromeMv3Client(CefRefPtr<Shell> s) : life_(new ChromeMv3LifeSpan(s)) {}
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return life_; }
+ private:
+  CefRefPtr<ChromeMv3LifeSpan> life_;
+  IMPLEMENT_REFCOUNTING(ChromeMv3Client);
+};
+
 class PopupWinDel : public CefWindowDelegate {
  public:
   PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h, const std::string& title = "Sign in - SPS Browser", cef_runtime_style_t style = CEF_RUNTIME_STYLE_ALLOY)
@@ -1712,10 +1735,12 @@ void Shell::OpenPopupWindow(CefRefPtr<CefBrowserView> popup) {
 }
 void Shell::OpenChromeMv3TestWindow() {
   // Step 1 proof-of-life: opens chrome://extensions in a native Chrome-runtime window (Ctrl+Shift+E).
+  // Use the global default context (nullptr) and a minimal ChromeMv3Client so we never attempt to
+  // recreate profiles/Default or route Chrome-runtime events through the Alloy Shell client.
   CefBrowserSettings bs;
   auto view = CefBrowserView::CreateBrowserView(
-      client_, "chrome://extensions", bs, nullptr,
-      ContextFor(false, ProfileName()), new ChromeMv3ViewDel(this));
+      new ChromeMv3Client(this), "chrome://extensions", bs, nullptr,
+      nullptr, new ChromeMv3ViewDel(this));
   if (!view) return;
   CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(
       new PopupWinDel(this, view, 1180, 760, "SPS Chrome MV3", CEF_RUNTIME_STYLE_CHROME));

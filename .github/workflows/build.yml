@@ -282,7 +282,9 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
           D="$PWD/dist/SPS Browser/SPS Browser.app"
-          bash tools/smoke_posix.sh "$D/Contents/MacOS/SPS Browser" "$D"
+          # Headless GitHub Actions macOS VMs cannot initialize Chromium's Seatbelt/GPU sandbox.
+          # Real macOS users still launch with full sandbox and GPU acceleration enabled.
+          SPS_NO_SANDBOX=1 SPS_SAFE_MODE=1 bash tools/smoke_posix.sh "$D/Contents/MacOS/SPS Browser" "$D"
 
   # ───────────── 2. Android APK (separate app in android/, copied unchanged from the Python project) ─────────────
   android:
