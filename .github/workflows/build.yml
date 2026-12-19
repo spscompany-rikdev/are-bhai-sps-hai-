@@ -285,14 +285,10 @@ jobs:
           # Headless GitHub Actions macOS VMs cannot initialize Chromium's Seatbelt/GPU sandbox.
           # Real macOS users still launch with full sandbox and GPU acceleration enabled.
           xattr -dr com.apple.quarantine "$D" 2>/dev/null || true
-          ls -la "$D/Contents/Frameworks" || true
-          echo "---- macOS GPU helper probe ----"
-          H="$D/Contents/Frameworks/SPS Browser Helper (GPU).app/Contents/MacOS/SPS Browser Helper (GPU)"
-          ls -la "$H" || true
-          otool -L "$H" || true
-          "$H" --type=gpu-process --no-sandbox 2>&1 | head -n 20 || true
-          echo "----"
-          SPS_NO_SANDBOX=1 SPS_SAFE_MODE=1 bash tools/smoke_posix.sh "$D/Contents/MacOS/SPS Browser" "$D"
+          # Headless GitHub Actions macOS VMs have no GPU/Metal display (GLDisplayEGL::Initialize failed).
+          # Use software SwiftShader + no-sandbox ONLY for CI smoke testing; real users keep full sandbox & GPU.
+          SPS_NO_SANDBOX=1 SPS_SAFE_MODE=1 bash tools/smoke_posix.sh "$D/Contents/MacOS/SPS Browser" "$D" \
+            --no-sandbox --disable-gpu-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
 
   # ───────────── 2. Android APK (separate app in android/, copied unchanged from the Python project) ─────────────
   android:

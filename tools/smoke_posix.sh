@@ -2,9 +2,9 @@
 # Start the browser, let it run 20 s, check it is still alive and has its helper processes. Used by CI on Linux (inside xvfb) and macOS.
 #   tools/smoke_posix.sh <program> <folder that contains it, to count helper processes>
 # Exit 0 = alive with at least 3 processes, 1 = not.
-BIN="$1"; DIR="$2"; DATA="$HOME/.sps-browser"
+BIN="$1"; DIR="$2"; shift 2 || true; DATA="$HOME/.sps-browser"
 rm -f "$DATA/starting.flag" "$DATA/startup_stage.txt" "$DATA/crash_trace.txt"
-"$BIN" > /tmp/sps_smoke.out 2>&1 &
+"$BIN" "$@" > /tmp/sps_smoke.out 2>&1 &
 P=$!
 sleep 20
 mine() { pgrep -f "$DIR" | grep -v -x -e "$$" -e "$PPID" || true; }   # the browser and its helpers, not this script
