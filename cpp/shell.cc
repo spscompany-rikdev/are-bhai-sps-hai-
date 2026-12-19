@@ -120,6 +120,16 @@ class DevToolsViewDel : public CefBrowserViewDelegate {
   IMPLEMENT_REFCOUNTING(DevToolsViewDel);
 };
 
+class ChromeMv3ViewDel : public CefBrowserViewDelegate {
+ public:
+  explicit ChromeMv3ViewDel(CefRefPtr<Shell> s) : shell_(s) {}
+  CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(1180, 760); }
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+ private:
+  CefRefPtr<Shell> shell_;
+  IMPLEMENT_REFCOUNTING(ChromeMv3ViewDel);
+};
+
 class UiViewDel : public CefBrowserViewDelegate {
  public:
   UiViewDel(CefRefPtr<Shell> s, int w, int h, bool chrome = false) : shell_(s), w_(w), h_(h), chrome_(chrome) {}
@@ -214,7 +224,7 @@ class WindowDel : public CefWindowDelegate {
         {Shell::kAi, 'A', true, true, false}, {Shell::kReopen, 'T', true, true, false}, {Shell::kPrivate, 'N', true, true, false},
         {Shell::kFind, 'F', false, true, false}, {Shell::kZoomIn, 0xBB, false, true, false}, {Shell::kZoomOut, 0xBD, false, true, false},
         {Shell::kZoomReset, '0', false, true, false}, {Shell::kClearData, 0x2E, true, true, false}, {Shell::kDownloads, 'J', false, true, false},
-        {Shell::kFullscreen, 0x7A, false, false, false}, {Shell::kPalette, 'K', false, true, false}, {Shell::kFocusMode, 'F', true, true, false}, {Shell::kHelpPage, 0x70 /*F1*/, false, false, false}, {Shell::kNewWindow, 'N', false, true, false},
+        {Shell::kFullscreen, 0x7A, false, false, false}, {Shell::kPalette, 'K', false, true, false}, {Shell::kFocusMode, 'F', true, true, false}, {Shell::kHelpPage, 0x70 /*F1*/, false, false, false}, {Shell::kChromeMv3Win, 'E', true, true, false}, {Shell::kNewWindow, 'N', false, true, false},
         {Shell::kTab1 + 0, '1', false, true, false}, {Shell::kTab1 + 1, '2', false, true, false}, {Shell::kTab1 + 2, '3', false, true, false},
         {Shell::kTab1 + 3, '4', false, true, false}, {Shell::kTab1 + 4, '5', false, true, false}, {Shell::kTab1 + 5, '6', false, true, false},
         {Shell::kTab1 + 6, '7', false, true, false}, {Shell::kTab1 + 7, '8', false, true, false}, {Shell::kTab1 + 8, '9', false, true, false}};
@@ -1400,6 +1410,7 @@ void Shell::Command(int cmd) {
     case kCloseTab: if (t) RequestCloseTab(t->id); break;
     case kFocusMode: ToggleFocusMode(); break;
     case kHelpPage: OpenTab("sps://help", true, false); break;
+    case kChromeMv3Win: OpenChromeMv3TestWindow(); break;
     case kFocusAddress: if (chrome_view_) { chrome_view_->RequestFocus(); EmitTo(chrome_view_, "focusAddress", "null"); } break;
     case kReload: if (b) { if (t->loading) b->StopLoad(); else b->Reload(); } break;
     case kBack: if (b && b->CanGoBack()) b->GoBack(); break;
@@ -1698,6 +1709,17 @@ void Shell::OpenPopupWindow(CefRefPtr<CefBrowserView> popup) {
   CefRefPtr<CefBrowser> b = popup->GetBrowser();
   CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(new PopupWinDel(this, popup, next_popup_.w, next_popup_.h));
   if (b) popup_wins_[b->GetIdentifier()] = w;
+}
+void Shell::OpenChromeMv3TestWindow() {
+  // Step 1 proof-of-life: opens chrome://extensions in a native Chrome-runtime window (Ctrl+Shift+E).
+  CefBrowserSettings bs;
+  auto view = CefBrowserView::CreateBrowserView(
+      client_, "chrome://extensions", bs, nullptr,
+      ContextFor(false, ProfileName()), new ChromeMv3ViewDel(this));
+  if (!view) return;
+  CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(
+      new PopupWinDel(this, view, 1180, 760, "SPS Chrome MV3", CEF_RUNTIME_STYLE_CHROME));
+  if (auto b = view->GetBrowser(); b && w) popup_wins_[b->GetIdentifier()] = w;
 }
 void Shell::PopupBrowserClosed(CefRefPtr<CefBrowser> b) {
   auto it = popup_wins_.find(b->GetIdentifier());
