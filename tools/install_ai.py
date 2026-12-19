@@ -17,7 +17,11 @@ MAX_BYTES = 600 * 1024 * 1024
 
 
 def fetch(url, limit=MAX_BYTES):
-    req = urllib.request.Request(url, headers={"User-Agent": "SPS-Browser-installer"})
+    headers = {"User-Agent": "SPS-Browser-installer"}
+    tok = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if tok and "api.github.com" in url:
+        headers["Authorization"] = "Bearer " + tok
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=60) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
