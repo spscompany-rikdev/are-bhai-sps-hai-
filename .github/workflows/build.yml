@@ -286,6 +286,12 @@ jobs:
           # Real macOS users still launch with full sandbox and GPU acceleration enabled.
           xattr -dr com.apple.quarantine "$D" 2>/dev/null || true
           ls -la "$D/Contents/Frameworks" || true
+          echo "---- macOS GPU helper probe ----"
+          H="$D/Contents/Frameworks/SPS Browser Helper (GPU).app/Contents/MacOS/SPS Browser Helper (GPU)"
+          ls -la "$H" || true
+          otool -L "$H" || true
+          "$H" --type=gpu-process --no-sandbox 2>&1 | head -n 20 || true
+          echo "----"
           SPS_NO_SANDBOX=1 SPS_SAFE_MODE=1 bash tools/smoke_posix.sh "$D/Contents/MacOS/SPS Browser" "$D"
 
   # ───────────── 2. Android APK (separate app in android/, copied unchanged from the Python project) ─────────────
