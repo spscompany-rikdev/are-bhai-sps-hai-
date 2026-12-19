@@ -70,7 +70,7 @@ void App::OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr
   {   // safe mode (the last start crashed): software drawing, so a graphics-driver problem can not stop the browser from opening
     const char* sm = std::getenv("SPS_SAFE_MODE");
     if (sandbox::StartupStage(data_dir_) >= 1 || (sm && std::string(sm) == "1")) {
-      for (const char* sw : {"disable-gpu", "disable-gpu-compositing", "disable-gpu-rasterization"}) cl->AppendSwitch(sw);
+      for (const char* sw : {"disable-gpu", "disable-gpu-compositing", "disable-gpu-rasterization", "disable-gpu-sandbox"}) cl->AppendSwitch(sw);
     }
   }
   if (!StoreBool(st, "hardware_accel", true)) { cl->AppendSwitch("disable-gpu"); cl->AppendSwitch("disable-gpu-compositing"); }

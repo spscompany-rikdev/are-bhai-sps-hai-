@@ -599,11 +599,25 @@
     }
     return true;
   }
+  function dlListOf(info) {
+    if (!info) return [];
+    if (Array.isArray(info.downloads) && info.downloads.length) return info.downloads;
+    return (info.download && info.download.file) ? [info.download] : [];
+  }
+  function dlMapOf(info) {
+    var map = {};
+    dlListOf(info).forEach(function (x) { if (x && x.file) map[x.file] = x; });
+    return map;
+  }
+  function anyDlActive(info) {
+    return dlListOf(info).some(function (x) { return x && x.active; });
+  }
+  var seenActiveDls = {};
   function refreshInfo(cb) {
     w.sps.send('aiModels').then(function (i) {
       if (i) {
         state.info = i;
-        if (i.download && i.download.active) pollDl();
+        if (anyDlActive(i)) pollDl();
       }
       drawHead();
       if (state.view === 'models') drawModels();
@@ -616,18 +630,29 @@
       w.sps.send('aiModels').then(function (i) {
         if (!i) { pollDl(); return; }
         state.info = i;
-        var d = i.download || {};
-        if (d.active) {
-          if (state.view === 'models' && !updateDlInPlace(d)) drawModels();
+        var list = dlListOf(i), activeCount = 0, needRedraw = false;
+        list.forEach(function (d) {
+          if (!d || !d.file) return;
+          if (d.active) {
+            activeCount++;
+            seenActiveDls[d.file] = true;
+            if (state.view === 'models' && !updateDlInPlace(d)) needRedraw = true;
+          } else if (seenActiveDls[d.file]) {
+            delete seenActiveDls[d.file];
+            needRedraw = true;
+            if (d.done) { S.toast('Model downloaded: ' + d.file); state.sel = 'L:' + d.file; logAct('Model downloaded: ' + d.file); }
+            else if (d.error && d.error !== 'cancelled') S.toast(d.error);
+          }
+        });
+        if (activeCount > 0) {
+          if (needRedraw) { drawHead(); if (state.view === 'models') drawModels(); }
           pollDl();
         } else {
-          if (d.done) { S.toast('Model downloaded'); state.sel = 'L:' + d.file; logAct('Model downloaded: ' + (d.file || '')); }
-          else if (d.error && d.error !== 'cancelled') S.toast(d.error);
           drawHead();
           if (state.view === 'models') drawModels();
         }
       }).catch(function () {
-        if (state.info && state.info.download && state.info.download.active) pollDl();
+        if (anyDlActive(state.info)) pollDl();
       });
     }, 350);
   }
@@ -635,7 +660,7 @@
     ensureAiProgCss();
     var i = state.info, c = $('aitools'); if (!c) return;
     if (!i) { c.innerHTML = '<div class="mut">Loading…</div>'; return; }
-    var d = i.download || {}, inst = i.install || {};
+    var dMap = dlMapOf(i), inst = i.install || {};
     var engBox = '<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">1. AI Engine (llama.cpp)</b>' +
       (i.binary ? '<span style="color:#157f3b;font-weight:600;font-size:12px">Installed ✓</span>' :
         (inst.active ? '<span class="mut" style="font-size:12px">Installing…</span>' : '<button class="primary" id="aimodinst">Install llama.cpp</button>')) +
@@ -648,20 +673,22 @@
     (i.found || []).forEach(function (m) { installedByFile[String(m.file || '').toLowerCase()] = true; });
     var cards = (SPSAI.SPS_CATALOG || []).map(function (m) {
       var instOk = !!installedByFile[String(m.file || '').toLowerCase()];
-      var busy = d.active && d.file === m.file;
-      var pct = busy ? dlPctOf(d) : 0;
+      var md = dMap[m.file] || null;
+      var busy = !!(md && md.active);
+      var pct = busy ? dlPctOf(md) : 0;
       var licOk = isLicenseAccepted(m.id);
       var btn = '';
       if (instOk) {
         btn = '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete model file">Remove</button>';
       } else if (busy) {
-        btn = '<button class="ghost" data-cancel="1">Cancel</button>';
+        btn = '<button class="ghost" data-cancel="' + esc(m.file) + '">Cancel</button>';
       } else if (!m.external) {
-        btn = '<button class="primary" data-dl="' + esc(m.file) + '" data-mid="' + esc(m.id) + '"' + (d.active ? ' disabled' : '') + '>' + (licOk ? 'Download' : 'Accept license and download') + '</button>';
+        btn = '<button class="primary" data-dl="' + esc(m.file) + '" data-mid="' + esc(m.id) + '">' + (licOk ? 'Download' : 'Accept license and download') + '</button>';
       } else {
         btn = '<button class="primary" data-hfopen="' + esc(m.hfUrl) + '" data-mid="' + esc(m.id) + '">' + (licOk ? 'Download from Hugging Face' : 'Accept license and download') + '</button> ' +
               '<button class="ghost" data-hfcopy="' + esc(m.hfUrl) + '">Copy link</button>';
       }
+      var cardErr = (!busy && !instOk && md && md.error && md.error !== 'cancelled') ? '<div style="color:#d33;font-size:11.5px;margin-top:4px">' + esc(md.error) + '</div>' : '';
       return '<div class="card" style="margin:8px 0;padding:10px 12px">' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>' + esc(m.spsName) + '</b>' +
         '<span class="ai-badge ok">' + esc(m.role) + '</span>' +
@@ -671,13 +698,13 @@
         '<input type="checkbox" data-lic="' + esc(m.id) + '"' + (licOk ? ' checked' : '') + '>' +
         '<span>I accept the <a href="#" data-open="' + esc(m.licenseUrl) + '">' + esc(m.license) + '</a> license terms</span></label>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">' + btn +
-        (busy ? ' <span class="mut" data-aidlpct="' + esc(m.file) + '">' + dlTextOf(d, pct) + '</span>' : '') + '</div>' +
+        (busy ? ' <span class="mut" data-aidlpct="' + esc(m.file) + '">' + dlTextOf(md, pct) + '</span>' : '') + '</div>' +
         (busy ? '<div class="sps-aidl-track"><div class="sps-aidl-fill' + (pct < 0 ? ' indet' : '') + '" data-aidlbar="' + esc(m.file) + '" style="width:' + (pct >= 0 ? Math.max(2, pct) : 35) + '%"></div></div>' : '') +
+        cardErr +
         '</div>';
     }).join('');
     c.innerHTML = engBox + safetyBox + '<div style="font-weight:600;font-size:12.5px;margin:8px 0 4px">2. SPS AI Models (Hugging Face)</div>' + cards +
-      '<div class="mut" style="margin-top:6px;font-size:11.5px">Models are downloaded from official Hugging Face repos and saved in <code>' + esc(i.dirs[1]) + '</code>. ' +
-      (d.error && !d.active && d.error !== 'cancelled' ? '<span style="color:#d33">' + esc(d.error) + '</span>' : '') + '</div>';
+      '<div class="mut" style="margin-top:6px;font-size:11.5px">Models are downloaded from official Hugging Face repos and saved in <code>' + esc(i.dirs[1]) + '</code>. You can download multiple models at the same time.</div>';
     var mi = $('aimodinst'); if (mi) mi.onclick = function () { startEngineInstall(); };
     c.querySelectorAll('[data-lic]').forEach(function (cb) {
       cb.onchange = function () {
@@ -708,24 +735,41 @@
           logAct('Accepted license for ' + b.dataset.mid);
         }
         var dlFile = b.dataset.dl;
+        var upsertDl = function (entry) {
+          if (!state.info) return;
+          if (!Array.isArray(state.info.downloads)) state.info.downloads = dlListOf(state.info).slice();
+          var found = false;
+          for (var k = 0; k < state.info.downloads.length; k++) {
+            if (state.info.downloads[k] && state.info.downloads[k].file === entry.file) { state.info.downloads[k] = entry; found = true; break; }
+          }
+          if (!found) state.info.downloads.push(entry);
+          state.info.download = entry;
+        };
         if (state.info) {
-          state.info.download = { active: true, file: dlFile, got: 0, total: 0, percent: 0, done: false, error: '' };
+          seenActiveDls[dlFile] = true;
+          upsertDl({ active: true, file: dlFile, got: 0, total: 0, percent: 0, done: false, error: '' });
           drawModels();
         }
         w.sps.send('aiDownload', { file: dlFile }).then(function (r) {
           if (r && r.error) {
-            if (state.info) state.info.download = { active: false, file: '', got: 0, total: 0, percent: -1, done: false, error: r.error };
+            delete seenActiveDls[dlFile];
+            upsertDl({ active: false, file: dlFile, got: 0, total: 0, percent: -1, done: false, error: r.error });
             drawModels();
             S.toast(r.error);
           } else {
-            S.toast('License accepted — downloading…');
+            S.toast('Downloading ' + dlFile + '…');
             logAct('Started downloading ' + dlFile);
             pollDl();
           }
         });
       };
     });
-    c.querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { w.sps.send('aiDownloadCancel').then(function () { refreshInfo(); }); }; });
+    c.querySelectorAll('[data-cancel]').forEach(function (b) {
+      b.onclick = function () {
+        var cf = b.dataset.cancel || '';
+        w.sps.send('aiDownloadCancel', cf && cf !== '1' ? { file: cf } : {}).then(function () { refreshInfo(); });
+      };
+    });
     c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { dlg('Delete this model file from your computer?').then(function (yes) { if (!yes) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { logAct('Deleted model ' + b.dataset.rm); refreshInfo(); }); }); }; });
     c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { $('aimodel').value = 'L:' + b.dataset.use; S.session = null; state.view = 'chat'; applyView(); S.toast('Model selected'); }; });
   }

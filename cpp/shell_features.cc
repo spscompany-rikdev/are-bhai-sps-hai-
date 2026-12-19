@@ -133,7 +133,7 @@ std::map<std::string, CefRefPtr<CefRequestContext>>& Shell::GlobalContexts() {
   return m;
 }
 CefRefPtr<CefRequestContext> Shell::ContextFor(bool priv, const std::string& profile) {
-  if (!priv && profile.empty()) return nullptr;  // global (Default profile)
+  if (!priv && (profile.empty() || profile == "Default")) return nullptr;  // global (Default profile)
   const std::string key = priv ? "private" : "p:" + profile;
   auto it = contexts_.find(key);
   if (it != contexts_.end()) return it->second;

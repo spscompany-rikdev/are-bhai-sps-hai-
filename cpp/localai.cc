@@ -1,6 +1,7 @@
 // Local AI sidebar, C++ side: runs the bundled llama-server on a random loopback port with an API key, lists .gguf models, gives the AI
 // its private file sandbox, fetches public web pages for it, keeps its memory, lists tabs.  The chat logic itself is ui/assets/ai.js.
 #include <map>
+#include <memory>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -159,49 +160,52 @@ class AiHttpClient : public CefURLRequestClient {
   IMPLEMENT_REFCOUNTING(AiHttpClient);
 };
 
-// ---- model download: streams a catalog model (official Hugging Face address only) into <data>/local_ai/models ----
+// ---- model downloads: streams multiple catalog models concurrently (official Hugging Face address only) into <data>/local_ai/models ----
 struct ModelDl {
   std::string file, part, dest, error; long long got = 0, total = 0; bool active = false, done = false;
   CefRefPtr<CefURLRequest> req;
-} g_dl;
+};
+std::map<std::string, std::shared_ptr<ModelDl>> g_dls;
+std::string g_last_dl_file;
 class DlClient : public CefURLRequestClient {
  public:
-  explicit DlClient(std::string part) : out_(part, std::ios::binary | std::ios::trunc) {}
+  explicit DlClient(std::shared_ptr<ModelDl> dl) : dl_(std::move(dl)), out_(dl_->part, std::ios::binary | std::ios::trunc) {}
   void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
     out_.close();
     std::error_code ec;
-    const bool good = r->GetRequestStatus() == UR_SUCCESS && r->GetResponse() && r->GetResponse()->GetStatus() == 200 && !failed_ && g_dl.active;
-    if (good && fs::file_size(g_dl.part, ec) > 50ull * 1024 * 1024) {
-      fs::rename(g_dl.part, g_dl.dest, ec);
-      if (ec) g_dl.error = "could not save the model file"; else { if (g_dl.total > 0) g_dl.got = g_dl.total; g_dl.done = true; }
+    const bool good = r->GetRequestStatus() == UR_SUCCESS && r->GetResponse() && r->GetResponse()->GetStatus() == 200 && !failed_ && dl_->active;
+    if (good && fs::file_size(dl_->part, ec) > 50ull * 1024 * 1024) {
+      fs::rename(dl_->part, dl_->dest, ec);
+      if (ec) dl_->error = "could not save the model file"; else { if (dl_->total > 0) dl_->got = dl_->total; dl_->done = true; }
     } else {
-      if (g_dl.error.empty() && g_dl.active) g_dl.error = "download failed (check your internet connection and free disk space)";
-      fs::remove(g_dl.part, ec);
+      if (dl_->error.empty() && dl_->active) dl_->error = "download failed (check your internet connection and free disk space)";
+      fs::remove(dl_->part, ec);
     }
-    g_dl.active = false; g_dl.req = nullptr;
+    dl_->active = false; dl_->req = nullptr;
   }
   void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
   void OnDownloadProgress(CefRefPtr<CefURLRequest> r, int64_t cur, int64_t total) override {
-    if (cur > g_dl.got) g_dl.got = cur;
-    if (total > 0) g_dl.total = total;
-    else if (g_dl.total <= 0 && r && r->GetResponse()) {
+    if (cur > dl_->got) dl_->got = cur;
+    if (total > 0) dl_->total = total;
+    else if (dl_->total <= 0 && r && r->GetResponse()) {
       const std::string cl = r->GetResponse()->GetHeaderByName("Content-Length").ToString();
-      if (!cl.empty()) { const long long parsed = atoll(cl.c_str()); if (parsed > 0) g_dl.total = parsed; }
+      if (!cl.empty()) { const long long parsed = atoll(cl.c_str()); if (parsed > 0) dl_->total = parsed; }
     }
   }
   void OnDownloadData(CefRefPtr<CefURLRequest> r, const void* d, size_t n) override {
     if (failed_ || !out_) return;
     out_.write(static_cast<const char*>(d), static_cast<std::streamsize>(n));
-    if (!out_) { failed_ = true; g_dl.error = "disk is full or the folder is not writable"; return; }
+    if (!out_) { failed_ = true; dl_->error = "disk is full or the folder is not writable"; return; }
     bytes_written_ += static_cast<long long>(n);
-    if (bytes_written_ > g_dl.got) g_dl.got = bytes_written_;
-    if (g_dl.total <= 0 && r && r->GetResponse()) {
+    if (bytes_written_ > dl_->got) dl_->got = bytes_written_;
+    if (dl_->total <= 0 && r && r->GetResponse()) {
       const std::string cl = r->GetResponse()->GetHeaderByName("Content-Length").ToString();
-      if (!cl.empty()) { const long long parsed = atoll(cl.c_str()); if (parsed > 0) g_dl.total = parsed; }
+      if (!cl.empty()) { const long long parsed = atoll(cl.c_str()); if (parsed > 0) dl_->total = parsed; }
     }
   }
   bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override { return false; }
  private:
+  std::shared_ptr<ModelDl> dl_;
   std::ofstream out_; bool failed_ = false; long long bytes_written_ = 0;
   IMPLEMENT_REFCOUNTING(DlClient);
 };
@@ -272,9 +276,23 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
         else if (!inst_log.empty() && inst_err.find(inst_log) == std::string::npos) inst_err += " — " + inst_log;
       }
     }
-    const int dl_pct = g_dl.total > 0 ? std::max(0, std::min(100, static_cast<int>((g_dl.got * 100LL) / g_dl.total))) : -1;
-    o << "],\"download\":{\"active\":" << Jb(g_dl.active) << ",\"file\":" << JsonEscape(g_dl.file) << ",\"got\":" << g_dl.got << ",\"total\":" << g_dl.total
-      << ",\"percent\":" << dl_pct << ",\"done\":" << Jb(g_dl.done) << ",\"error\":" << JsonEscape(g_dl.error) << "},\"install\":{\"active\":" << Jb(inst_active)
+    std::shared_ptr<ModelDl> primary;
+    for (auto& kv : g_dls) if (kv.second && kv.second->active) { primary = kv.second; break; }
+    if (!primary && !g_last_dl_file.empty()) { auto it = g_dls.find(g_last_dl_file); if (it != g_dls.end()) primary = it->second; }
+    auto writeDl = [&](const ModelDl& d) {
+      const int pct = d.total > 0 ? std::max(0, std::min(100, static_cast<int>((d.got * 100LL) / d.total))) : -1;
+      o << "{\"active\":" << Jb(d.active) << ",\"file\":" << JsonEscape(d.file) << ",\"got\":" << d.got << ",\"total\":" << d.total
+        << ",\"percent\":" << pct << ",\"done\":" << Jb(d.done) << ",\"error\":" << JsonEscape(d.error) << "}";
+    };
+    o << "],\"download\":";
+    if (primary) writeDl(*primary); else { ModelDl empty; writeDl(empty); }
+    o << ",\"downloads\":[";
+    bool first_dl = true;
+    for (auto& kv : g_dls) {
+      if (!kv.second) continue;
+      o << (first_dl ? "" : ","); writeDl(*kv.second); first_dl = false;
+    }
+    o << "],\"install\":{\"active\":" << Jb(inst_active)
       << ",\"done\":" << Jb(has_bin) << ",\"error\":" << JsonEscape(has_bin ? "" : inst_err) << ",\"log\":" << JsonEscape(inst_log) << "},\"x\":[";
     o << "],\"server\":{\"running\":" << Jb(up) << ",\"port\":" << (up ? g_server.port : 0) << ",\"key\":" << JsonEscape(up ? g_server.key : "") << ",\"file\":" << JsonEscape(up ? g_server.file : "")
       << "},\"url\":" << JsonEscape(s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1")
@@ -512,19 +530,32 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
   if (cmd == "aiDownload") {
     const std::string file = Str(m, "file"), url = ai::ModelUrl(file);
     if (url.empty()) return err("that model is not in the download list");
-    if (g_dl.active) return err("another model is already downloading");
+    auto it = g_dls.find(file);
+    if (it != g_dls.end() && it->second && it->second->active) return err("this model is already downloading");
     std::error_code ec;
     const std::string dir = mdirs[1];
     fs::create_directories(dir, ec);
     if (ec) return err("could not create the models folder");
-    g_dl = ModelDl(); g_dl.file = file; g_dl.dest = dir + "/" + file; g_dl.part = g_dl.dest + ".part"; g_dl.active = true;
+    auto dl = std::make_shared<ModelDl>();
+    dl->file = file; dl->dest = dir + "/" + file; dl->part = dl->dest + ".part"; dl->active = true;
+    g_dls[file] = dl;
+    g_last_dl_file = file;
     CefRefPtr<CefRequest> req = CefRequest::Create();
     req->SetURL(url); req->SetMethod("GET"); req->SetFlags(UR_FLAG_SKIP_CACHE);
-    g_dl.req = CefURLRequest::Create(req, new DlClient(g_dl.part), nullptr);
-    return ok("{\"started\":true}");
+    dl->req = CefURLRequest::Create(req, new DlClient(dl), nullptr);
+    return ok("{\"started\":true,\"file\":" + JsonEscape(file) + "}");
   }
   if (cmd == "aiDownloadCancel") {
-    if (g_dl.active && g_dl.req) { g_dl.error = "cancelled"; CefRefPtr<CefURLRequest> r = g_dl.req; g_dl.active = false; r->Cancel(); }
+    const std::string file = Str(m, "file");
+    auto cancelOne = [](const std::shared_ptr<ModelDl>& dl) {
+      if (dl && dl->active && dl->req) { dl->error = "cancelled"; CefRefPtr<CefURLRequest> r = dl->req; dl->active = false; r->Cancel(); }
+    };
+    if (!file.empty()) {
+      auto it = g_dls.find(file);
+      if (it != g_dls.end()) cancelOne(it->second);
+    } else {
+      for (auto& kv : g_dls) cancelOne(kv.second);
+    }
     return ok("{}");
   }
   if (cmd == "aiDeleteModel") {

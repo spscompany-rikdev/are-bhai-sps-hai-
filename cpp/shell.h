@@ -240,6 +240,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void SetDragRegions(CefRefPtr<CefBrowser> b, const std::vector<CefDraggableRegion>& regions);
   std::string WindowCtl(const std::string& op);
   void OpenPopupWindow(CefRefPtr<CefBrowserView> popup);
+  void OpenChromeMv3TestWindow();
   bool IsPopupWinBrowser(CefRefPtr<CefBrowser> b) { return b && popup_wins_.count(b->GetIdentifier()) > 0; }
   void PopupBrowserClosed(CefRefPtr<CefBrowser> b);
   bool FocusProfileWindow(const std::string& name);      // brings the window of that profile forward; false when none        // shows the picker window, then runs |go| (creates the main window in the chosen profile)
@@ -293,7 +294,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
                CefRefPtr<CefMessageRouterBrowserSide::Callback> callback) override;
 
   enum Cmd { kNewTab = 1, kCloseTab, kFocusAddress, kReload, kBack, kForward, kDevTools, kTrust, kNextTab, kPrevTab, kBookmark, kPrint,
-             kHistory, kLab, kAi, kReopen, kPrivate, kFind, kZoomIn, kZoomOut, kZoomReset, kClearData, kDownloads, kFullscreen, kPalette, kNewWindow, kFocusMode, kHelpPage, kTab1 = 100 };
+             kHistory, kLab, kAi, kReopen, kPrivate, kFind, kZoomIn, kZoomOut, kZoomReset, kClearData, kDownloads, kFullscreen, kPalette, kNewWindow, kFocusMode, kHelpPage, kChromeMv3Win, kTab1 = 100 };
 
  private:
   using DevCb = std::function<void(bool ok, const std::string& json)>;
