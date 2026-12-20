@@ -1001,8 +1001,12 @@ void Shell::ActivateTab(int id) {
 
 void Shell::DetachAndClose(CefRefPtr<CefBrowserView> view) {
   if (!view) return;
-  CefRefPtr<CefBrowser> b = view->GetBrowser();
   no_window_close_until_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 5000;
+  // Hide immediately and retain a strong ref in retired_views_ so CEF Views never crashes with
+  // 0xc0000005 inside RemoveChildView / UnderlyingRelease while tearing down a tab.
+  view->SetVisible(false);
+  retired_views_.push_back(view);
+  CefRefPtr<CefBrowser> b = view->GetBrowser();
   if (b) {
     // DoClose returns true when closing a single tab (to prevent CEF Views from closing/crashing the whole window),
     // which keeps the CefBrowser alive until quit. Silence and tear down the page immediately so audio/video stops.
@@ -1017,8 +1021,14 @@ void Shell::DetachAndClose(CefRefPtr<CefBrowserView> view) {
       f->LoadURL("about:blank");
     }
   }
-  if (content_) content_->RemoveChildView(view);
-  if (b) b->GetHost()->CloseBrowser(true);
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v) {
+    if (!s || s->gone_ || !v) return;
+    if (s->content_ && v->GetParentView()) {
+      s->content_->RemoveChildView(v);
+      s->content_->Layout();
+    }
+    if (auto br = v->GetBrowser()) br->GetHost()->CloseBrowser(true);
+  }, CefRefPtr<Shell>(this), view));
 }
 
 void Shell::CloseTab(int id) {
@@ -1534,6 +1544,7 @@ void Shell::OnWindowGone() {
   if (last) { Quit_Cleanup(); AiShutdown(); }
   agent_.Stop();
   tabs_.clear();
+  retired_views_.clear();
   dev_pending_.clear();
   window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; overlay_view_ = nullptr; overlay_ctrl_ = nullptr; panel_view_ = nullptr; wp_view_ = nullptr; side_view_ = nullptr; side_fly_view_ = nullptr; side_fly_ctrl_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
   if (last) { sync_pass_.assign(sync_pass_.size(), '\0'); CefQuitMessageLoop(); }
@@ -1734,17 +1745,10 @@ void Shell::OpenPopupWindow(CefRefPtr<CefBrowserView> popup) {
   if (b) popup_wins_[b->GetIdentifier()] = w;
 }
 void Shell::OpenChromeMv3TestWindow() {
-  // Step 1 proof-of-life: opens chrome://extensions in a native Chrome-runtime window (Ctrl+Shift+E).
-  // Use the global default context (nullptr) and a minimal ChromeMv3Client so we never attempt to
-  // recreate profiles/Default or route Chrome-runtime events through the Alloy Shell client.
-  CefBrowserSettings bs;
-  auto view = CefBrowserView::CreateBrowserView(
-      new ChromeMv3Client(this), "chrome://extensions", bs, nullptr,
-      nullptr, new ChromeMv3ViewDel(this));
-  if (!view) return;
-  CefRefPtr<CefWindow> w = CefWindow::CreateTopLevelWindow(
-      new PopupWinDel(this, view, 1180, 760, "SPS Chrome MV3", CEF_RUNTIME_STYLE_CHROME));
-  if (auto b = view->GetBrowser(); b && w) popup_wins_[b->GetIdentifier()] = w;
+  // Open extensions directly inside the main SPS Browser window instead of spawning a separate
+  // CEF_RUNTIME_STYLE_CHROME popup window (which triggered a fatal 0x80000003 CHECK inside
+  // PopupWinDel::OnWindowCreated -> AddChildView in libcef.dll).
+  OpenInternal("sps://extensions");
 }
 void Shell::PopupBrowserClosed(CefRefPtr<CefBrowser> b) {
   auto it = popup_wins_.find(b->GetIdentifier());

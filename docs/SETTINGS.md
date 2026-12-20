@@ -697,7 +697,7 @@ Status: **live** works at once · **restart** works after a restart · **guard**
 | Auto refresh interval | `auto_refresh_interval` | `60` | guard |
 | Vpn conf | `vpn_conf` | `""` | live |
 
-## Chrome Parity Suite (108 features)
+## SPS Parity Suite (108 features)
 
 
 ### Tab Management

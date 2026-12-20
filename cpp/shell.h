@@ -331,6 +331,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   Agent agent_;
   std::string agent_error_;
   std::vector<Tab> tabs_;
+  std::vector<CefRefPtr<CefBrowserView>> retired_views_;   // kept alive until OnWindowGone so RemoveChildView never UAFs
   std::map<int, DevCb> dev_pending_;
   // sign-in pop-ups (OAuth) open as their own small window, like in Chrome
  public:
