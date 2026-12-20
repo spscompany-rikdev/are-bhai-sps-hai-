@@ -36,6 +36,7 @@ class Store {  // tiny JSON key/value file (bookmarks, history, settings)
   bool Set(const std::string& key, CefRefPtr<CefValue> v);
   CefRefPtr<CefDictionaryValue> Dict(const std::string& key);  // creates when missing
   void Save();
+  std::recursive_mutex& Mutex() const { return mu_; }
  private:
   mutable std::recursive_mutex mu_;
   std::string path_;

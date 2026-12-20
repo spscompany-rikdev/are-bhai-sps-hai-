@@ -41,12 +41,12 @@ void Store::Load(const std::string& path) {
 }
 CefRefPtr<CefValue> Store::Get(const std::string& key) {
   std::lock_guard<std::recursive_mutex> lk(mu_);
-  if (!root_) root_ = CefDictionaryValue::Create();
+  if (!root_ || !root_->IsValid()) root_ = CefDictionaryValue::Create();
   return root_->HasKey(key) ? root_->GetValue(key) : nullptr;
 }
 bool Store::Set(const std::string& key, CefRefPtr<CefValue> v) {
   std::lock_guard<std::recursive_mutex> lk(mu_);
-  if (!root_) root_ = CefDictionaryValue::Create();
+  if (!root_ || !root_->IsValid()) root_ = CefDictionaryValue::Create();
   if (!v || key.empty() || key.size() > 64) return false;
   if (CefWriteJSON(v, JSON_WRITER_DEFAULT).size() > 5 * 1024 * 1024) return false;
   root_->SetValue(key, v->Copy());
@@ -55,14 +55,19 @@ bool Store::Set(const std::string& key, CefRefPtr<CefValue> v) {
 }
 CefRefPtr<CefDictionaryValue> Store::Dict(const std::string& key) {
   std::lock_guard<std::recursive_mutex> lk(mu_);
-  if (!root_) root_ = CefDictionaryValue::Create();
+  if (!root_ || !root_->IsValid()) root_ = CefDictionaryValue::Create();
   if (!root_->HasKey(key) || root_->GetType(key) != VTYPE_DICTIONARY) root_->SetDictionary(key, CefDictionaryValue::Create());
-  return root_->GetDictionary(key);
+  CefRefPtr<CefDictionaryValue> d = root_->GetDictionary(key);
+  if (!d || !d->IsValid()) {
+    d = CefDictionaryValue::Create();
+    root_->SetDictionary(key, d);
+  }
+  return d;
 }
 void Store::Save() {
   std::lock_guard<std::recursive_mutex> lk(mu_);
   if (path_.empty()) return;
-  if (!root_) root_ = CefDictionaryValue::Create();
+  if (!root_ || !root_->IsValid()) root_ = CefDictionaryValue::Create();
   CefRefPtr<CefValue> v = CefValue::Create();
   v->SetDictionary(root_->Copy(false));
   std::ofstream f(path_ + ".tmp", std::ios::binary | std::ios::trunc);
@@ -253,7 +258,7 @@ class WindowDel : public CefWindowDelegate {
         {Shell::kTab1 + 6, '7', false, true, false}, {Shell::kTab1 + 7, '8', false, true, false}, {Shell::kTab1 + 8, '9', false, true, false}};
     for (const auto& k : keys) w->SetAccelerator(k.cmd, k.key, k.shift, k.ctrl, k.alt, true);
     if (auto ov = shell_->overlay_view()) {
-      shell_->SetOverlayController(w->AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, true));
+      shell_->SetOverlayController(w->AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, false));
     }
     if (auto sf = shell_->side_fly_view()) {
       shell_->SetSideFlyController(w->AddOverlayView(sf, CEF_DOCKING_MODE_CUSTOM, false));

@@ -387,9 +387,16 @@ jobs:
         env: { GH_TOKEN: "${{ secrets.AUTO_RELEASE_TOKEN || github.token }}" }
         run: |
           V="${{ needs.meta.outputs.version }}"
-          gh release create "v$V" out/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "SPS Browser $V" \
-            --notes "Engine: CEF (Chromium). Files: Windows x64/x86/arm64, Linux x64/arm64, macOS (experimental), Android APK, SPS Shield extension. Checksums: SHA256SUMS.txt. Installers are not code-signed yet, so Windows SmartScreen may warn; compare the SHA-256." \
-            || gh release upload "v$V" out/* --repo "${{ github.repository }}" --clobber
+          gh release view "v$V" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "v$V" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "SPS Browser $V" \
+              --notes "Engine: CEF (Chromium). Files: Windows x64/x86/arm64, Linux x64/arm64, macOS (experimental), Android APK, SPS Shield extension. Checksums: SHA256SUMS.txt. Installers are not code-signed yet, so Windows SmartScreen may warn; compare the SHA-256."
+          for f in out/*; do
+            for attempt in 1 2 3; do
+              gh release upload "v$V" "$f" --repo "${{ github.repository }}" --clobber && break
+              echo "::warning::upload failed for $f (attempt $attempt), retrying..."
+              sleep 10
+            done || exit 1
+          done
       - name: Remember the version and the CEF version in the repository (automatic updates only)
         if: ${{ inputs.commit_pin }}
         run: |

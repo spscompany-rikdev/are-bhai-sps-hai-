@@ -15,7 +15,7 @@ def test_overlay_architecture():
 
     assert "cef_overlay_controller.h" in shell_h
     assert "overlay_view_" in shell_h and "overlay_ctrl_" in shell_h
-    assert "AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, true)" in shell_cc
+    assert "AddOverlayView(ov, CEF_DOCKING_MODE_CUSTOM, false)" in shell_cc
     assert 'cmd == "openOverlay"' in shell_cc
     assert 'cmd == "resizeOverlay"' in shell_cc
     assert 'cmd == "closeOverlay"' in shell_cc
@@ -104,7 +104,7 @@ def test_round2_fixes():
 
     # 2. Omnibox invisible text & lag fix
     assert "not(.editing) #url{color:transparent}" in chrome
-    assert 'if(HAS_OVERLAY&&dropKind==="omni"){patchDrop("#dc",html);return}' in chrome
+    assert 'if(HAS_OVERLAY&&dropKind==="omni"){patchDrop("#dc",html);' in chrome and 'resizeOverlay' in chrome
     assert "const bool same_omni" in shell_cc
     assert 'dropKind!=="omni"' in overlay
 
