@@ -269,6 +269,9 @@
   };
   function normalizeUrl(raw) {
     var u = String(raw || '').trim();
+    var md = /^\[[^\]]*\]\((https?:\/\/[^)\s]+)\)$/i.exec(u);
+    if (md) u = md[1];
+    u = u.replace(/\]\(https?:\/\/[^)]*$/i, '').replace(/[.,;\])]+$/, '');
     if (!u) return '';
     var low = u.toLowerCase().replace(/\s+/g, '');
     if (SITE_SHORTCUTS[low]) return SITE_SHORTCUTS[low];
@@ -1114,7 +1117,7 @@
           var taskTxt = MEM_TASKS[ti].text;
           if (mode === 'do_live') { var ho = pickHandover(taskTxt); this.emit({ type: 'handover', to: ho.label, modelId: ho.id, task: taskTxt }); }
           var extraLive = '';
-          var hasUrl = /https?:\/\/[^\s"')]+/i.exec(taskTxt);
+          var hasUrl = /https?:\/\/[^\s"')\](<>]+/i.exec(taskTxt);
           var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|scroll_page|click|snapshot|open|go to|visit|navigate|scroll|this tab|this page|current page|search bar|in this)\b/i.test(taskTxt);
           if (hasUrl && /\b(new_tab|open_url|open|go to|visit|navigate|launch)\b/i.test(taskTxt)) {
             var targetUrl = hasUrl[0].replace(/[.,;]+$/, '');

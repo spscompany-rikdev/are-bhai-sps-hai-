@@ -251,8 +251,15 @@ void FallbackWebDl(const std::shared_ptr<FastWebDl>& dl, const std::string& reas
   CleanupWebCacheDir(cache_dir);
   UnregisterFastDl(id);
   if (cb) {
-    cb->Continue(target, false);
-    if (sh) sh->FastDlProgress(id, 0, -1, "saving to " + target);
+    if (CefCurrentlyOn(TID_UI)) {
+      cb->Continue(target, false);
+      if (sh) sh->FastDlProgress(id, 0, -1, "saving to " + target);
+    } else {
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefBeforeDownloadCallback> c, CefRefPtr<Shell> s, uint32_t i, std::string t) {
+        c->Continue(t, false);
+        if (s) s->FastDlProgress(i, 0, -1, "saving to " + t);
+      }, cb, sh, id, target));
+    }
   } else if (sh) {
     sh->FastDlFallbackToBrowser(id, url, reason);
   }
@@ -512,6 +519,11 @@ class WebProbeClient : public CefURLRequestClient {
 }  // namespace
 
 void Shell::FastDlProgress(uint32_t id, long long bytes, long long total, const std::string& why) {
+  if (!CefCurrentlyOn(TID_UI)) {
+    CefRefPtr<Shell> self(this);
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, uint32_t i, long long b, long long t, std::string w) { s->FastDlProgress(i, b, t, w); }, self, id, bytes, total, why));
+    return;
+  }
   const long long now_ms = NowMsD();
   for (Dl& d : downloads_) {
     if (d.id != id) continue;
@@ -539,6 +551,11 @@ void Shell::FastDlProgress(uint32_t id, long long bytes, long long total, const 
 }
 
 void Shell::FastDlComplete(uint32_t id, const std::string& target, long long total) {
+  if (!CefCurrentlyOn(TID_UI)) {
+    CefRefPtr<Shell> self(this);
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, uint32_t i, std::string t, long long tot) { s->FastDlComplete(i, t, tot); }, self, id, target, total));
+    return;
+  }
   for (Dl& d : downloads_) {
     if (d.id != id) continue;
     d.path = target;
@@ -560,6 +577,11 @@ void Shell::FastDlComplete(uint32_t id, const std::string& target, long long tot
 }
 
 void Shell::FastDlFallbackToBrowser(uint32_t id, const std::string& url, const std::string& reason) {
+  if (!CefCurrentlyOn(TID_UI)) {
+    CefRefPtr<Shell> self(this);
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, uint32_t i, std::string u, std::string r) { s->FastDlFallbackToBrowser(i, u, r); }, self, id, url, reason));
+    return;
+  }
   LogEvent("download", HostOfUrl(url), "fast download fell back to normal browser download: " + reason);
   downloads_.erase(std::remove_if(downloads_.begin(), downloads_.end(), [id](const Dl& d) { return d.id == id; }), downloads_.end());
   dl_fast_skip_.insert(url);
@@ -617,7 +639,7 @@ bool Shell::IsFastDlActive(uint32_t id) {
   auto it = g_fast_dls.find(id);
   if (it == g_fast_dls.end() || !it->second) return false;
   std::lock_guard<std::mutex> dlk(it->second->mu);
-  return it->second->active && !it->second->falling_back;
+  return it->second->active && it->second->started_chunks && !it->second->falling_back;
 }
 
 void Shell::DownloadBegin(BigDl b) {
@@ -654,8 +676,10 @@ void Shell::DownloadBegin(BigDl b) {
   if (retry) { dl_retry_.erase(b.dl.url); LogEvent("download", HostOfUrl(b.dl.url), "retry with the Save-as box"); }
   const bool fast_skip = dl_fast_skip_.count(b.dl.url) > 0;
   if (fast_skip) dl_fast_skip_.erase(b.dl.url);
-  const bool try_fast = !retry && !fast_skip && !dl.queued && !Setting("ask_download_location", false) &&
-                        b.dl.url.rfind("https://", 0) == 0 && (b.dl.total <= 0 || b.dl.total >= kWebFastMinBytes);
+  // Keep web downloads on Chromium's native DownloadItem path by default to avoid
+  // CefBeforeDownloadCallback drop/cancel crashes on CEF 13x/14x (Local AI 8-stream fast download remains enabled).
+  (void)fast_skip;
+  const bool try_fast = false;
   if (try_fast) {
     auto fdl = std::make_shared<FastWebDl>();
     fdl->id = dl.id;
