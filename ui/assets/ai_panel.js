@@ -942,7 +942,7 @@
       if (existing) { existing.remove(); return; }
       var menu = document.createElement('div');
       menu.className = 'ai-att-menu';
-      menu.innerHTML = '<label class="ai-att-opt">Upload file from computer<input type="file" id="ai-file-in" multiple></label>'
+      menu.innerHTML = '<button type="button" data-am="upload">Upload file from computer</button>'
         + '<button type="button" data-am="page">Attach current page text</button>'
         + '<button type="button" data-am="clip">Paste from clipboard</button>';
       var closeOnce = function () { menu.remove(); document.removeEventListener('click', closeOnce); };
@@ -960,7 +960,29 @@
         var b = e.target.closest('button'); if (!b) return;
         closeOnce();
         var act = b.dataset.am;
-        if (act === 'page') {
+        if (act === 'upload') {
+          if (w.sps && w.sps.send) {
+            w.sps.send('aiPickFiles').then(function (r) {
+              if (!r || r.cancelled) return;
+              if (!r.ok) { if (S && S.toast) S.toast((r && r.message) || 'Could not open file picker'); return; }
+              var list = r.files || [], added = 0;
+              var total = state.attached.reduce(function (acc, x) { return acc + (x.content ? x.content.length : 0); }, 0);
+              list.forEach(function (f) {
+                var content = String(f.content || '');
+                if (total + content.length > 512 * 1024) { if (S && S.toast) S.toast('Total attached files exceed 512 KB'); return; }
+                state.attached.push({ name: String(f.name || 'file.txt'), size: f.size || content.length, content: content });
+                total += content.length; added++;
+              });
+              drawAttached();
+              if (added && S && S.toast) S.toast('Attached ' + added + (added === 1 ? ' file' : ' files'));
+              if (r.skipped && r.skipped.length && S && S.toast) S.toast('Skipped: ' + r.skipped.slice(0, 3).join(', '));
+            }).catch(function () { if (S && S.toast) S.toast('Could not open file picker'); });
+          } else {
+            var tmpIn = document.createElement('input'); tmpIn.type = 'file'; tmpIn.multiple = true;
+            tmpIn.onchange = function () { if (tmpIn.files && tmpIn.files.length) addFiles(tmpIn.files); };
+            tmpIn.click();
+          }
+        } else if (act === 'page') {
           w.sps.send('pageText').then(function (r) {
             if (!r || !r.text) { if (S && S.toast) S.toast('No readable webpage open'); return; }
             var body = String(r.text).slice(0, 60000);

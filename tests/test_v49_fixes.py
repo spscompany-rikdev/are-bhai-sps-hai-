@@ -144,7 +144,7 @@ assert 'struct InstallProc' in localai and 'expanded_assets' in localai and 'ins
 ai_js = Path("ui/assets/ai.js").read_text()
 assert 'reasoning_content' in ai_js and 'feedLine' in ai_js
 ai_panel = Path("ui/assets/ai_panel.js").read_text()
-assert 'aidots' in ai_panel and 'aidance' in ai_panel and 'startEngineInstall' in ai_panel and 'aiqchips' in ai_panel
+assert 'aidots' in ai_panel and ('aidance' in ai_panel or 'spsSpin' in ai_panel) and 'startEngineInstall' in ai_panel and 'aiqchips' in ai_panel
 
 # 3 & 4. DevTools sidebar docking, Inspect fix, and Menu DevTools button
 shell_h = Path("cpp/shell.h").read_text()

@@ -98,6 +98,53 @@ class PickTextDone : public CefRunFileDialogCallback {
   CefRefPtr<CefMessageRouterBrowserSide::Callback> cb_;
   IMPLEMENT_REFCOUNTING(PickTextDone);
 };
+// multi-file native picker for the AI side panel "+ -> Upload file from computer"
+class PickAiFilesDone : public CefRunFileDialogCallback {
+ public:
+  explicit PickAiFilesDone(CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) : cb_(cb) {}
+  void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
+    if (paths.empty()) { cb_->Success("{\"ok\":false,\"cancelled\":true}"); return; }
+    constexpr size_t kMaxTotal = 512u * 1024u;
+    size_t total = 0;
+    std::string files_json = "[", skip_json = "[";
+    bool first_f = true, first_s = true;
+    for (const auto& cp : paths) {
+      const std::string p = cp.ToString();
+      const size_t slash = p.find_last_of("/\\");
+      const std::string name = slash == std::string::npos ? p : p.substr(slash + 1);
+      std::string text;
+      if (!platform::ReadFileText(p, kMaxTotal + 1u, &text)) {
+        if (!first_s) skip_json += ",";
+        first_s = false;
+        skip_json += JsonEscape(name + " (too large or unreadable)");
+        continue;
+      }
+      if (text.find('\0') != std::string::npos) {
+        if (!first_s) skip_json += ",";
+        first_s = false;
+        skip_json += JsonEscape(name + " (binary)");
+        continue;
+      }
+      if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF && static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) text.erase(0, 3);
+      if (total + text.size() > kMaxTotal) {
+        if (!first_s) skip_json += ",";
+        first_s = false;
+        skip_json += JsonEscape(name + " (over 512 KB total)");
+        continue;
+      }
+      total += text.size();
+      if (!first_f) files_json += ",";
+      first_f = false;
+      files_json += "{\"name\":" + JsonEscape(name) + ",\"size\":" + std::to_string(text.size()) + ",\"content\":" + JsonEscape(text) + "}";
+    }
+    files_json += "]";
+    skip_json += "]";
+    cb_->Success("{\"ok\":true,\"files\":" + files_json + ",\"skipped\":" + skip_json + "}");
+  }
+ private:
+  CefRefPtr<CefMessageRouterBrowserSide::Callback> cb_;
+  IMPLEMENT_REFCOUNTING(PickAiFilesDone);
+};
 const int kExtKeyBase = 9000;   // accelerator ids of extension shortcuts: 9000 + slot
 }  // namespace
 
@@ -116,6 +163,15 @@ bool Shell::HandleParityCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
     else filters = {"text/html", "application/pdf", "image/*", "audio/*", "video/*", ".html", ".htm", ".xhtml", ".mhtml", ".pdf", ".txt", ".json", ".xml", ".svg"};
     b->GetHost()->RunFileDialog(FILE_DIALOG_OPEN_MULTIPLE, media ? "Open a media file" : "Open a file", platform::DownloadsDir(), filters, new OpenFileDone(this));
     return ok("{\"ok\":true}");
+  }
+
+  if (cmd == "aiPickFiles") {
+    CefRefPtr<CefBrowser> b = BrowserOf(ById(active_));
+    if (!b && chrome_view_) b = chrome_view_->GetBrowser();
+    if (!b) return reply(false, "No window to show the dialog.");
+    std::vector<CefString> filters;
+    b->GetHost()->RunFileDialog(FILE_DIALOG_OPEN_MULTIPLE, "Attach files to SPS AI", platform::DownloadsDir(), filters, new PickAiFilesDone(cb));
+    return true;
   }
 
   if (cmd == "pickTextFile") {
