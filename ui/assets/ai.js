@@ -169,7 +169,7 @@
   function pickHandover(taskText) {
     var t = String(taskText || '').toLowerCase();
     if (/\b(voice|mic|microphone|speak|say|listen|audio|transcribe)\b/.test(t)) return { id: 'whisper-base', label: 'SPS AI Voice Ears' };
-    if (/\b(screen|screenshot|see|image|photo|picture|button|cursor|click|ui|icon|visual)\b/.test(t)) return { id: 'ui-tars-2b-sft', label: 'SPS AI Vision Fast' };
+    if (/\b(screenshot|image|photo|picture|visual)\b/.test(t)) return { id: 'ui-tars-2b-sft', label: 'SPS AI Vision Fast' };
     if (/\b(plan|think|reason|compare|analyz|strategy|debug|why)\b/.test(t)) return { id: 'deepseek-r1-1.5b', label: 'SPS AI Deep Think' };
     if (/\b(code|python|html|js|css|file|download|save|script|program|build|fix)\b/.test(t)) return { id: 'qwen3.5-9b-coder', label: 'SPS AI Coder Pro 9B' };
     return { id: 'qwen3.5-9b-coder', label: 'SPS AI Coder Pro 9B' };
@@ -239,7 +239,11 @@
         if (m3) m = m3;
       }
     }
-    if (!m) return null;
+    if (!m) {
+      var mb = /^\s*page_snapshot\s*\(\s*\)\s*$/i.exec(src);
+      if (mb) return { name: 'page_snapshot', args: {} };
+      return null;
+    }
     try {
       var o = JSON.parse(m[1]);
       if (!o || typeof o.name !== 'string') return { error: 'tool block needs a "name"' };
@@ -650,7 +654,7 @@
             + "function __spsFind(q){var s=String(q||'').trim();if(!s)return null;if(/^[0-9]+$/.test(s)){var byId=document.querySelector('[data-sps-ai-id=\"'+s+'\"]');if(byId)return byId;}try{var bySel=document.querySelector(s);if(bySel)return bySel;}catch(e){}var ql=s.toLowerCase();var els=[].slice.call(document.querySelectorAll('a,button,[role=button],input,textarea,select,summary,[contenteditable=true]'));var vis=function(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden';};return els.filter(function(e){if(!vis(e))return false;var k=((e.innerText||e.value||'')+' '+(e.getAttribute('aria-label')||'')+' '+(e.placeholder||'')+' '+(e.name||'')+' '+(e.id||'')).toLowerCase();return k.indexOf(ql)>=0;})[0]||null;}"
             + "function __spsIsSecret(f){if(!f)return false;var ac=(f.autocomplete||'').toLowerCase();return f.type==='password'||ac.indexOf('cc-')===0||ac==='one-time-code'||/(card|cvv|cvc|otp|pin)/i.test((f.name||'')+(f.id||''));}";
           var codeMap = {
-            page_snapshot: "(function(){" + cursorBoot + "var els=[].slice.call(document.querySelectorAll('a,button,[role=button],input,textarea,select,summary,[contenteditable=true]'));var out=[];var n=1;els.forEach(function(e){if(out.length>=60)return;var r=e.getBoundingClientRect();if(r.width<6||r.height<6||r.bottom<0||r.top>innerHeight*1.5||getComputedStyle(e).visibility==='hidden')return;e.setAttribute('data-sps-ai-id',String(n));var txt=(e.innerText||e.value||e.getAttribute('aria-label')||e.placeholder||'').replace(/\s+/g,' ').trim().slice(0,55);out.push({id:n,tag:e.tagName.toLowerCase(),role:e.getAttribute('role')||e.type||'',text:txt,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),w:Math.round(r.width),h:Math.round(r.height)});n++;});return JSON.stringify({url:location.href,title:document.title,elements:out});})()",
+            page_snapshot: "(function(){" + cursorBoot + "var sel='input,textarea,[contenteditable=true],button,[role=button],select,summary,a';var els=[].slice.call(document.querySelectorAll(sel));var seen=new Set();var out=[];var n=1;els.forEach(function(e){if(out.length>=28||seen.has(e))return;seen.add(e);var r=e.getBoundingClientRect();if(r.width<8||r.height<8||r.bottom<0||r.top>innerHeight*1.3||getComputedStyle(e).visibility==='hidden')return;var tag=e.tagName.toLowerCase();var isInput=(tag==='input'||tag==='textarea'||tag==='select'||e.isContentEditable);var txt=(e.getAttribute('aria-label')||e.placeholder||e.value||e.innerText||'').replace(/\s+/g,' ').trim().slice(0,42);if(!txt&&!isInput)return;e.setAttribute('data-sps-ai-id',String(n));var tp=e.getAttribute('type')||e.getAttribute('role')||'';out.push('#'+n+' '+tag+(tp&&tp!==tag?'['+tp+']':'')+(txt?' \"'+txt+'\"':''));n++;});return 'URL: '+location.href.slice(0,100)+'\\nTITLE: '+(document.title||'').slice(0,60)+'\\n'+out.join('\\n');})()",
             ai_move: "(function(A){" + cursorBoot + "var c=__spsCur();if(A.t){var el=__spsFind(A.t);if(!el)return 'element not found';el.scrollIntoView({block:'center',behavior:'smooth'});var r=el.getBoundingClientRect();c.move(r.left+r.width/2,r.top+r.height/2,'Moving');c.ring(el);return 'moved to element';}if(A.x!==null&&A.y!==null){c.move(A.x,A.y,'Moving');return 'moved to ('+A.x+','+A.y+')';}return 'no target';})(" + A + ")",
             ai_hover: "(function(A){" + cursorBoot + "var c=__spsCur();var el=__spsFind(A.t);if(!el)return 'element not found';el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();var x=r.left+r.width/2,y=r.top+r.height/2;c.move(x,y,'Hovering');c.ring(el);['pointerenter','mouseenter','mouseover','mousemove'].forEach(function(ev){el.dispatchEvent(new MouseEvent(ev,{bubbles:true,clientX:x,clientY:y}));});return 'hovered: '+(el.innerText||el.value||el.tagName).trim().slice(0,50);})(" + A + ")",
             ai_click: "(function(A){" + cursorBoot + "var c=__spsCur();var el=A.t?__spsFind(A.t):(A.x!==null&&A.y!==null?document.elementFromPoint(A.x,A.y):null);if(!el)return 'element not found';el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();var x=(A.x!==null&&!A.t)?A.x:r.left+r.width/2,y=(A.y!==null&&!A.t)?A.y:r.top+r.height/2;c.move(x,y,'Clicking');c.ring(el);c.pulse(x,y);['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(ev){el.dispatchEvent(new MouseEvent(ev,{bubbles:true,cancelable:true,clientX:x,clientY:y}));});if(typeof el.click==='function'&&el.tagName==='A'){}return 'clicked: '+(el.innerText||el.value||el.getAttribute('aria-label')||el.tagName).trim().slice(0,60);})(" + A + ")",
@@ -1046,9 +1050,9 @@
     var self = this, final = '', toolsOk = 0, nudges = 0;
     var lastUser = '';
     for (var mi = msgs.length - 1; mi >= 0; mi--) { if (msgs[mi].role === 'user') { lastUser = String(msgs[mi].content || ''); break; } }
-    var wantsBrowserAct = (mode === 'agent' || mode === 'special' || mode === 'do_live') && phase !== 'sp_think' && /\b(open|launch|go to|visit|navigate|new tab|switch tab|close tab|reload|refresh|duplicate tab|search for|search on|google|youtube|list tabs|bookmarks?|downloads?|zoom|scroll|click|fill|read this page|summarize this page)\b/i.test(lastUser);
+    var wantsBrowserAct = (mode === 'agent' || mode === 'special' || mode === 'do_live') && phase !== 'sp_think' && /\b(open|launch|go to|visit|navigate|new tab|switch tab|close tab|reload|refresh|duplicate tab|search for|search on|google|youtube|list tabs|bookmarks?|downloads?|zoom|scroll|click|fill|type|hover|move|press|enter|submit|snapshot|read this page|summarize this page)\b/i.test(lastUser);
     var claimsActionDone = function (txt) {
-      return /\b(i(?:'ve| have)?\s+(?:opened|switched|closed|reloaded|duplicated|navigated|searched|clicked|filled|scrolled|saved|bookmarked|deleted|updated|created|set)|tab\s+(?:is now|has been)\s+(?:open|opened|closed|switched)|done[.!]?\s+(?:i|the tab|it))/i.test(String(txt || ''));
+      return /\b(i(?:'ve| have)?\s+(?:opened|switched|closed|reloaded|duplicated|navigated|searched|clicked|filled|typed|hovered|moved|pressed|submitted|entered|scrolled|saved|bookmarked|deleted|updated|created|set)|tab\s+(?:is now|has been)\s+(?:open|opened|closed|switched)|done[.!]?\s+(?:i|the tab|it))/i.test(String(txt || ''));
     };
     for (var step = 0; step < this.maxSteps; step++) {
       this.emit({ type: 'phase', label: label || PHASE[phase].label });
@@ -1067,7 +1071,7 @@
         }
         final = cleanAns;
         this.emit({ type: 'answer', think: cleanThk, text: final });
-        return { text: final, ok: true, think: cleanThk };
+        return { text: final, ok: true, think: cleanThk, toolsOk: toolsOk };
       }
       msgs.push({ role: 'assistant', content: raw });
       if (call.error) { msgs.push({ role: 'user', content: 'TOOL ERROR: ' + call.error + '. ' + TOOL_RULES }); continue; }
@@ -1079,7 +1083,7 @@
       this._lastBad = res.status !== 'ok';
     }
     this.emit({ type: 'answer', text: final || 'I ran out of steps before finishing. Ask me to continue.' });
-    return { text: final, ok: false };
+    return { text: final, ok: false, toolsOk: toolsOk };
   };
 
   /* send one user message in the given mode. ctx = {page,url,memory} */
@@ -1115,17 +1119,27 @@
             taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((tr && tr.text) || ('Opened ' + targetUrl)));
             continue;
           }
+          var needsActionTool = isBrowserStep && /\b(click|press|download|select|fill|type|hover|move|scroll)\b/i.test(taskTxt);
+          var isTypeTask = /\b(type|fill|enter|search bar)\b/i.test(taskTxt);
           if (/page_snapshot|list.*elements|read.*buttons/i.test(taskTxt)) {
             this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
             var psr = await this.runTool(mode, { name: 'page_snapshot', args: {} });
-            this.emit({ type: 'toolResult', name: 'page_snapshot', status: (psr && psr.status) || 'ok', text: String((psr && psr.text) || '').slice(0, 1200) });
-            extraLive = '\n\nLIVE PAGE SNAPSHOT (use these exact element IDs/text with ai_click / ai_type):\n' + String((psr && psr.text) || '').slice(0, 4000);
-          } else if (isBrowserStep && /\b(click|press|download|select|fill|type|hover|move)\b/i.test(taskTxt)) {
+            var psTxt = String((psr && psr.text) || '').slice(0, 1200);
+            this.emit({ type: 'toolResult', name: 'page_snapshot', status: (psr && psr.status) || 'ok', text: psTxt });
+            if (!needsActionTool) {
+              MEM_TASKS[ti].done = !!(psr && psr.status === 'ok');
+              try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eUs) { }
+              this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: MEM_TASKS[ti].done ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
+              taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + psTxt.slice(0, 500));
+              continue;
+            }
+            extraLive = '\n\nLIVE PAGE SNAPSHOT (use these exact #id or text with ' + (isTypeTask ? 'ai_type(target, value, submit)' : 'ai_click(target)') + '):\n' + psTxt;
+          } else if (needsActionTool) {
             var snapR = await this.runTool(mode, { name: 'page_snapshot', args: {} });
             if (snapR && snapR.status === 'ok' && snapR.text) {
               this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
               this.emit({ type: 'toolResult', name: 'page_snapshot', status: 'ok', text: snapR.text.slice(0, 1200) });
-              extraLive = '\n\nLIVE PAGE SNAPSHOT (call ai_click(target) with an exact element id or text from this list):\n' + snapR.text.slice(0, 4000);
+              extraLive = '\n\nLIVE PAGE SNAPSHOT (call ' + (isTypeTask ? 'ai_type(target, value, submit)' : 'ai_click(target)') + ' with an exact #id or text from this list):\n' + snapR.text.slice(0, 1200);
             }
           } else if (mode !== 'do_live' && !isBrowserStep && OPTS.off.indexOf('web') < 0 && /\b(search|google|look up|find online|current|latest|today|who is|prime minister|president|news|weather|price of|features of)\b/i.test(taskTxt)) {
             var qClean = taskTxt.replace(/^(so|and|then|also|after that|please)\s+/ig, '').replace(/\b(search for|search|tell me|and)\b/ig, ' ').replace(/\s+/g, ' ').trim();
@@ -1138,14 +1152,17 @@
               }
             }
           }
-          var prevCtx = taskSummaries.length ? ('\n\nPREVIOUS TASK RESULTS (use these directly, do not ignore them):\n' + taskSummaries.slice(-3).join('\n\n').slice(0, 3500)) : '';
-          var tPrompt = taskTxt + prevCtx + extraLive + '\n\nAnswer concisely and directly. Lead with the main answer. Do not mention task numbers or internal instructions.';
+          var prevCtx = taskSummaries.length ? ('\n\nPREVIOUS TASK RESULTS (use these directly, do not ignore them):\n' + taskSummaries.slice(-2).join('\n').slice(0, 700)) : '';
+          var stepHint = needsActionTool ? (isTypeTask ? '\n\nReply with ONLY ONE tool block using the exact #id from the snapshot:\n```tool\n{"name":"ai_type","args":{"target":"1","value":"TEXT","submit":true}}\n```' : '\n\nReply with ONLY ONE tool block using the exact #id or text from the snapshot:\n```tool\n{"name":"ai_click","args":{"target":"1"}}\n```') : '\n\nAnswer concisely and directly. Lead with the main answer. Do not mention task numbers or internal instructions.';
+          var tPrompt = taskTxt + prevCtx + extraLive + stepHint;
           var tMsgs = [{ role: 'system', content: systemPrompt(mode, mode === 'special' ? 'sp_work' : 'agent', Object.assign({}, ctx, { small: small })) }, { role: 'user', content: tPrompt }];
           var tOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', tMsgs, 'Task ' + (ti + 1) + ' of ' + MEM_TASKS.length);
-          MEM_TASKS[ti].done = !!tOut.ok;
+          var realOk = !!tOut.ok && (!needsActionTool || (tOut.toolsOk || 0) > 0);
+          var failNote = (!realOk && needsActionTool && (tOut.toolsOk || 0) === 0) ? ' (no browser action tool was executed)' : '';
+          MEM_TASKS[ti].done = realOk;
           try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eU2) { }
-          this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: tOut.ok ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
-          taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + (tOut.text || (tOut.ok ? 'Done' : 'Issue')));
+          this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: realOk ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
+          taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + (tOut.text || (realOk ? 'Done' : 'Issue')) + failNote);
         }
         var finalSnap = MEM_TASKS.map(function (x) { return Object.assign({}, x); });
         MEM_TASKS = [];
@@ -1178,7 +1195,7 @@
             if (ds && ds.status === 'ok' && ds.text) {
               this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
               this.emit({ type: 'toolResult', name: 'page_snapshot', status: 'ok', text: ds.text.slice(0, 1200) });
-              dlSnapText = '\n\nLIVE PAGE SNAPSHOT (use exact element id/text with ai_type / ai_click):\n' + ds.text.slice(0, 4000);
+              dlSnapText = '\n\nLIVE PAGE SNAPSHOT (use exact element id/text with ai_type / ai_click):\n' + ds.text.slice(0, 1200);
             }
           } catch (eSnap) {}
         }

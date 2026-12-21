@@ -37,6 +37,7 @@ AutoPlan PlanAuto(int total_mb, int avail_mb, int cores, const std::string& mode
   p.threads = cores <= 2 ? 1 : std::min(8, std::max(1, cores / 2));      // half of the processors: the browser itself keeps the rest
   std::vector<std::string> order;
   const bool tool_mode = (mode == "agent" || mode == "special" || mode == "do_live");
+  if (tool_mode && p.ctx < 4096) p.ctx = 4096;  // enough room for compact page_snapshot + tool loop (single -np 1 slot)
   if (tool_mode) order = {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
   if (mode == "think") order = {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf"};
   if (!tool_mode) order.push_back("Phi-3-mini-4k-instruct-Q4_K_M.gguf");
