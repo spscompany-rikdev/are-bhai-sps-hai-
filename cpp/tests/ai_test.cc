@@ -59,7 +59,7 @@ int main() {
     auto big = PlanAuto(32768, 20000, 16, "chat", false);
     CHECK(big.model.find("Phi-3") == 0 && big.ctx == 8192 && big.threads == 8);
     auto agent = PlanAuto(32768, 20000, 16, "agent", false);
-    CHECK(agent.model.find("qwen2.5-coder") == 0);
+    CHECK(agent.model.find("Qwen3.5-9B-Coder") == 0);
     auto lowram = PlanAuto(4096, 2400, 2, "chat", false);
     CHECK(lowram.model.find("qwen2") == 0 && lowram.threads == 1 && lowram.ctx == 2048);
     auto tiny = PlanAuto(1536, 600, 2, "chat", false);
