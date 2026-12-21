@@ -1102,7 +1102,7 @@
           if (mode === 'do_live') { var ho = pickHandover(taskTxt); this.emit({ type: 'handover', to: ho.label, modelId: ho.id, task: taskTxt }); }
           var extraLive = '';
           var hasUrl = /https?:\/\/[^\s"')]+/i.exec(taskTxt);
-          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|scroll_page|click|snapshot|open|go to|visit|navigate|scroll)\b/i.test(taskTxt);
+          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|scroll_page|click|snapshot|open|go to|visit|navigate|scroll|this tab|this page|current page|search bar|in this)\b/i.test(taskTxt);
           if (hasUrl && /\b(new_tab|open_url|open|go to|visit|navigate|launch)\b/i.test(taskTxt)) {
             var targetUrl = hasUrl[0].replace(/[.,;]+$/, '');
             this.emit({ type: 'tool', name: 'new_tab', args: { url: targetUrl } });
@@ -1127,7 +1127,7 @@
               this.emit({ type: 'toolResult', name: 'page_snapshot', status: 'ok', text: snapR.text.slice(0, 1200) });
               extraLive = '\n\nLIVE PAGE SNAPSHOT (call ai_click(target) with an exact element id or text from this list):\n' + snapR.text.slice(0, 4000);
             }
-          } else if (!isBrowserStep && OPTS.off.indexOf('web') < 0 && /\b(search|google|look up|find online|current|latest|today|who is|prime minister|president|news|weather|price of|features of)\b/i.test(taskTxt)) {
+          } else if (mode !== 'do_live' && !isBrowserStep && OPTS.off.indexOf('web') < 0 && /\b(search|google|look up|find online|current|latest|today|who is|prime minister|president|news|weather|price of|features of)\b/i.test(taskTxt)) {
             var qClean = taskTxt.replace(/^(so|and|then|also|after that|please)\s+/ig, '').replace(/\b(search for|search|tell me|and)\b/ig, ' ').replace(/\s+/g, ' ').trim();
             if (qClean.length >= 3) {
               var sr = await this.runTool(mode, { name: 'web_search', args: { query: qClean } });
@@ -1169,13 +1169,21 @@
         }
         out = last;
       } else if (mode === 'do_live') {
-        var ho1 = pickHandover('plan ' + text);
-        var ho2 = pickHandover(text);
-        this.emit({ type: 'handover', to: ho1.label + ' → ' + ho2.label, modelId: ho2.id, task: text.slice(0, 80) });
-        var dlPlan = [{ role: 'system', content: systemPrompt('do_live', 'sp_think', ctx) }].concat(past, [{ role: 'user', content: text }]);
-        var dlP = await this.loop('do_live', 'sp_think', dlPlan, 'Do Live · ' + ho1.label);
-        var dlWork = [{ role: 'system', content: systemPrompt('do_live', 'do_live', Object.assign({}, ctx, { plan: dlP.text, small: small })) }].concat(past, [{ role: 'user', content: text }]);
-        out = await this.loop('do_live', 'do_live', dlWork, 'Do Live · ' + ho2.label);
+        var ho = pickHandover(text);
+        this.emit({ type: 'handover', to: ho.label, modelId: ho.id, task: text.slice(0, 80) });
+        var dlSnapText = '';
+        if (/\b(this page|this tab|current|search bar|click|type|fill|scroll|youtube|button|link|input|play|start)\b/i.test(text)) {
+          try {
+            var ds = await this.runTool(mode, { name: 'page_snapshot', args: {} });
+            if (ds && ds.status === 'ok' && ds.text) {
+              this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
+              this.emit({ type: 'toolResult', name: 'page_snapshot', status: 'ok', text: ds.text.slice(0, 1200) });
+              dlSnapText = '\n\nLIVE PAGE SNAPSHOT (use exact element id/text with ai_type / ai_click):\n' + ds.text.slice(0, 4000);
+            }
+          } catch (eSnap) {}
+        }
+        var dlWork = [{ role: 'system', content: systemPrompt('do_live', 'do_live', Object.assign({}, ctx, { small: small })) }].concat(past, [{ role: 'user', content: text + dlSnapText }]);
+        out = await this.loop('do_live', 'do_live', dlWork, 'Do Live · ' + ho.label);
       } else {
         var ph = mode;
         var sm = [{ role: 'system', content: systemPrompt(mode, ph, Object.assign({}, ctx, { small: small })) }].concat(past, [{ role: 'user', content: text }]);

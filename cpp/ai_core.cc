@@ -36,9 +36,11 @@ AutoPlan PlanAuto(int total_mb, int avail_mb, int cores, const std::string& mode
   p.ctx = budget >= 7000 ? 8192 : budget >= 3800 ? 4096 : 2048;
   p.threads = cores <= 2 ? 1 : std::min(8, std::max(1, cores / 2));      // half of the processors: the browser itself keeps the rest
   std::vector<std::string> order;
-  if (mode == "agent" || mode == "special" || mode == "do_live") order = {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
+  const bool tool_mode = (mode == "agent" || mode == "special" || mode == "do_live");
+  if (tool_mode) order = {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
   if (mode == "think") order = {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf"};
-  for (const char* f : {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "gemma-2-2b-it-Q4_K_M.gguf", "qwen2-1_5b-instruct-q4_k_m.gguf", "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf"}) order.push_back(f);
+  if (!tool_mode) order.push_back("Phi-3-mini-4k-instruct-Q4_K_M.gguf");
+  for (const char* f : {"gemma-2-2b-it-Q4_K_M.gguf", "qwen2-1_5b-instruct-q4_k_m.gguf", "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf"}) order.push_back(f);
   for (const std::string& f : order)
     for (const ModelInfo& m : Catalog())
       if (m.file == f && m.ram_mb + p.ctx / 8 <= budget) { p.model = f; return p;}
