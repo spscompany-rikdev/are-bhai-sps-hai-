@@ -373,6 +373,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool FastDlPause(uint32_t id);
   bool FastDlResume(uint32_t id);
   bool FastDlCancel(uint32_t id);
+  bool IsFastDlActive(uint32_t id);
   void UpdateWindowTitle();
   std::vector<std::string> SettingList(const std::string& key);
   bool TrustedDownloadHost(const std::string& host);

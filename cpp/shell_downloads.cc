@@ -147,6 +147,7 @@ constexpr int kWebFastChunks = 8;
 constexpr long long kWebFastMinBytes = 5LL * 1024 * 1024;
 
 struct WebChunk {
+  int idx = 0;
   long long start = 0, end = 0, got = 0;
   bool done = false;
   std::string path;
@@ -158,8 +159,8 @@ struct FastWebDl {
   uint32_t id = 0;
   CefRefPtr<Shell> shell;
   CefRefPtr<CefBeforeDownloadCallback> cb;
-  std::string url, final_url, target;
-  long long total = 0, got = 0, last_emit_ms = 0;
+  std::string url, final_url, target, cache_dir, meta_path, etag, last_mod;
+  long long total = 0, got = 0, last_emit_ms = 0, last_save_ms = 0;
   bool active = true, paused = false, falling_back = false, started_chunks = false;
   CefRefPtr<CefURLRequest> probe_req;
   std::vector<std::shared_ptr<WebChunk>> chunks;
@@ -168,11 +169,46 @@ struct FastWebDl {
 std::mutex g_fast_dls_mu;
 std::map<uint32_t, std::shared_ptr<FastWebDl>> g_fast_dls;
 
-void CleanupWebChunks(const std::shared_ptr<FastWebDl>& dl) {
-  std::error_code ec;
-  for (const auto& ch : dl->chunks) {
-    if (ch && !ch->path.empty()) fs::remove(ch->path, ec);
+std::string CacheKeyForUrl(const std::string& url) {
+  // Deterministic 64-bit FNV-1a hash in hex (safe filename on Windows/Linux/macOS)
+  uint64_t h = 14695981039346656037ULL;
+  for (unsigned char c : url) { h ^= c; h *= 1099511628211ULL; }
+  char buf[24];
+  std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(h));
+  return buf;
+}
+
+void SaveWebCheckpoint(const std::shared_ptr<FastWebDl>& dl) {
+  if (!dl || dl->meta_path.empty()) return;
+  std::ostringstream o;
+  {
+    std::lock_guard<std::mutex> lk(dl->mu);
+    o << "{\"url\":" << JsonEscape(dl->url)
+      << ",\"final_url\":" << JsonEscape(dl->final_url)
+      << ",\"target\":" << JsonEscape(dl->target)
+      << ",\"total\":" << dl->total
+      << ",\"chunks\":" << static_cast<int>(dl->chunks.size())
+      << ",\"etag\":" << JsonEscape(dl->etag)
+      << ",\"last_mod\":" << JsonEscape(dl->last_mod)
+      << ",\"got\":[";
+    for (size_t i = 0; i < dl->chunks.size(); ++i) o << (i ? "," : "") << (dl->chunks[i] ? dl->chunks[i]->got : 0);
+    o << "]}";
   }
+  const std::string tmp = dl->meta_path + ".tmp";
+  std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+  if (f) {
+    const std::string s = o.str();
+    f.write(s.data(), static_cast<std::streamsize>(s.size()));
+    f.close();
+    std::error_code ec;
+    fs::rename(tmp, dl->meta_path, ec);
+  }
+}
+
+void CleanupWebCacheDir(const std::string& cache_dir) {
+  if (cache_dir.empty()) return;
+  std::error_code ec;
+  fs::remove_all(cache_dir, ec);
 }
 
 void CancelWebRequests(const std::shared_ptr<FastWebDl>& dl) {
@@ -196,7 +232,7 @@ void UnregisterFastDl(uint32_t id) {
 
 void FallbackWebDl(const std::shared_ptr<FastWebDl>& dl, const std::string& reason) {
   CefRefPtr<CefBeforeDownloadCallback> cb;
-  std::string target, url;
+  std::string target, url, cache_dir;
   uint32_t id = 0;
   CefRefPtr<Shell> sh;
   std::vector<CefRefPtr<CefURLRequest>> to_cancel;
@@ -206,13 +242,13 @@ void FallbackWebDl(const std::shared_ptr<FastWebDl>& dl, const std::string& reas
     dl->falling_back = true;
     dl->active = false;
     cb = dl->cb; dl->cb = nullptr;
-    target = dl->target; url = dl->url; id = dl->id; sh = dl->shell;
+    target = dl->target; url = dl->url; id = dl->id; sh = dl->shell; cache_dir = dl->cache_dir;
     for (auto& ch : dl->chunks) {
       if (ch && ch->req) { to_cancel.push_back(ch->req); ch->req = nullptr; }
     }
   }
   for (auto& r : to_cancel) r->Cancel();
-  CleanupWebChunks(dl);
+  CleanupWebCacheDir(cache_dir);
   UnregisterFastDl(id);
   if (cb) {
     cb->Continue(target, false);
@@ -224,7 +260,7 @@ void FallbackWebDl(const std::shared_ptr<FastWebDl>& dl, const std::string& reas
 
 void MergeWebChunks(const std::shared_ptr<FastWebDl>& dl) {
   std::vector<std::string> paths;
-  std::string target;
+  std::string target, cache_dir;
   long long total = 0;
   uint32_t id = 0;
   CefRefPtr<Shell> sh;
@@ -232,10 +268,11 @@ void MergeWebChunks(const std::shared_ptr<FastWebDl>& dl) {
     std::lock_guard<std::mutex> lk(dl->mu);
     if (!dl->active) return;
     dl->active = false;
-    target = dl->target; total = dl->total; id = dl->id; sh = dl->shell;
+    target = dl->target; total = dl->total; id = dl->id; sh = dl->shell; cache_dir = dl->cache_dir;
     for (const auto& ch : dl->chunks) paths.push_back(ch->path);
   }
-  const std::string tmp = target + ".spsmerge";
+  // Stage the merged file inside the private cache dir so Downloads/ only ever sees the final complete file.
+  const std::string tmp = cache_dir + "/merged.tmp";
   std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
   bool ok_merge = static_cast<bool>(out);
   std::vector<char> buf(1024 * 1024);
@@ -254,24 +291,30 @@ void MergeWebChunks(const std::shared_ptr<FastWebDl>& dl) {
     }
   }
   out.close();
-  CleanupWebChunks(dl);
   UnregisterFastDl(id);
   std::error_code ec;
   if (ok_merge) {
     fs::rename(tmp, target, ec);
+    if (ec) {
+      // Cross-drive fallback (cache dir on C:, Downloads on another drive)
+      ec.clear();
+      fs::copy_file(tmp, target, fs::copy_options::overwrite_existing, ec);
+    }
     if (!ec && sh) {
+      CleanupWebCacheDir(cache_dir);
       sh->FastDlComplete(id, target, total);
       return;
     }
   }
-  fs::remove(tmp, ec);
+  CleanupWebCacheDir(cache_dir);
   if (sh) sh->FastDlFallbackToBrowser(id, dl->url, "merge failed");
 }
 
 class WebChunkClient : public CefURLRequestClient {
  public:
-  WebChunkClient(std::shared_ptr<FastWebDl> dl, std::shared_ptr<WebChunk> ch)
-      : dl_(std::move(dl)), ch_(std::move(ch)), out_(ch_->path, std::ios::binary | std::ios::trunc) {}
+  WebChunkClient(std::shared_ptr<FastWebDl> dl, std::shared_ptr<WebChunk> ch, bool append_mode)
+      : dl_(std::move(dl)), ch_(std::move(ch)),
+        out_(ch_->path, std::ios::binary | (append_mode ? std::ios::app : std::ios::trunc)) {}
   void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
     out_.close();
     ch_->req = nullptr;
@@ -281,7 +324,7 @@ class WebChunkClient : public CefURLRequestClient {
     {
       std::lock_guard<std::mutex> lk(dl_->mu);
       if (!dl_->active || dl_->falling_back) return;
-      if (r->GetRequestStatus() != UR_SUCCESS || status != 206 || failed_ || ch_->got != expected) {
+      if (r->GetRequestStatus() != UR_SUCCESS || (status != 206 && status != 200) || failed_ || ch_->got != expected) {
         need_fallback = true;
       } else {
         ch_->done = true;
@@ -289,6 +332,7 @@ class WebChunkClient : public CefURLRequestClient {
         for (const auto& c : dl_->chunks) if (!c || !c->done) { all_done = false; break; }
       }
     }
+    SaveWebCheckpoint(dl_);
     if (need_fallback) { FallbackWebDl(dl_, "server blocked parallel range download"); return; }
     if (all_done) MergeWebChunks(dl_);
   }
@@ -296,7 +340,7 @@ class WebChunkClient : public CefURLRequestClient {
   void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
   void OnDownloadData(CefRefPtr<CefURLRequest>, const void* d, size_t n) override {
     if (failed_ || !out_) return;
-    bool emit = false;
+    bool emit = false, save_cp = false;
     long long got = 0, total = 0;
     uint32_t id = 0;
     CefRefPtr<Shell> sh;
@@ -321,7 +365,12 @@ class WebChunkClient : public CefURLRequestClient {
         id = dl_->id;
         sh = dl_->shell;
       }
+      if (now - dl_->last_save_ms >= 3000) {
+        dl_->last_save_ms = now;
+        save_cp = true;
+      }
     }
+    if (save_cp) SaveWebCheckpoint(dl_);
     if (emit && sh) sh->FastDlProgress(id, got, total, "fast download (" + std::to_string(kWebFastChunks) + " streams)");
   }
   bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override { return false; }
@@ -337,7 +386,7 @@ class WebProbeClient : public CefURLRequestClient {
  public:
   explicit WebProbeClient(std::shared_ptr<FastWebDl> dl) : dl_(std::move(dl)) {}
   void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
-    std::string final_url;
+    std::string final_url, etag, last_mod;
     long long cl = 0;
     bool accepts_ranges = false;
     {
@@ -354,6 +403,8 @@ class WebProbeClient : public CefURLRequestClient {
         accepts_ranges = (ar.find("bytes") != std::string::npos);
         const std::string cls = resp->GetHeaderByName("Content-Length").ToString();
         if (!cls.empty()) cl = atoll(cls.c_str());
+        etag = resp->GetHeaderByName("ETag").ToString();
+        last_mod = resp->GetHeaderByName("Last-Modified").ToString();
       }
     }
     if (!accepts_ranges || cl < kWebFastMinBytes) {
@@ -361,40 +412,90 @@ class WebProbeClient : public CefURLRequestClient {
       return;
     }
     if (final_url.empty()) final_url = dl_->url;
+
+    // Check if a valid multi-day checkpoint exists in the private download_cache folder!
+    std::error_code ec;
+    fs::create_directories(dl_->cache_dir, ec);
+    bool resume_ok = false;
+    if (fs::exists(dl_->meta_path, ec)) {
+      std::ifstream mf(dl_->meta_path, std::ios::binary);
+      std::stringstream ss; ss << mf.rdbuf();
+      CefRefPtr<CefValue> mv = CefParseJSON(ss.str(), JSON_PARSER_RFC);
+      if (mv && mv->GetType() == VTYPE_DICTIONARY) {
+        auto md = mv->GetDictionary();
+        const long long saved_total = md->HasKey("total") ? static_cast<long long>(md->GetDouble("total")) : -1;
+        const std::string saved_etag = md->HasKey("etag") ? md->GetString("etag").ToString() : "";
+        const std::string saved_lm = md->HasKey("last_mod") ? md->GetString("last_mod").ToString() : "";
+        const int saved_chunks = md->HasKey("chunks") ? md->GetInt("chunks") : 0;
+        if (saved_total == cl && saved_chunks == kWebFastChunks &&
+            (saved_etag.empty() || etag.empty() || saved_etag == etag) &&
+            (saved_lm.empty() || last_mod.empty() || saved_lm == last_mod)) {
+          resume_ok = true;
+        }
+      }
+    }
+
     std::vector<std::shared_ptr<WebChunk>> chunks;
+    std::vector<bool> append_flags(kWebFastChunks, false);
+    long long initial_got = 0;
     uint32_t id = 0;
     CefRefPtr<Shell> sh;
+    bool all_done = true;
     {
       std::lock_guard<std::mutex> lk(dl_->mu);
       if (!dl_->active || dl_->falling_back) return;
-      // Drop Chromium's pending callback so only our fast downloader writes this file.
-      dl_->cb = nullptr;
+      dl_->cb = nullptr;  // drop Chromium callback; OnDownloadChanged will cancel Chromium's stream
       dl_->final_url = final_url;
+      dl_->etag = etag;
+      dl_->last_mod = last_mod;
       dl_->total = cl;
-      dl_->got = 0;
       dl_->started_chunks = true;
       id = dl_->id;
       sh = dl_->shell;
       const long long piece = cl / kWebFastChunks;
       for (int i = 0; i < kWebFastChunks; ++i) {
         auto ch = std::make_shared<WebChunk>();
+        ch->idx = i;
         ch->start = i * piece;
         ch->end = (i == kWebFastChunks - 1) ? (cl - 1) : ((i + 1) * piece - 1);
-        ch->path = dl_->target + ".spspart." + std::to_string(i);
+        ch->path = dl_->cache_dir + "/part." + std::to_string(i);
+        const long long expected = ch->end - ch->start + 1;
+        if (resume_ok && fs::exists(ch->path, ec)) {
+          const long long existing = static_cast<long long>(fs::file_size(ch->path, ec));
+          if (!ec && existing > 0 && existing <= expected) {
+            ch->got = existing;
+            append_flags[i] = true;
+            if (existing == expected) ch->done = true;
+          } else {
+            fs::remove(ch->path, ec);
+          }
+        } else if (!resume_ok) {
+          fs::remove(ch->path, ec);
+        }
+        initial_got += ch->got;
+        if (!ch->done) all_done = false;
         chunks.push_back(ch);
       }
+      dl_->got = initial_got;
       dl_->chunks = chunks;
     }
-    if (sh) sh->FastDlProgress(id, 0, cl, "fast download (" + std::to_string(kWebFastChunks) + " streams)");
+    SaveWebCheckpoint(dl_);
+    if (all_done) {
+      MergeWebChunks(dl_);
+      return;
+    }
+    if (sh) sh->FastDlProgress(id, initial_got, cl, resume_ok && initial_got > 0 ? "resumed from checkpoint" : ("fast download (" + std::to_string(kWebFastChunks) + " streams)"));
     for (auto& ch : chunks) {
+      if (ch->done) continue;
+      const long long req_start = ch->start + ch->got;
       CefRefPtr<CefRequest> req = CefRequest::Create();
       req->SetURL(final_url);
       req->SetMethod("GET");
       req->SetFlags(UR_FLAG_SKIP_CACHE);
       CefRequest::HeaderMap hm;
-      hm.insert({"Range", "bytes=" + std::to_string(ch->start) + "-" + std::to_string(ch->end)});
+      hm.insert({"Range", "bytes=" + std::to_string(req_start) + "-" + std::to_string(ch->end)});
       req->SetHeaderMap(hm);
-      CefRefPtr<CefURLRequest> ur = CefURLRequest::Create(req, new WebChunkClient(dl_, ch), nullptr);
+      CefRefPtr<CefURLRequest> ur = CefURLRequest::Create(req, new WebChunkClient(dl_, ch, append_flags[ch->idx]), nullptr);
       std::lock_guard<std::mutex> lk(dl_->mu);
       if (!dl_->active || dl_->falling_back) { ur->Cancel(); return; }
       ch->req = ur;
@@ -417,6 +518,7 @@ void Shell::FastDlProgress(uint32_t id, long long bytes, long long total, const 
     d.bytes = bytes;
     if (total > 0) d.total = total;
     if (d.total > 0) d.percent = static_cast<int>((d.bytes * 100LL) / d.total);
+    if (d.state != "canceled" && d.state != "done") d.state = "progress";
     if (!why.empty()) d.why = why;
     if (d.state == "progress") {
       if (d.prev_ms <= 0) {
@@ -466,19 +568,27 @@ void Shell::FastDlFallbackToBrowser(uint32_t id, const std::string& url, const s
 }
 
 bool Shell::FastDlPause(uint32_t id) {
-  std::lock_guard<std::mutex> lk(g_fast_dls_mu);
-  auto it = g_fast_dls.find(id);
-  if (it == g_fast_dls.end()) return false;
-  it->second->paused = true;
+  std::shared_ptr<FastWebDl> dl;
+  {
+    std::lock_guard<std::mutex> lk(g_fast_dls_mu);
+    auto it = g_fast_dls.find(id);
+    if (it == g_fast_dls.end()) return false;
+    dl = it->second;
+  }
+  {
+    std::lock_guard<std::mutex> lk(dl->mu);
+    dl->paused = true;
+    dl->active = false;
+  }
+  SaveWebCheckpoint(dl);
+  CancelWebRequests(dl);
+  UnregisterFastDl(id);
   return true;
 }
 
 bool Shell::FastDlResume(uint32_t id) {
-  std::lock_guard<std::mutex> lk(g_fast_dls_mu);
-  auto it = g_fast_dls.find(id);
-  if (it == g_fast_dls.end()) return false;
-  it->second->paused = false;
-  return true;
+  (void)id;
+  return false;  // Resume restarts DownloadBegin which loads the saved checkpoint automatically
 }
 
 bool Shell::FastDlCancel(uint32_t id) {
@@ -495,9 +605,19 @@ bool Shell::FastDlCancel(uint32_t id) {
     dl->active = false;
     dl->cb = nullptr;
   }
+  // Keep checkpoint files in the private cache dir so the user can resume even days later;
+  // Downloads/ stays completely clean with zero .spspart.* files.
+  SaveWebCheckpoint(dl);
   CancelWebRequests(dl);
-  CleanupWebChunks(dl);
   return true;
+}
+
+bool Shell::IsFastDlActive(uint32_t id) {
+  std::lock_guard<std::mutex> lk(g_fast_dls_mu);
+  auto it = g_fast_dls.find(id);
+  if (it == g_fast_dls.end() || !it->second) return false;
+  std::lock_guard<std::mutex> dlk(it->second->mu);
+  return it->second->active && !it->second->falling_back;
 }
 
 void Shell::DownloadBegin(BigDl b) {
@@ -543,6 +663,8 @@ void Shell::DownloadBegin(BigDl b) {
     fdl->cb = b.cb;
     fdl->url = b.dl.url;
     fdl->target = target;
+    fdl->cache_dir = data_dir_ + "/download_cache/" + CacheKeyForUrl(b.dl.url);
+    fdl->meta_path = fdl->cache_dir + "/meta.json";
     {
       std::lock_guard<std::mutex> lk(g_fast_dls_mu);
       g_fast_dls[dl.id] = fdl;
@@ -615,6 +737,10 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
   const long long now_ms = NowMsD();
   for (auto& d : downloads_) {
     if (d.id != item->GetId()) continue;
+    if (IsFastDlActive(d.id)) {
+      if (cb && !item->IsCanceled()) cb->Cancel();  // abort Chromium's duplicate stream so no .crdownload stays in Downloads/
+      continue;  // handled by fast multi-connection downloader
+    }
     const std::string prev_state = d.state;
     d.cb = cb;
     d.percent = item->GetPercentComplete();

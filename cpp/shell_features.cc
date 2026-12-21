@@ -987,12 +987,13 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     const uint32_t id = static_cast<uint32_t>(m->GetInt("id"));
     auto it = std::find_if(downloads_.begin(), downloads_.end(), [&](const Dl& d) { return d.id == id; });
     if (it == downloads_.end()) return fail(404, "no such download");
-    if (cmd == "dlPause" && it->cb) {
+    if (cmd == "dlPause" && (it->cb || IsFastDlActive(id))) {
       const long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
       it->user_paused = true; it->held = false; it->queued = false;
       it->want_state = "paused"; it->op_until_ms = now_ms + 2000;
       it->state = "paused"; it->speed_bps = 0; it->eta_sec = -1;
-      it->cb->Pause();
+      if (it->cb) it->cb->Pause();
+      else FastDlPause(id);
       ResumeQueued();
       EmitDownloads();
     }
