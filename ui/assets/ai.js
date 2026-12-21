@@ -1101,7 +1101,33 @@
           var taskTxt = MEM_TASKS[ti].text;
           if (mode === 'do_live') { var ho = pickHandover(taskTxt); this.emit({ type: 'handover', to: ho.label, modelId: ho.id, task: taskTxt }); }
           var extraLive = '';
-          if (OPTS.off.indexOf('web') < 0 && /\b(search|google|look up|find online|current|latest|today|who is|prime minister|president|news|weather|price of|features of)\b/i.test(taskTxt)) {
+          var hasUrl = /https?:\/\/[^\s"')]+/i.exec(taskTxt);
+          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|scroll_page|click|snapshot|open|go to|visit|navigate|scroll)\b/i.test(taskTxt);
+          if (hasUrl && /\b(new_tab|open_url|open|go to|visit|navigate|launch)\b/i.test(taskTxt)) {
+            var targetUrl = hasUrl[0].replace(/[.,;]+$/, '');
+            this.emit({ type: 'tool', name: 'new_tab', args: { url: targetUrl } });
+            var tr = await this.runTool(mode, { name: 'new_tab', args: { url: targetUrl } });
+            this.emit({ type: 'toolResult', name: 'new_tab', status: (tr && tr.status) || 'ok', text: (tr && tr.text) || ('Opened ' + targetUrl) });
+            await new Promise(function (res) { setTimeout(res, 1100); });
+            MEM_TASKS[ti].done = !!(tr && tr.status === 'ok');
+            try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eU1) { }
+            this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: MEM_TASKS[ti].done ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
+            taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((tr && tr.text) || ('Opened ' + targetUrl)));
+            continue;
+          }
+          if (/page_snapshot|list.*elements|read.*buttons/i.test(taskTxt)) {
+            this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
+            var psr = await this.runTool(mode, { name: 'page_snapshot', args: {} });
+            this.emit({ type: 'toolResult', name: 'page_snapshot', status: (psr && psr.status) || 'ok', text: String((psr && psr.text) || '').slice(0, 1200) });
+            extraLive = '\n\nLIVE PAGE SNAPSHOT (use these exact element IDs/text with ai_click / ai_type):\n' + String((psr && psr.text) || '').slice(0, 4000);
+          } else if (isBrowserStep && /\b(click|press|download|select|fill|type|hover|move)\b/i.test(taskTxt)) {
+            var snapR = await this.runTool(mode, { name: 'page_snapshot', args: {} });
+            if (snapR && snapR.status === 'ok' && snapR.text) {
+              this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
+              this.emit({ type: 'toolResult', name: 'page_snapshot', status: 'ok', text: snapR.text.slice(0, 1200) });
+              extraLive = '\n\nLIVE PAGE SNAPSHOT (call ai_click(target) with an exact element id or text from this list):\n' + snapR.text.slice(0, 4000);
+            }
+          } else if (!isBrowserStep && OPTS.off.indexOf('web') < 0 && /\b(search|google|look up|find online|current|latest|today|who is|prime minister|president|news|weather|price of|features of)\b/i.test(taskTxt)) {
             var qClean = taskTxt.replace(/^(so|and|then|also|after that|please)\s+/ig, '').replace(/\b(search for|search|tell me|and)\b/ig, ' ').replace(/\s+/g, ' ').trim();
             if (qClean.length >= 3) {
               var sr = await this.runTool(mode, { name: 'web_search', args: { query: qClean } });
