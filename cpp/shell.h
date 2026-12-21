@@ -358,6 +358,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   struct Dl { uint32_t id = 0; std::string name, url, path, state = "progress"; int percent = 0; long long bytes = 0, total = 0, prev_bytes = 0, prev_ms = 0, speed_bps = 0, eta_sec = -1; CefRefPtr<CefDownloadItemCallback> cb; std::string scan; bool trusted = false, held = false, queued = false, user_paused = false, auto_open = false; long long op_until_ms = 0; std::string want_state; std::string verdict, why; };
   std::vector<Dl> downloads_;
   std::set<std::string> dl_retry_;               // urls retried once through the native Save-as box after a failed automatic save
+  std::set<std::string> dl_fast_skip_;           // urls that fell back to normal single-stream Chromium download
   std::string target_for_;
   // shell_downloads.cc
   struct BigDl { CefRefPtr<CefBeforeDownloadCallback> cb; Dl dl; std::string path; bool ask = false; };
@@ -366,6 +367,12 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void DownloadBigAnswer(const std::string& action);
   void FinishDownload(uint32_t id);               // after the scan: open folder / open file / start queued ones
   void ResumeQueued();
+  void FastDlProgress(uint32_t id, long long bytes, long long total, const std::string& why);
+  void FastDlComplete(uint32_t id, const std::string& target, long long total);
+  void FastDlFallbackToBrowser(uint32_t id, const std::string& url, const std::string& reason);
+  bool FastDlPause(uint32_t id);
+  bool FastDlResume(uint32_t id);
+  bool FastDlCancel(uint32_t id);
   void UpdateWindowTitle();
   std::vector<std::string> SettingList(const std::string& key);
   bool TrustedDownloadHost(const std::string& host);

@@ -62,8 +62,10 @@ sps.on("downloads",function(L){
       var pct=$("dc").querySelector('[data-dlpct="'+d.id+'"]');
       if(pct){
         if(d.state==="progress"){
-          var dp=d.percent>=0?d.percent:(d.total>0?Math.round((d.bytes*100)/d.total):(d.bytes>0?-1:0));
-          var parts=[dp>=0?dp+"%":"Downloading…"];
+          var dp=d.percent>=0?d.percent:(d.total>0?Math.round((d.bytes*100)/d.total):-1);
+          var parts=[];
+          if(dp>=0)parts.push(dp+"%");
+          else if(d.bytes>0)parts.push("Downloading…");
           if(d.total>0)parts.push(fmtDlBytes(d.bytes)+" / "+fmtDlBytes(d.total));
           else if(d.bytes>0)parts.push(fmtDlBytes(d.bytes));
           else parts.push("Starting…");

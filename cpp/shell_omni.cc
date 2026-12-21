@@ -89,8 +89,7 @@ std::vector<std::string> Shell::SplitMultiSearch(const std::string& text) {
 // search_suggestions controls it.  Private tabs never ask.
 bool Shell::OmniSuggest(const std::string& q, bool priv, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) {
   if (!SettingBool("search_suggestions") || priv || q.empty() || q.size() > 120 || q.find("://") != std::string::npos) { cb->Success("{\"s\":[]}"); return true; }
-  CefRefPtr<CefDictionaryValue> st = store_.Dict("settings");
-  std::string eng = st->HasKey("search_engine") && st->GetType("search_engine") == VTYPE_STRING ? st->GetString("search_engine").ToString() : "";
+  std::string eng = Lower(SettingStr("search_engine"));
   if (eng.empty()) eng = "https://www.google.com/search?q=";
   std::string url;
   if (eng.find("duckduckgo") != std::string::npos) url = "https://duckduckgo.com/ac/?type=list&q=";

@@ -1012,15 +1012,24 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
       }
       EmitDownloads();
     }
-    else if (cmd == "dlCancel" && it->cb) { it->user_paused = false; it->held = false; it->want_state.clear(); it->op_until_ms = 0; it->cb->Cancel(); EmitDownloads(); }
+    else if (cmd == "dlCancel") {
+      it->user_paused = false; it->held = false; it->queued = false;
+      it->want_state.clear(); it->op_until_ms = 0;
+      it->state = "canceled"; it->speed_bps = 0; it->eta_sec = -1;
+      auto ccb = it->cb; it->cb = nullptr;
+      if (ccb) ccb->Cancel();
+      FastDlCancel(id);
+      ResumeQueued();
+      EmitDownloads();
+    }
     else if (cmd == "dlOpen" && it->state == "done" && !it->path.empty()) {
       if (it->scan == "threat") return fail(403, "this file was flagged by the antivirus scan");
       if (it->scan == "scanning") return fail(409, "scan still running");
       platform::OpenPath(it->path);
     }
     else if (cmd == "dlShow" && !it->path.empty()) platform::ShowInFolder(it->path);
-    else if (cmd == "dlRemove") { downloads_.erase(it); EmitDownloads(); }
-    else if (cmd == "dlDelete") { if (!it->path.empty()) std::remove(it->path.c_str()); downloads_.erase(it); EmitDownloads(); }
+    else if (cmd == "dlRemove") { FastDlCancel(id); downloads_.erase(it); ResumeQueued(); EmitDownloads(); }
+    else if (cmd == "dlDelete") { FastDlCancel(id); if (!it->path.empty()) std::remove(it->path.c_str()); downloads_.erase(it); ResumeQueued(); EmitDownloads(); }
     else if (cmd == "dlAutoOpen") {
       if (it->state == "progress" || it->state == "paused") {
         it->auto_open = m->HasKey("on") ? m->GetBool("on") : !it->auto_open;

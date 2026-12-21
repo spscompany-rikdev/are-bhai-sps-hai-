@@ -202,12 +202,30 @@ class ChromeMv3LifeSpan : public CefLifeSpanHandler {
   IMPLEMENT_REFCOUNTING(ChromeMv3LifeSpan);
 };
 
+class ChromeMv3Display : public CefDisplayHandler {
+ public:
+  void OnTitleChange(CefRefPtr<CefBrowser> b, const CefString& title) override {
+    if (!b || !b->GetHost()) return;
+    const std::string base = title.ToString();
+    const std::string branded = base.empty() ? "SPS Browser — Extensions (MV3)" : (base + " — SPS Browser Extensions (MV3)");
+#if defined(_WIN32)
+    HWND hwnd = reinterpret_cast<HWND>(b->GetHost()->GetWindowHandle());
+    if (hwnd) SetWindowTextA(hwnd, branded.c_str());
+#else
+    (void)branded;
+#endif
+  }
+  IMPLEMENT_REFCOUNTING(ChromeMv3Display);
+};
+
 class ChromeMv3Client : public CefClient {
  public:
-  explicit ChromeMv3Client(CefRefPtr<Shell> s) : life_(new ChromeMv3LifeSpan(s)) {}
+  explicit ChromeMv3Client(CefRefPtr<Shell> s) : life_(new ChromeMv3LifeSpan(s)), disp_(new ChromeMv3Display()) {}
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return life_; }
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return disp_; }
  private:
   CefRefPtr<ChromeMv3LifeSpan> life_;
+  CefRefPtr<ChromeMv3Display> disp_;
   IMPLEMENT_REFCOUNTING(ChromeMv3Client);
 };
 
@@ -1750,10 +1768,28 @@ void Shell::OpenPopupWindow(CefRefPtr<CefBrowserView> popup) {
   if (b) popup_wins_[b->GetIdentifier()] = w;
 }
 void Shell::OpenChromeMv3TestWindow() {
-  // Open extensions directly inside the main SPS Browser window instead of spawning a separate
-  // CEF_RUNTIME_STYLE_CHROME popup window (which triggered a fatal 0x80000003 CHECK inside
-  // PopupWinDel::OnWindowCreated -> AddChildView in libcef.dll).
-  OpenInternal("sps://extensions");
+  // Use native top-level Chrome-runtime window creation (never CefWindow::AddChildView inside
+  // PopupWinDel, which triggered a fatal 0x80000003 CHECK in libcef.dll).
+  CefWindowInfo wi;
+  wi.runtime_style = CEF_RUNTIME_STYLE_CHROME;
+#if defined(_WIN32)
+  wi.SetAsPopup(nullptr, "SPS Browser — Extensions (MV3)");
+#endif
+  wi.bounds = CefRect(120, 80, 1200, 780);
+  CefBrowserSettings bs;
+  CefRefPtr<CefClient> client = new ChromeMv3Client(this);
+  const bool started = CefBrowserHost::CreateBrowser(wi, client, "chrome://extensions", bs, nullptr, nullptr);
+  if (started) {
+    Notice("SPS Extensions Window",
+           "Normal SPS Browser tabs cannot run native Chrome MV3 extensions yet, so this opened in a dedicated SPS Extensions window.",
+           false);
+    LogEvent("extensions", "sps-mv3", "opened dedicated SPS Extensions (MV3) window");
+  } else {
+    Notice("SPS Extensions Window",
+           "Could not open the dedicated MV3 extensions window; showing SPS Extensions instead.",
+           false);
+    OpenInternal("sps://extensions");
+  }
 }
 void Shell::PopupBrowserClosed(CefRefPtr<CefBrowser> b) {
   auto it = popup_wins_.find(b->GetIdentifier());

@@ -74,8 +74,9 @@ void PrefStr(CefRefPtr<CefRequestContext> c, const char* n, const std::string& s
 
 // SetContentSetting exists only in newer CEF builds: pick it up when present, otherwise the request-level fallback in FilterRequest() does the job.
 template <class C>
-auto SetContentRule(C& c, const std::string& url, int type, int value, int) -> decltype(c.SetContentSetting(url, url, static_cast<cef_content_setting_types_t>(type), static_cast<cef_content_setting_values_t>(value)), void()) {
-  c.SetContentSetting(url, url, static_cast<cef_content_setting_types_t>(type), static_cast<cef_content_setting_values_t>(value));
+auto SetContentRule(C& c, const std::string& url, int type, int value, int) -> decltype(c.SetContentSetting(url, std::string(), static_cast<cef_content_setting_types_t>(type), static_cast<cef_content_setting_values_t>(value)), void()) {
+  if (url.empty() || value < 0 || value > 2) return;
+  c.SetContentSetting(url, std::string(), static_cast<cef_content_setting_types_t>(type), static_cast<cef_content_setting_values_t>(value));
 }
 template <class C>
 void SetContentRule(C&, const std::string&, int, int, long) {}
@@ -174,14 +175,33 @@ void Shell::ApplySiteRules(const std::string& host) {
   CefRefPtr<CefDictionaryValue> rule = SiteRuleFor(host);
   auto val = [&](const char* k) { const std::string v = Str(rule, k); return v == "allow" ? 1 : v == "block" ? 2 : 0; };  // 0 = default
   const std::string url = "https://" + host + "/";
-  std::vector<CefRefPtr<CefRequestContext>> all = {CefRequestContext::GetGlobalContext()};
-  for (auto& kv : contexts_) all.push_back(kv.second);
+  std::vector<CefRefPtr<CefRequestContext>> all;
+  if (auto g = CefRequestContext::GetGlobalContext()) all.push_back(g);
+  for (auto& kv : contexts_) {
+    if (!kv.second) continue;
+    bool dup = false;
+    for (auto& existing : all) if (existing->IsSame(kv.second)) { dup = true; break; }
+    if (!dup) all.push_back(kv.second);
+  }
+  // Only push Chromium's strictly safe top-level content setting types via SetContentSetting.
+  // Pushing all 38 types with non-empty secondary_url triggered a fatal 0x80000003 CHECK inside
+  // libcef.dll (HostContentSettingsMap) on siteRuleSet / siteRuleReset; all remaining per-site
+  // rules (clipboard, screen capture, USB, Bluetooth, ads, insecure, etc.) are enforced safely
+  // in SPS's request filter, permission prompt handlers, and injected guard config.
   struct M { const char* key; int type; };
-  const M map[] = {{"js", CEF_CONTENT_SETTING_TYPE_JAVASCRIPT}, {"images", CEF_CONTENT_SETTING_TYPE_IMAGES}, {"popups", CEF_CONTENT_SETTING_TYPE_POPUPS},
-                   {"notifications", CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS}, {"camera", CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA},
-                   {"mic", CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC}, {"geolocation", CEF_CONTENT_SETTING_TYPE_GEOLOCATION},
-                   {"cookies", CEF_CONTENT_SETTING_TYPE_COOKIES}, {"autoplay", CEF_CONTENT_SETTING_TYPE_AUTOPLAY}, {"sound", CEF_CONTENT_SETTING_TYPE_SOUND}, {"midi", CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX}, {"sensors", CEF_CONTENT_SETTING_TYPE_SENSORS}, {"clipboard", CEF_CONTENT_SETTING_TYPE_CLIPBOARD_READ_WRITE}, {"screen", CEF_CONTENT_SETTING_TYPE_DISPLAY_CAPTURE}, {"fonts", CEF_CONTENT_SETTING_TYPE_LOCAL_FONTS}, {"downloads", CEF_CONTENT_SETTING_TYPE_AUTOMATIC_DOWNLOADS}, {"filesystem", CEF_CONTENT_SETTING_TYPE_FILE_SYSTEM_WRITE_GUARD}, {"protocol", CEF_CONTENT_SETTING_TYPE_PROTOCOL_HANDLERS}, {"insecure", CEF_CONTENT_SETTING_TYPE_MIXEDSCRIPT}, {"usb", CEF_CONTENT_SETTING_TYPE_USB_GUARD}, {"serial", CEF_CONTENT_SETTING_TYPE_SERIAL_GUARD}, {"hid", CEF_CONTENT_SETTING_TYPE_HID_GUARD}, {"bluetooth", CEF_CONTENT_SETTING_TYPE_BLUETOOTH_GUARD}, {"bt_scan", CEF_CONTENT_SETTING_TYPE_BLUETOOTH_SCANNING}, {"bgsync", CEF_CONTENT_SETTING_TYPE_BACKGROUND_SYNC}, {"payment", CEF_CONTENT_SETTING_TYPE_PAYMENT_HANDLER}, {"ads", CEF_CONTENT_SETTING_TYPE_ADS}, {"idle", CEF_CONTENT_SETTING_TYPE_IDLE_DETECTION}, {"windows", CEF_CONTENT_SETTING_TYPE_WINDOW_MANAGEMENT}, {"wake", CEF_CONTENT_SETTING_TYPE_WAKE_LOCK_SCREEN}, {"storage_access", CEF_CONTENT_SETTING_TYPE_STORAGE_ACCESS}, {"jit", CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT}, {"vr", CEF_CONTENT_SETTING_TYPE_VR}, {"ar", CEF_CONTENT_SETTING_TYPE_AR}, {"ptz", CEF_CONTENT_SETTING_TYPE_CAMERA_PAN_TILT_ZOOM}, {"autodark", CEF_CONTENT_SETTING_TYPE_AUTO_DARK_WEB_CONTENT}, {"federated", CEF_CONTENT_SETTING_TYPE_FEDERATED_IDENTITY_API}, {"persistent", CEF_CONTENT_SETTING_TYPE_PERSISTENT_STORAGE}};
+  const M map[] = {
+      {"js", CEF_CONTENT_SETTING_TYPE_JAVASCRIPT},
+      {"images", CEF_CONTENT_SETTING_TYPE_IMAGES},
+      {"popups", CEF_CONTENT_SETTING_TYPE_POPUPS},
+      {"notifications", CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS},
+      {"camera", CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA},
+      {"mic", CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC},
+      {"geolocation", CEF_CONTENT_SETTING_TYPE_GEOLOCATION},
+      {"autoplay", CEF_CONTENT_SETTING_TYPE_AUTOPLAY},
+      {"sound", CEF_CONTENT_SETTING_TYPE_SOUND},
+  };
   for (auto& ctx : all) {
+    if (!ctx) continue;
     for (const M& m : map) {
       const int v = val(m.key);
       // CEF_CONTENT_SETTING_VALUE_DEFAULT = 0, ALLOW = 1, BLOCK = 2

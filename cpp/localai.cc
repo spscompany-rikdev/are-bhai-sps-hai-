@@ -1,6 +1,8 @@
 // Local AI sidebar, C++ side: runs the bundled llama-server on a random loopback port with an API key, lists .gguf models, gives the AI
 // its private file sandbox, fetches public web pages for it, keeps its memory, lists tabs.  The chat logic itself is ui/assets/ai.js.
 #include <map>
+#include <mutex>
+#include <vector>
 #include <memory>
 #include <algorithm>
 #include <cctype>
@@ -160,31 +162,81 @@ class AiHttpClient : public CefURLRequestClient {
   IMPLEMENT_REFCOUNTING(AiHttpClient);
 };
 
-// ---- model downloads: streams multiple catalog models concurrently (official Hugging Face address only) into <data>/local_ai/models ----
-struct ModelDl {
-  std::string file, part, dest, error; long long got = 0, total = 0; bool active = false, done = false;
+// ---- model downloads: smart multi-connection range downloader with automatic single-stream fallback ----
+constexpr int kModelChunks = 8;
+constexpr long long kModelMinRangeBytes = 20LL * 1024 * 1024;
+struct ModelChunk {
+  long long start = 0, end = 0, got = 0;
+  bool done = false;
+  std::string path;
   CefRefPtr<CefURLRequest> req;
+};
+struct ModelDl {
+  std::mutex mu;
+  std::string file, url, final_url, part, dest, error;
+  long long got = 0, total = 0;
+  bool active = false, done = false, falling_back = false, segmented = false;
+  CefRefPtr<CefURLRequest> req;
+  CefRefPtr<CefURLRequest> probe_req;
+  std::vector<std::shared_ptr<ModelChunk>> chunks;
 };
 std::map<std::string, std::shared_ptr<ModelDl>> g_dls;
 std::string g_last_dl_file;
+
+static std::string LowerAscii(std::string s) {
+  for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+static void CleanupModelChunks(const std::shared_ptr<ModelDl>& dl) {
+  std::error_code ec;
+  for (auto& ch : dl->chunks) {
+    if (ch && !ch->path.empty()) fs::remove(ch->path, ec);
+  }
+}
+static void CancelModelDlRequests(const std::shared_ptr<ModelDl>& dl) {
+  CefRefPtr<CefURLRequest> pr, sr;
+  std::vector<CefRefPtr<CefURLRequest>> cr;
+  {
+    std::lock_guard<std::mutex> lk(dl->mu);
+    pr = dl->probe_req; dl->probe_req = nullptr;
+    sr = dl->req; dl->req = nullptr;
+    for (auto& ch : dl->chunks) {
+      if (ch && ch->req) { cr.push_back(ch->req); ch->req = nullptr; }
+    }
+  }
+  if (pr) pr->Cancel();
+  if (sr) sr->Cancel();
+  for (auto& r : cr) r->Cancel();
+}
+static void RecalcModelGotLocked(const std::shared_ptr<ModelDl>& dl) {
+  long long sum = 0;
+  for (const auto& ch : dl->chunks) if (ch) sum += ch->got;
+  if (sum > dl->got) dl->got = sum;
+}
+
 class DlClient : public CefURLRequestClient {
  public:
   explicit DlClient(std::shared_ptr<ModelDl> dl) : dl_(std::move(dl)), out_(dl_->part, std::ios::binary | std::ios::trunc) {}
   void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
     out_.close();
     std::error_code ec;
-    const bool good = r->GetRequestStatus() == UR_SUCCESS && r->GetResponse() && r->GetResponse()->GetStatus() == 200 && !failed_ && dl_->active;
+    const bool active = [&]() { std::lock_guard<std::mutex> lk(dl_->mu); return dl_->active; }();
+    const bool good = r->GetRequestStatus() == UR_SUCCESS && r->GetResponse() && r->GetResponse()->GetStatus() == 200 && !failed_ && active;
     if (good && fs::file_size(dl_->part, ec) > 50ull * 1024 * 1024) {
       fs::rename(dl_->part, dl_->dest, ec);
+      std::lock_guard<std::mutex> lk(dl_->mu);
       if (ec) dl_->error = "could not save the model file"; else { if (dl_->total > 0) dl_->got = dl_->total; dl_->done = true; }
     } else {
+      std::lock_guard<std::mutex> lk(dl_->mu);
       if (dl_->error.empty() && dl_->active) dl_->error = "download failed (check your internet connection and free disk space)";
       fs::remove(dl_->part, ec);
     }
+    std::lock_guard<std::mutex> lk(dl_->mu);
     dl_->active = false; dl_->req = nullptr;
   }
   void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
   void OnDownloadProgress(CefRefPtr<CefURLRequest> r, int64_t cur, int64_t total) override {
+    std::lock_guard<std::mutex> lk(dl_->mu);
     if (cur > dl_->got) dl_->got = cur;
     if (total > 0) dl_->total = total;
     else if (dl_->total <= 0 && r && r->GetResponse()) {
@@ -195,8 +247,9 @@ class DlClient : public CefURLRequestClient {
   void OnDownloadData(CefRefPtr<CefURLRequest> r, const void* d, size_t n) override {
     if (failed_ || !out_) return;
     out_.write(static_cast<const char*>(d), static_cast<std::streamsize>(n));
-    if (!out_) { failed_ = true; dl_->error = "disk is full or the folder is not writable"; return; }
+    if (!out_) { failed_ = true; std::lock_guard<std::mutex> lk(dl_->mu); dl_->error = "disk is full or the folder is not writable"; return; }
     bytes_written_ += static_cast<long long>(n);
+    std::lock_guard<std::mutex> lk(dl_->mu);
     if (bytes_written_ > dl_->got) dl_->got = bytes_written_;
     if (dl_->total <= 0 && r && r->GetResponse()) {
       const std::string cl = r->GetResponse()->GetHeaderByName("Content-Length").ToString();
@@ -208,6 +261,204 @@ class DlClient : public CefURLRequestClient {
   std::shared_ptr<ModelDl> dl_;
   std::ofstream out_; bool failed_ = false; long long bytes_written_ = 0;
   IMPLEMENT_REFCOUNTING(DlClient);
+};
+
+static void StartSingleModelDl(const std::shared_ptr<ModelDl>& dl) {
+  std::string target_url;
+  {
+    std::lock_guard<std::mutex> lk(dl->mu);
+    if (!dl->active) return;
+    dl->segmented = false;
+    dl->got = 0;
+    target_url = dl->url;
+  }
+  CleanupModelChunks(dl);
+  CefRefPtr<CefRequest> req = CefRequest::Create();
+  req->SetURL(target_url); req->SetMethod("GET"); req->SetFlags(UR_FLAG_SKIP_CACHE);
+  CefRefPtr<CefURLRequest> ur = CefURLRequest::Create(req, new DlClient(dl), nullptr);
+  std::lock_guard<std::mutex> lk(dl->mu);
+  dl->req = ur;
+}
+
+static void FallbackToSingleModelDl(const std::shared_ptr<ModelDl>& dl) {
+  std::vector<CefRefPtr<CefURLRequest>> to_cancel;
+  {
+    std::lock_guard<std::mutex> lk(dl->mu);
+    if (!dl->active || dl->falling_back) return;
+    dl->falling_back = true;
+    for (auto& ch : dl->chunks) {
+      if (ch && ch->req) { to_cancel.push_back(ch->req); ch->req = nullptr; }
+    }
+    dl->chunks.clear();
+  }
+  for (auto& r : to_cancel) r->Cancel();
+  StartSingleModelDl(dl);
+}
+
+static void MergeModelChunks(const std::shared_ptr<ModelDl>& dl) {
+  std::error_code ec;
+  std::vector<std::string> paths;
+  std::string part, dest;
+  long long total = 0;
+  {
+    std::lock_guard<std::mutex> lk(dl->mu);
+    part = dl->part; dest = dl->dest; total = dl->total;
+    for (const auto& ch : dl->chunks) paths.push_back(ch->path);
+  }
+  std::ofstream out(part, std::ios::binary | std::ios::trunc);
+  if (!out) {
+    std::lock_guard<std::mutex> lk(dl->mu);
+    dl->error = "disk is full or the folder is not writable";
+    dl->active = false;
+    return;
+  }
+  std::vector<char> buf(1024 * 1024);
+  bool ok_merge = true;
+  for (const auto& p : paths) {
+    std::ifstream in(p, std::ios::binary);
+    if (!in) { ok_merge = false; break; }
+    while (in) {
+      in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+      const std::streamsize got = in.gcount();
+      if (got > 0) out.write(buf.data(), got);
+      if (!out) { ok_merge = false; break; }
+    }
+    in.close();
+    if (!ok_merge) break;
+  }
+  out.close();
+  CleanupModelChunks(dl);
+  if (ok_merge && fs::file_size(part, ec) > 50ull * 1024 * 1024) {
+    fs::rename(part, dest, ec);
+    std::lock_guard<std::mutex> lk(dl->mu);
+    if (ec) dl->error = "could not save the model file";
+    else { if (total > 0) dl->got = total; dl->done = true; }
+  } else {
+    fs::remove(part, ec);
+    std::lock_guard<std::mutex> lk(dl->mu);
+    if (dl->error.empty()) dl->error = "could not assemble the downloaded model chunks";
+  }
+  std::lock_guard<std::mutex> lk(dl->mu);
+  dl->active = false;
+  dl->chunks.clear();
+}
+
+class ModelChunkClient : public CefURLRequestClient {
+ public:
+  ModelChunkClient(std::shared_ptr<ModelDl> dl, std::shared_ptr<ModelChunk> ch)
+      : dl_(std::move(dl)), ch_(std::move(ch)), out_(ch_->path, std::ios::binary | std::ios::trunc) {}
+  void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
+    out_.close();
+    ch_->req = nullptr;
+    const int status = (r && r->GetResponse()) ? r->GetResponse()->GetStatus() : 0;
+    const long long expected = ch_->end - ch_->start + 1;
+    bool should_fallback = false, all_done = false;
+    {
+      std::lock_guard<std::mutex> lk(dl_->mu);
+      if (!dl_->active || dl_->falling_back) return;
+      if (r->GetRequestStatus() != UR_SUCCESS || status != 206 || failed_ || ch_->got != expected) {
+        should_fallback = true;
+      } else {
+        ch_->done = true;
+        all_done = true;
+        for (const auto& c : dl_->chunks) if (!c || !c->done) { all_done = false; break; }
+      }
+    }
+    if (should_fallback) { FallbackToSingleModelDl(dl_); return; }
+    if (all_done) MergeModelChunks(dl_);
+  }
+  void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadData(CefRefPtr<CefURLRequest>, const void* d, size_t n) override {
+    if (failed_ || !out_) return;
+    {
+      std::lock_guard<std::mutex> lk(dl_->mu);
+      if (!dl_->active || dl_->falling_back) return;
+    }
+    out_.write(static_cast<const char*>(d), static_cast<std::streamsize>(n));
+    if (!out_) { failed_ = true; return; }
+    std::lock_guard<std::mutex> lk(dl_->mu);
+    ch_->got += static_cast<long long>(n);
+    RecalcModelGotLocked(dl_);
+  }
+  bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override { return false; }
+ private:
+  std::shared_ptr<ModelDl> dl_;
+  std::shared_ptr<ModelChunk> ch_;
+  std::ofstream out_;
+  bool failed_ = false;
+  IMPLEMENT_REFCOUNTING(ModelChunkClient);
+};
+
+class ModelProbeClient : public CefURLRequestClient {
+ public:
+  explicit ModelProbeClient(std::shared_ptr<ModelDl> dl) : dl_(std::move(dl)) {}
+  void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
+    std::string final_url;
+    long long cl = 0;
+    bool accepts_ranges = false;
+    bool active = false;
+    {
+      std::lock_guard<std::mutex> lk(dl_->mu);
+      dl_->probe_req = nullptr;
+      active = dl_->active;
+    }
+    if (!active) return;
+    if (r && r->GetRequestStatus() == UR_SUCCESS && r->GetResponse()) {
+      auto resp = r->GetResponse();
+      const int st = resp->GetStatus();
+      if (st == 200 || st == 206) {
+        final_url = resp->GetURL().ToString();
+        const std::string ar = LowerAscii(resp->GetHeaderByName("Accept-Ranges").ToString());
+        accepts_ranges = (ar.find("bytes") != std::string::npos);
+        const std::string cls = resp->GetHeaderByName("Content-Length").ToString();
+        if (!cls.empty()) cl = atoll(cls.c_str());
+      }
+    }
+    if (final_url.empty()) final_url = dl_->url;
+    if (!accepts_ranges || cl < kModelMinRangeBytes) {
+      StartSingleModelDl(dl_);
+      return;
+    }
+    std::vector<std::shared_ptr<ModelChunk>> chunks;
+    {
+      std::lock_guard<std::mutex> lk(dl_->mu);
+      if (!dl_->active) return;
+      dl_->final_url = final_url;
+      dl_->total = cl;
+      dl_->got = 0;
+      dl_->segmented = true;
+      const long long piece = cl / kModelChunks;
+      for (int i = 0; i < kModelChunks; ++i) {
+        auto ch = std::make_shared<ModelChunk>();
+        ch->start = i * piece;
+        ch->end = (i == kModelChunks - 1) ? (cl - 1) : ((i + 1) * piece - 1);
+        ch->path = dl_->part + ".p" + std::to_string(i);
+        chunks.push_back(ch);
+      }
+      dl_->chunks = chunks;
+    }
+    for (auto& ch : chunks) {
+      CefRefPtr<CefRequest> req = CefRequest::Create();
+      req->SetURL(final_url);
+      req->SetMethod("GET");
+      req->SetFlags(UR_FLAG_SKIP_CACHE);
+      CefRequest::HeaderMap hm;
+      hm.insert({"Range", "bytes=" + std::to_string(ch->start) + "-" + std::to_string(ch->end)});
+      req->SetHeaderMap(hm);
+      CefRefPtr<CefURLRequest> ur = CefURLRequest::Create(req, new ModelChunkClient(dl_, ch), nullptr);
+      std::lock_guard<std::mutex> lk(dl_->mu);
+      if (!dl_->active || dl_->falling_back) { ur->Cancel(); return; }
+      ch->req = ur;
+    }
+  }
+  void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadData(CefRefPtr<CefURLRequest>, const void*, size_t) override {}
+  bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override { return false; }
+ private:
+  std::shared_ptr<ModelDl> dl_;
+  IMPLEMENT_REFCOUNTING(ModelProbeClient);
 };
 std::string Jb(bool b) { return b ? "true" : "false"; }
 }  // namespace
@@ -537,18 +788,28 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     fs::create_directories(dir, ec);
     if (ec) return err("could not create the models folder");
     auto dl = std::make_shared<ModelDl>();
-    dl->file = file; dl->dest = dir + "/" + file; dl->part = dl->dest + ".part"; dl->active = true;
+    dl->file = file; dl->url = url; dl->dest = dir + "/" + file; dl->part = dl->dest + ".part"; dl->active = true;
     g_dls[file] = dl;
     g_last_dl_file = file;
     CefRefPtr<CefRequest> req = CefRequest::Create();
-    req->SetURL(url); req->SetMethod("GET"); req->SetFlags(UR_FLAG_SKIP_CACHE);
-    dl->req = CefURLRequest::Create(req, new DlClient(dl), nullptr);
-    return ok("{\"started\":true,\"file\":" + JsonEscape(file) + "}");
+    req->SetURL(url); req->SetMethod("HEAD"); req->SetFlags(UR_FLAG_SKIP_CACHE);
+    dl->probe_req = CefURLRequest::Create(req, new ModelProbeClient(dl), nullptr);
+    return ok("{\"started\":true,\"file\":" + JsonEscape(file) + ",\"fast\":true}");
   }
   if (cmd == "aiDownloadCancel") {
     const std::string file = Str(m, "file");
     auto cancelOne = [](const std::shared_ptr<ModelDl>& dl) {
-      if (dl && dl->active && dl->req) { dl->error = "cancelled"; CefRefPtr<CefURLRequest> r = dl->req; dl->active = false; r->Cancel(); }
+      if (!dl) return;
+      {
+        std::lock_guard<std::mutex> lk(dl->mu);
+        if (!dl->active) return;
+        dl->error = "cancelled";
+        dl->active = false;
+      }
+      CancelModelDlRequests(dl);
+      CleanupModelChunks(dl);
+      std::error_code ec;
+      fs::remove(dl->part, ec);
     };
     if (!file.empty()) {
       auto it = g_dls.find(file);
