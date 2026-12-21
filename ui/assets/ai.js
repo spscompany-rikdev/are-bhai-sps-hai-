@@ -375,7 +375,7 @@
           var reader = { read: function () { return new Promise(function (res, rej) { (function tick() {
             if (aborted) { var e = new Error('aborted'); e.name = 'AbortError'; rej(e); return; }
             if (q.length) { res({ done: false, value: q.shift() }); return; }
-            if (ended) { if (bad) rej(new TypeError('network error')); else res({ done: true, value: undefined }); return; }
+            if (ended) { if (bad) rej(new TypeError('Local AI request interrupted' + (lastErr ? ' (code ' + lastErr + ')' : '') + ' — if using Qwen3.5-9B on CPU, wait a moment after Stop or try Qwen2.5-Coder 3B for faster replies.')); else res({ done: true, value: undefined }); return; }
             waiter = tick; })(); }); } };
           var all = function () { var out = '', dec = new TextDecoder(); return (function loop() { return reader.read().then(function (s) { if (s.done) return out + dec.decode(); out += dec.decode(s.value, { stream: true }); return loop(); }); })(); };
           return { ok: job.status >= 200 && job.status < 300, status: job.status, body: { getReader: function () { return reader; } }, text: all, json: function () { return all().then(JSON.parse); } };

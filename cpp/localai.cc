@@ -141,7 +141,7 @@ class AiHttpClient : public CefURLRequestClient {
   AiHttpClient(CefRefPtr<Shell> s, int id) : s_(s), id_(id) {}
   void OnRequestComplete(CefRefPtr<CefURLRequest> r) override {
     Head(r);
-    s_->AiHttpEmit("{\"id\":" + std::to_string(id_) + ",\"t\":\"end\",\"ok\":" + (r->GetRequestStatus() == UR_SUCCESS ? "true" : "false") + "}");
+    s_->AiHttpEmit("{\"id\":" + std::to_string(id_) + ",\"t\":\"end\",\"ok\":" + (r->GetRequestStatus() == UR_SUCCESS ? "true" : "false") + ",\"err\":" + std::to_string(static_cast<int>(r->GetRequestError())) + "}");
     g_http.erase(id_);
   }
   void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
