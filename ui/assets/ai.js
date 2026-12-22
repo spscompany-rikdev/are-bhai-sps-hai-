@@ -255,8 +255,9 @@
       if (!o || typeof o.name !== 'string') return { error: 'tool block needs a "name"' };
       var rawArgs = (o.args !== undefined) ? o.args : o.arguments;
       if (typeof rawArgs === 'string') { try { rawArgs = JSON.parse(rawArgs); } catch (eA) { rawArgs = {}; } }
+      if (Array.isArray(rawArgs) && rawArgs.length === 1 && rawArgs[0] && typeof rawArgs[0] === 'object' && !Array.isArray(rawArgs[0])) rawArgs = rawArgs[0];
       var tName = String(o.name).trim();
-      var tArgs = (rawArgs && typeof rawArgs === 'object') ? rawArgs : {};
+      var tArgs = (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) ? rawArgs : {};
       if (!TOOLS[tName]) {
         if (/^(type|fill|input|enter|search|search_bar)$/i.test(tName) || (tArgs.value !== undefined && tArgs.target !== undefined)) tName = 'ai_type';
         else if (/^(click|tap|select|open_video|open_link)$/i.test(tName)) tName = 'ai_click';
@@ -331,9 +332,51 @@
     if (seq.length >= 2) return seq.slice(0, 8);
     return [];
   }
+  function scopeToolsForTask(taskText) {
+    var t = String(taskText || '').toLowerCase();
+    var pick = [];
+    if (/\b(screenshot|capture|snap)\b/.test(t)) pick = ['take_screenshot', 'page_snapshot', 'scroll_page'];
+    else if (/\b(bulk|fill\s+(?:all|every)|random\s+number|150|200|form\s+field)\b/.test(t)) pick = ['page_snapshot', 'bulk_fill_fields', 'fill_field', 'ai_type', 'ai_click', 'scroll_page'];
+    else if (/\b(close\s+(?:all\s+)?tab|switch\s+tab|list\s+tab|reload|refresh)\b/.test(t)) pick = ['list_tabs', 'switch_tab', 'close_tab', 'reload_tab'];
+    else if (/\b(scroll)\b/.test(t)) pick = ['scroll_page', 'page_snapshot'];
+    else if (/\b(search|google|look\s+up|open_and_search)\b/.test(t)) pick = ['open_and_search', 'new_tab', 'ai_type', 'ai_press_key', 'page_snapshot'];
+    else if (/\b(open|go\s+to|visit|navigate|launch|new\s+tab)\b/.test(t) && /https?:\/\/|\.com|\.org|\.io|\.net|youtube|google|github/.test(t)) pick = ['new_tab', 'open_url', 'open_and_search', 'page_snapshot'];
+    else if (/\b(read|summarize|extract|copy|what\s+does)\b/.test(t)) pick = ['read_page', 'page_snapshot', 'scroll_page', 'take_screenshot'];
+    else pick = ['page_snapshot', 'ai_click', 'ai_type', 'ai_hover', 'ai_press_key', 'scroll_page', 'take_screenshot'];
+    var safe = [];
+    for (var i = 0; i < pick.length; i++) {
+      var nm = pick[i];
+      if (TOOLS[nm] && !NEVER.test(nm) && safe.indexOf(nm) < 0) safe.push(nm);
+    }
+    return safe;
+  }
+  async function pageSig(host) {
+    try {
+      var r = await host.send('runJs', { code: "location.href+'|'+document.title+'|'+(document.activeElement&&document.activeElement.value||'').slice(0,40)", ai: true });
+      return (r && !r.error && typeof r.value === 'string') ? r.value : '';
+    } catch (e) { return ''; }
+  }
+  async function waitForPageReady(host, maxMs) {
+    var limit = Date.now() + Math.max(400, Math.min(6000, maxMs || 3500));
+    await new Promise(function (res) { setTimeout(res, 250); });
+    while (Date.now() < limit) {
+      try {
+        var r = await host.send('runJs', { code: "document.readyState", ai: true });
+        if (r && !r.error && (r.value === 'complete' || r.value === 'interactive')) {
+          if (r.value === 'complete') {
+            await new Promise(function (res) { setTimeout(res, 300); });
+            return true;
+          }
+        }
+      } catch (e) { break; }
+      await new Promise(function (res) { setTimeout(res, 250); });
+    }
+    return false;
+  }
   function formatTaskMd(tasks) {
     return '# Temporary Task Plan\n\n' + tasks.map(function (t, i) {
-      return '- [' + (t.done ? 'x' : ' ') + '] ' + (i + 1) + '. ' + t.text;
+      var scope = (t.tools && t.tools.length) ? ('  [' + t.tools.join(', ') + ']') : '';
+      return '- [' + (t.done ? 'x' : ' ') + '] ' + (i + 1) + '. ' + t.text + scope;
     }).join('\n') + '\n';
   }
   var TIMERS = [];
@@ -696,7 +739,7 @@
             ai_move: "(function(A){" + cursorBoot + "var c=__spsCur();if(A.t){var el=__spsFind(A.t);if(!el)return 'element not found';el.scrollIntoView({block:'center',behavior:'smooth'});var r=el.getBoundingClientRect();c.move(r.left+r.width/2,r.top+r.height/2,'Moving');c.ring(el);return 'moved to element';}if(A.x!==null&&A.y!==null){c.move(A.x,A.y,'Moving');return 'moved to ('+A.x+','+A.y+')';}return 'no target';})(" + A + ")",
             ai_hover: "(function(A){" + cursorBoot + "var c=__spsCur();var el=__spsFind(A.t);if(!el)return 'element not found';el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();var x=r.left+r.width/2,y=r.top+r.height/2;c.move(x,y,'Hovering');c.ring(el);['pointerenter','mouseenter','mouseover','mousemove'].forEach(function(ev){el.dispatchEvent(new MouseEvent(ev,{bubbles:true,clientX:x,clientY:y}));});return 'hovered: '+(el.innerText||el.value||el.tagName).trim().slice(0,50);})(" + A + ")",
             ai_click: "(function(A){" + cursorBoot + "var c=__spsCur();var el=A.t?__spsFind(A.t):(A.x!==null&&A.y!==null?document.elementFromPoint(A.x,A.y):null);if(!el)return 'element not found';el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();var x=(A.x!==null&&!A.t)?A.x:r.left+r.width/2,y=(A.y!==null&&!A.t)?A.y:r.top+r.height/2;c.move(x,y,'Clicking');c.ring(el);c.pulse(x,y);['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(ev){el.dispatchEvent(new MouseEvent(ev,{bubbles:true,cancelable:true,clientX:x,clientY:y}));});if(typeof el.click==='function'&&el.tagName==='A'){el.click();}return 'clicked: '+(el.innerText||el.value||el.getAttribute('aria-label')||el.tagName).trim().slice(0,60);})(" + A + ")",
-            ai_type: "(function(A){" + cursorBoot + "var c=__spsCur();var f=__spsFind(A.l);if(!f)return 'field not found';var isEd=(f.tagName==='INPUT'||f.tagName==='TEXTAREA'||f.tagName==='SELECT'||f.isContentEditable);if(!isEd){var alt=__spsAll('input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=password]),textarea,[contenteditable=true]').filter(function(e){var r=e.getBoundingClientRect();return r.width>10&&r.height>10&&getComputedStyle(e).visibility!=='hidden';})[0];if(!alt)return 'target is a '+f.tagName.toLowerCase()+', not an input field';f=alt;}if(__spsIsSecret(f))return 'refused: this field holds a secret';f.scrollIntoView({block:'center'});var r=f.getBoundingClientRect();c.move(r.left+r.width/2,r.top+r.height/2,'Typing');c.ring(f);f.focus();__spsSetVal(f,A.v);if(A.submit){__spsEnter(f);}return 'typed into field'+(A.submit?' and submitted':'');})(" + A + ")",
+            ai_type: "(function(A){" + cursorBoot + "var c=__spsCur();var f=__spsFind(A.l);if(!f)return 'field not found';var isEd=(f.tagName==='INPUT'||f.tagName==='TEXTAREA'||f.tagName==='SELECT'||f.isContentEditable);if(!isEd){var alt=__spsAll('input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=password]),textarea,[contenteditable=true]').filter(function(e){var r=e.getBoundingClientRect();return r.width>10&&r.height>10&&getComputedStyle(e).visibility!=='hidden';})[0];if(!alt)return 'target is a '+f.tagName.toLowerCase()+', not an input field';f=alt;}if(__spsIsSecret(f))return 'refused: this field holds a secret';f.scrollIntoView({block:'center'});var r=f.getBoundingClientRect();c.move(r.left+r.width/2,r.top+r.height/2,'Typing');c.ring(f);f.focus();__spsSetVal(f,A.v);if(A.submit){__spsEnter(f);try{f.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,composed:true}));f.blur();}catch(e){}}return 'typed into field'+(A.submit?' and submitted':'');})(" + A + ")",
             ai_press_key: "(function(A){var el=document.activeElement||document.body;var k=A.key||'Enter';var km={Enter:13,Escape:27,Tab:9,' ':32,ArrowDown:40,ArrowUp:38};var kc=km[k]||0;['keydown','keypress','keyup'].forEach(function(ev){el.dispatchEvent(new KeyboardEvent(ev,{key:k,code:k,keyCode:kc,which:kc,bubbles:true,composed:true,cancelable:true}));});return 'pressed '+k;})(" + A + ")",
             scroll_page: "(function(A){" + cursorBoot + "var d=A.d||'down';var c=__spsCur();c.move(Math.round(innerWidth*0.5),Math.round(innerHeight*0.5),'Scrolling '+d);var h=document.documentElement.scrollHeight;window.scrollTo({top:d==='top'?0:d==='bottom'?h:window.scrollY+(d==='up'?-1:1)*Math.round(innerHeight*0.85),behavior:'smooth'});return 'scrolled '+d})(" + A + ")",
             click_text: "(function(A){" + cursorBoot + "var q=A.t.toLowerCase().trim();if(!q)return 'no text';var m=__spsFind(q);if(!m)return 'nothing with that text';var t=(m.innerText||m.value||m.getAttribute('aria-label')||'').trim().slice(0,60);var c=__spsCur();m.scrollIntoView({block:'center'});var r=m.getBoundingClientRect();var x=r.left+r.width/2,y=r.top+r.height/2;c.move(x,y,'Clicking');c.ring(m);c.pulse(x,y);m.click();return 'clicked: '+t})(" + A + ")",
@@ -704,9 +747,19 @@
             bulk_fill_fields: "(function(A){" + cursorBoot + "var c=__spsCur();var sel=A.sel||'input,textarea';var els=__spsAll(sel);var bad={hidden:1,checkbox:1,radio:1,button:1,submit:1,reset:1,file:1,image:1,color:1,range:1,password:1};var filled=0,skipped=0,firstShown=0;var hasRange=(A.min!==null&&A.max!==null);var lo=hasRange?Math.min(A.min,A.max):0,hi=hasRange?Math.max(A.min,A.max):100;for(var i=0;i<els.length;i++){var f=els[i];var tp=(f.getAttribute('type')||'text').toLowerCase();if(f.tagName==='INPUT'&&bad[tp]){skipped++;continue;}if(f.tagName==='INPUT'&&tp==='search'&&hasRange&&!A.sel){skipped++;continue;}if(f.disabled||f.readOnly||__spsIsSecret(f)){skipped++;continue;}var r=f.getBoundingClientRect();if(r.width<4||r.height<4||getComputedStyle(f).visibility==='hidden'||getComputedStyle(f).display==='none'){skipped++;continue;}if(A.only_empty&&String(f.value||'').trim()!==''){skipped++;continue;}var val=A.v;if(hasRange){var raw=lo+Math.random()*(hi-lo);val=A.dec>0?raw.toFixed(A.dec):String(Math.floor(lo+Math.random()*(hi-lo+1)));}__spsSetVal(f,val);if(firstShown<1){c.move(r.left+r.width/2,r.top+r.height/2,'Bulk fill');c.ring(f);firstShown++;}filled++;}if(!filled)return 'no matching empty fillable fields found (skipped '+skipped+')';c.lbl.textContent='Filled '+filled;return 'filled '+filled+' field(s)'+(hasRange?' with random values between '+lo+' and '+hi:'')+' (skipped '+skipped+')';})(" + A + ")"
           };
           var code = codeMap[name];
+          var sigBefore = (name === 'ai_click' || (name === 'ai_type' && a.submit)) ? await pageSig(h) : '';
           var rr = await h.send('runJs', { code: code, ai: true });
           if (!rr || rr.error) return { status: 'error', text: (rr && rr.error) || 'failed' };
-          return { status: 'ok', text: String(rr.value == null ? 'done' : rr.value) }; }
+          var outTxt = String(rr.value == null ? 'done' : rr.value);
+          if (sigBefore && !/not found|refused/i.test(outTxt)) {
+            await waitForPageReady(h, 2200);
+            var sigAfter = await pageSig(h);
+            if (sigAfter && sigAfter !== sigBefore) {
+              var partsA = sigAfter.split('|');
+              outTxt += ' -> page updated: ' + (partsA[1] || partsA[0] || '').slice(0, 60);
+            }
+          }
+          return { status: 'ok', text: outTxt }; }
         case 'open_browser_page': {
           var pg = String(a.page || '').toLowerCase().replace(/^sps:\/\//, '');
           if (['settings', 'history', 'downloads', 'bookmarks', 'extensions', 'tools', 'help', 'support', 'dashboard', 'about', 'tasks', 'notes', 'licenses', 'terms', 'privacy'].indexOf(pg) < 0) return { status: 'error', text: 'Not a page the AI may open.' };
@@ -1146,7 +1199,7 @@
       var autoTasks = (mode === 'agent' || mode === 'special' || mode === 'do_live') ? splitMultiTasks(text) : [];
       if (autoTasks.length >= 2) {
         autoTasks = autoTasks.filter(function (t, idx) { return !(idx > 0 && /^(go to it|visit it|open it|navigate to it|it)$/i.test(String(t || '').trim())); });
-        MEM_TASKS = autoTasks.map(function (t) { return { text: t, done: false }; });
+        MEM_TASKS = autoTasks.map(function (t) { return { text: t, done: false, tools: scopeToolsForTask(t) }; });
         try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eW) { }
         this.emit({ type: 'taskPlan', file: TASK_FILE, tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
         var taskSummaries = [];
@@ -1173,12 +1226,39 @@
             this.emit({ type: 'tool', name: 'new_tab', args: { url: targetUrl } });
             var tr = await this.runTool(mode, { name: 'new_tab', args: { url: targetUrl } });
             this.emit({ type: 'toolResult', name: 'new_tab', status: (tr && tr.status) || 'ok', text: (tr && tr.text) || ('Opened ' + targetUrl) });
-            await new Promise(function (res) { setTimeout(res, 1100); });
+            if (tr && tr.status === 'ok') await waitForPageReady(this.host, 3500);
             MEM_TASKS[ti].done = !!(tr && tr.status === 'ok');
             try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eU1) { }
             this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: MEM_TASKS[ti].done ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
             taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((tr && tr.text) || ('Opened ' + targetUrl)));
             continue;
+          }
+          var osMatch = /^\s*(?:please\s+)?(?:search(?:\s+for)?|google|look\s+up)\s+(.+?)\s*$/i.exec(taskTxt);
+          if (osMatch && !/\b(?:bulk_fill|random\s+number|fill\s+all|click\s+(?:the\s+)?first|screenshot)\b/i.test(taskTxt)) {
+            var sqRaw = osMatch[1].replace(/^["“']|["”']$/g, '').trim();
+            var eng = 'google';
+            if (/\bon\s+youtube\b/i.test(taskTxt)) eng = 'youtube';
+            else if (/\bon\s+bing\b/i.test(taskTxt)) eng = 'bing';
+            else if (/\bon\s+duckduckgo\b/i.test(taskTxt)) eng = 'duckduckgo';
+            else if (/\bon\s+wikipedia\b/i.test(taskTxt)) eng = 'wikipedia';
+            else if (/\bon\s+github\b/i.test(taskTxt)) eng = 'github';
+            else if (/^\s*google\s+/i.test(taskTxt)) eng = 'google';
+            sqRaw = sqRaw.replace(/\s+(?:on|in)\s+(?:google|youtube|bing|duckduckgo|wikipedia|github)\b/ig, '')
+                         .replace(/\s+in\s+(?:a\s+)?new\s+tab\b/ig, '')
+                         .replace(/\s+and\s+submit(?:\s+it)?\b/ig, '')
+                         .replace(/^["“']|["”']$/g, '').trim();
+            if (sqRaw.length >= 2 && sqRaw.length <= 120) {
+              this.emit({ type: 'tool', name: 'open_and_search', args: { query: sqRaw, engine: eng } });
+              var osr = await this.runTool(mode, { name: 'open_and_search', args: { query: sqRaw, engine: eng } });
+              this.emit({ type: 'toolResult', name: 'open_and_search', status: (osr && osr.status) || 'error', text: String((osr && osr.text) || '') });
+              var osOk = !!(osr && osr.status === 'ok');
+              if (osOk) await waitForPageReady(this.host, 3500);
+              MEM_TASKS[ti].done = osOk;
+              try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eOS) { }
+              this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: osOk ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
+              taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((osr && osr.text) || (osOk ? 'Searched' : 'Issue')));
+              continue;
+            }
           }
           var qmFast = /["“']([^"”']{1,100})["”']/.exec(taskTxt);
           var isDirectType = isBrowserStep && qmFast && /\b(type|enter|fill|search)\b/i.test(taskTxt) && /\b(search bar|search box|search field|search input|input|search)\b/i.test(taskTxt) && !/\b(click|channel|video|result)\b/i.test(taskTxt);
@@ -1190,7 +1270,7 @@
             var dtr = await this.runTool(mode, { name: 'ai_type', args: dtArgs });
             this.emit({ type: 'toolResult', name: 'ai_type', status: (dtr && dtr.status) || 'error', text: String((dtr && dtr.text) || '') });
             if (dtr && dtr.status === 'ok') {
-              if (doSub) await new Promise(function (res) { setTimeout(res, 1400); });
+              if (doSub) await waitForPageReady(this.host, 3000);
               MEM_TASKS[ti].done = true;
               try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eDt) { }
               this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: 'done', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
@@ -1221,6 +1301,46 @@
             this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: sOk ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
             taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((sRes && sRes.text) || (sOk ? 'Done' : 'Issue')));
             continue;
+          }
+          if (/\bclose\s+(?:all\s+tabs|this\s+tab|current\s+tab|the\s+tab)\b/i.test(taskTxt)) {
+            var closeAll = /\ball\s+tabs\b/i.test(taskTxt);
+            var cTabsRes = await this.host.send('aiTabs');
+            var cArr = (cTabsRes && cTabsRes.tabs) || [];
+            var closedN = 0;
+            if (closeAll) {
+              for (var ci = 0; ci < cArr.length; ci++) {
+                try { await this.host.send('tabClose', { id: cArr[ci].id }); closedN++; } catch (eC) { }
+              }
+            } else {
+              var actT = cArr.filter(function (x) { return x.active; })[0];
+              if (actT) { try { await this.host.send('tabClose', { id: actT.id }); closedN = 1; } catch (eC2) { } }
+            }
+            var cOk = closedN > 0;
+            this.emit({ type: 'tool', name: 'close_tab', args: { all: closeAll } });
+            this.emit({ type: 'toolResult', name: 'close_tab', status: cOk ? 'ok' : 'error', text: cOk ? ('Closed ' + closedN + ' tab(s).') : 'No matching tab to close.' });
+            MEM_TASKS[ti].done = cOk;
+            try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eC3) { }
+            this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: cOk ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
+            taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + (cOk ? ('Closed ' + closedN + ' tab(s).') : 'No tab closed.'));
+            continue;
+          }
+          if (/\b(?:click|open|play|go\s+to)\s+(?:the\s+)?(?:(?:first|top)\s+)?(?:official\s+)?(?:video|result|link|website|site|channel|page)\b/i.test(taskTxt) && !/\bnew\s+tab\b/i.test(taskTxt) && !hasUrl && !shortcutUrl) {
+            var isChanReq = /\bchannel\b/i.test(taskTxt);
+            var isVidReq = /\b(?:video|play)\b/i.test(taskTxt);
+            var fcSel = isChanReq
+              ? 'ytd-channel-renderer a#main-link, a[href*="/@"], a[href*="/channel/"]'
+              : (isVidReq ? 'ytd-video-renderer a#video-title, a#video-title-link, a[href*="/watch?v="]' : 'h3 a[href], ytd-video-renderer a#video-title, a#video-title-link, main a[href]');
+            this.emit({ type: 'tool', name: 'ai_click', args: { target: fcSel } });
+            var fcr = await this.runTool(mode, { name: 'ai_click', args: { target: fcSel } });
+            this.emit({ type: 'toolResult', name: 'ai_click', status: (fcr && fcr.status) || 'error', text: String((fcr && fcr.text) || '') });
+            var fcOk = !!(fcr && fcr.status === 'ok' && !/not found/i.test(String(fcr.text || '')));
+            if (fcOk) {
+              MEM_TASKS[ti].done = true;
+              try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eFC1) { }
+              this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: 'done', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
+              taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + String(fcr.text || 'Clicked'));
+              continue;
+            }
           }
           var bfMatch = /bulk_fill_fields|fill\s+(?:all|every).*?\b(?:between|from|min)\s*(-?\d+(?:\.\d+)?)\s*(?:and|to|max)\s*(-?\d+(?:\.\d+)?)/i.exec(taskTxt);
           if (bfMatch && bfMatch[1] !== undefined && bfMatch[2] !== undefined) {
@@ -1272,15 +1392,11 @@
           var realVal = qm ? qm[1] : '';
           var stepHint = needsActionTool ? (isTypeTask ? ('\n\nReply with ONLY ONE ```tool block calling ai_type with JSON keys "target" (the matching #id number of the search/input field from the snapshot above), "value" (' + (realVal ? JSON.stringify(realVal) : 'the exact text to type') + '), and "submit": true. Do NOT copy placeholder values and do NOT explain.') : '\n\nReply with ONLY ONE ```tool block calling ai_click with JSON key "target" set to the matching #id number or exact visible label from the snapshot above. Do NOT explain.') : '\n\nAnswer concisely and directly. Lead with the main answer. Do not mention task numbers or internal instructions.';
           var tPrompt = taskTxt + prevCtx + extraLive + stepHint;
+          var scopedList = (MEM_TASKS[ti].tools && MEM_TASKS[ti].tools.length) ? MEM_TASKS[ti].tools : scopeToolsForTask(taskTxt);
+          var scopedLines = scopedList.map(function (nm) { return TOOLS[nm] ? ('- ' + TOOLS[nm].sig + ': ' + TOOLS[nm].desc) : ''; }).filter(Boolean).join('\n');
           var liveOpSys = 'You are a browser DOM operator. Output ONLY ONE ```tool JSON block and NO prose, NO <think> tags.\n'
-            + 'Tools:\n'
-            + '- ai_type(target, value, submit): type into input #id and optionally submit\n'
-            + '- ai_click(target): click button/link #id or visible text\n'
-            + '- ai_hover(target): hover over #id or text\n'
-            + '- ai_press_key(key): press Enter, Escape, Tab, etc.\n'
-            + '- bulk_fill_fields(min, max, decimals, selector, only_empty, value): fill many/all form fields with random numbers between min and max in ONE call\n' + '- scroll_page(direction): up, down, top, or bottom\n'
-            + '- take_screenshot(full): save a screenshot of the active page\n' + '- page_snapshot(): re-scan visible elements\n'
-            + 'Format:\n```tool\n{"name":"tool_name","args":{...}}\n```';
+            + 'Allowed tools for this step:\n' + scopedLines + '\n'
+            + 'Rules: args MUST be ONE JSON object, NEVER an array [...]. Example:\n```tool\n{"name":"ai_click","args":{"target":"5"}}\n```';
           var sysContent = needsActionTool ? liveOpSys : systemPrompt(mode, mode === 'special' ? 'sp_work' : 'agent', Object.assign({}, ctx, { small: small }));
           var tMsgs = [{ role: 'system', content: sysContent }, { role: 'user', content: tPrompt }];
           var tOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', tMsgs, 'Task ' + (ti + 1) + ' of ' + MEM_TASKS.length);
