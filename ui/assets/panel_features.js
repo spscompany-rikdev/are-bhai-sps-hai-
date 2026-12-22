@@ -247,15 +247,113 @@ var PAGE_JS={
   muteall:"(function(){var els=[].slice.call(document.querySelectorAll('video,audio'));if(!els.length)return 'No audio or video on this page.';var next=!els[0].muted;els.forEach(function(m){m.muted=next});return next?'Page audio muted.':'Page audio unmuted.'})()"
 };
 var KEYS=[["Ctrl+T","New tab"],["Ctrl+W","Close tab"],["Ctrl+Shift+T","Reopen closed tab"],["Ctrl+Shift+N","New private tab"],["Ctrl+Tab / Ctrl+Shift+Tab","Next / previous tab"],["Ctrl+1…9","Go to tab 1…9"],["Ctrl+L","Address bar"],["Ctrl+F","Find in page"],["Ctrl+D","Bookmark"],["Ctrl+H","History"],["Ctrl+J","Downloads"],["Ctrl+P","Print"],["Ctrl + / − / 0","Zoom in / out / reset"],["F11","Full screen"],["F12","Developer tools"],["Ctrl+Shift+P","Command palette"],["Ctrl+Shift+Del","Clear browsing data"],["Ctrl+Shift+T","Trust Center"]];
+/* ---------- per-tab local screen recording ---------- */
+var TAB_RECORDERS={};
+function fmtRecTime(ms){var sec=Math.max(0,Math.floor(ms/1000)),m=Math.floor(sec/60),s=sec%60;return(m<10?'0':'')+m+':'+(s<10?'0':'')+s}
+function safeRecSlug(t){return String(t||'tab').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,36)||'tab'}
+function pickRecMime(){
+  if(typeof MediaRecorder==='undefined')return'';
+  var opts=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  for(var i=0;i<opts.length;i++){try{if(MediaRecorder.isTypeSupported(opts[i]))return opts[i]}catch(e){}}
+  return'';
+}
+function saveRecBlob(rec){
+  try{
+    var mime=rec.mimeType||'video/webm';
+    var blob=new Blob(rec.chunks,{type:mime});
+    if(!blob.size){toast('Recording was empty');return}
+    var ts=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+    var fname='sps-tab-'+safeRecSlug(rec.title)+'-'+ts+'.webm';
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');a.href=url;a.download=fname;a.style.display='none';
+    document.body.appendChild(a);a.click();
+    setTimeout(function(){try{a.remove();URL.revokeObjectURL(url)}catch(e){}},4000);
+    toast('Saved recording: '+fname);
+  }catch(err){toast('Could not save recording: '+(err&&err.message||err))}
+}
+function refreshRecUi(){
+  var box=$('recbox');if(!box)return;
+  var cur=(STATE.tabs||[]).filter(function(x){return x.active})[0];
+  var curId=cur?String(cur.id):'';
+  var active=curId&&TAB_RECORDERS[curId];
+  var ids=Object.keys(TAB_RECORDERS);
+  var h='';
+  if(active){
+    h+='<div class="tool" id="recToggle" style="border:1px solid #ef4444;background:rgba(239,68,68,.08)">'+icon('stop',16)+'<div><b>Stop recording this tab</b><span>Recording · '+fmtRecTime(Date.now()-active.startedAt)+' · Saves local .webm</span></div></div>';
+  }else{
+    h+='<div class="tool" id="recToggle">'+icon('video',16)+'<div><b>Record this tab</b><span>Saves a separate local .webm video for this tab</span></div></div>';
+  }
+  if(ids.length){
+    h+='<div class="card" style="margin:6px 0;padding:8px">';
+    h+='<div class="mut" style="margin-bottom:4px">Active tab recordings ('+ids.length+')</div>';
+    ids.forEach(function(id){
+      var r=TAB_RECORDERS[id];
+      h+='<div style="display:flex;align-items:center;gap:6px;padding:3px 0"><span style="width:8px;height:8px;border-radius:50%;background:#ef4444;flex:none"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(r.title||'Tab '+id)+'</span><code>'+fmtRecTime(Date.now()-r.startedAt)+'</code><button class="ghost" data-recstop="'+esc(id)+'" style="padding:2px 8px">Stop</button></div>';
+    });
+    if(ids.length>1)h+='<button class="ghost" id="recStopAll" style="width:100%;margin-top:6px">Stop all recordings</button>';
+    h+='</div>';
+  }
+  box.innerHTML=h;
+  var tg=$('recToggle');
+  if(tg)tg.onclick=function(){
+    var t=(STATE.tabs||[]).filter(function(x){return x.active})[0];
+    if(!t){toast('Open a tab first');return}
+    var tid=String(t.id);
+    if(TAB_RECORDERS[tid])stopTabRecording(tid);
+    else startTabRecording(tid,t.title||'Tab '+tid);
+  };
+  box.querySelectorAll('[data-recstop]').forEach(function(btn){btn.onclick=function(){stopTabRecording(btn.dataset.recstop)}});
+  var sa=$('recStopAll');if(sa)sa.onclick=function(){Object.keys(TAB_RECORDERS).forEach(stopTabRecording)};
+}
+function stopTabRecording(tid){
+  var rec=TAB_RECORDERS[String(tid)];if(!rec)return;
+  if(rec.timer){clearInterval(rec.timer);rec.timer=null}
+  try{if(rec.recorder&&rec.recorder.state!=='inactive')rec.recorder.stop()}catch(e){}
+  try{if(rec.stream)rec.stream.getTracks().forEach(function(tr){tr.stop()})}catch(e){}
+}
+function startTabRecording(tid,title){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){toast('Screen recording is not supported here');return}
+  if(TAB_RECORDERS[tid]){toast('This tab is already recording');return}
+  navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'browser'},audio:true}).catch(function(){
+    return navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+  }).then(function(stream){
+    var mime=pickRecMime();
+    var mr;
+    try{mr=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream)}
+    catch(e){mr=new MediaRecorder(stream)}
+    var rec={id:tid,title:title,recorder:mr,stream:stream,chunks:[],startedAt:Date.now(),mimeType:mr.mimeType||mime||'video/webm',timer:null};
+    TAB_RECORDERS[tid]=rec;
+    mr.ondataavailable=function(ev){if(ev.data&&ev.data.size>0)rec.chunks.push(ev.data)};
+    mr.onstop=function(){
+      if(rec.timer){clearInterval(rec.timer);rec.timer=null}
+      try{stream.getTracks().forEach(function(tr){tr.stop()})}catch(e){}
+      delete TAB_RECORDERS[tid];
+      saveRecBlob(rec);
+      refreshRecUi();
+    };
+    stream.getVideoTracks().forEach(function(tr){
+      tr.onended=function(){stopTabRecording(tid)};
+    });
+    rec.timer=setInterval(refreshRecUi,1000);
+    mr.start(1000);
+    toast('Recording started for '+title);
+    refreshRecUi();
+  }).catch(function(err){
+    if(err&&err.name==='NotAllowedError')toast('Recording cancelled');
+    else toast('Could not start recording: '+(err&&err.message||err));
+  });
+}
+
 function vMore(){
   var pa=function(a,i,t,sub){return'<div class="tool" data-act="'+a+'">'+icon(i,16)+'<div><b>'+t+'</b><span>'+sub+'</span></div></div>'};
-  $("main").innerHTML='<h2>This page</h2>'+pa("screenshot","camera","Screenshot","Saves a PNG of the page in Downloads/SPS Browser")+pa("savePage","file","Save page","Whole page in one .mhtml file")+pa("exportPdf","print","Save as PDF","Prints the page to a PDF file")+pa("viewSource","code","View source","Opens the page's HTML")+pa("translate","translate","Translate","Opens Google Translate. This sends the page address to Google.")+pa("tabDark","moon","Dark mode for this page","Inverts the colours of the page")+
+  $("main").innerHTML='<h2>This page</h2>'+pa("screenshot","camera","Screenshot","Saves a PNG of the visible page in Downloads/SPS Browser")+pa("screenshotFull","camera","Full page screenshot","Saves the entire scrolled page in Downloads/SPS Browser")+'<div id="recbox"></div>'+pa("savePage","file","Save page","Whole page in one .mhtml file")+pa("exportPdf","print","Save as PDF","Prints the page to a PDF file")+pa("viewSource","code","View source","Opens the page's HTML")+pa("translate","translate","Translate","Opens Google Translate. This sends the page address to Google.")+pa("tabDark","moon","Dark mode for this page","Inverts the colours of the page")+
    '<h2>Video and reading</h2>'+pa("pip","pip","Picture-in-picture","Floating video window")+pa("videoFullscreen","focus","Fullscreen video","Toggle fullscreen on active video")+pa("js:loop","refresh","Loop video","")+pa("js:speed","zap","Change video speed","1× → 1.25× → 1.5× → 2× …")+pa("js:reader","book","Reader mode","Clean, distraction-free text")+pa("js:unlockcopy","copy","Unlock copy and select","For pages that block copying")+pa("js:nocolor","eye","Greyscale","")+pa("js:top","up","Scroll to top","")+pa("js:bottom","down2","Scroll to bottom","")+pa("js:wordcount","file","Word count & read time","Estimate reading time and link count")+pa("js:links","external","Extract all links","Collect every URL on this page")+pa("js:opendys","text","High-legibility font","Wider spacing for easier reading")+pa("js:muteall","mute","Mute / unmute page","Toggle audio & video sound")+
    '<h2>Workspaces</h2><div id="ws"></div><h2>Notes</h2><textarea id="notes" placeholder="Quick notes (kept only on this computer)…"></textarea><div class="mut" id="nsave" style="margin-top:4px"></div>'+
    '<h2>Keyboard shortcuts</h2><div class="card">'+KEYS.map(function(k){return'<div style="display:flex;gap:10px;padding:3px 0"><code style="min-width:150px">'+esc(k[0])+'</code><span>'+esc(k[1])+'</span></div>'}).join("")+'</div>';
-  drawWorkspaces();store.get("notes","").then(function(t){$("notes").value=t||""});var tm;$("notes").oninput=function(){clearTimeout(tm);var v=this.value;tm=setTimeout(function(){store.set("notes",v).then(function(){$("nsave").textContent="Saved"})},500)};
+  refreshRecUi();drawWorkspaces();store.get("notes","").then(function(t){$("notes").value=t||""});var tm;$("notes").oninput=function(){clearTimeout(tm);var v=this.value;tm=setTimeout(function(){store.set("notes",v).then(function(){$("nsave").textContent="Saved"})},500)};
   $("main").querySelectorAll("[data-act]").forEach(function(e){e.onclick=function(){var a=e.dataset.act;
     if(a.indexOf("js:")===0){send("runJs",{code:PAGE_JS[a.slice(3)]}).then(function(r){toast((r&&(r.value||r.error))||"Done")});return}
+    if(a==="screenshotFull"){send("screenshot",{full:true}).then(function(r){toast(r&&r.error?r.error:r&&r.path?"Saved: "+r.path:"Done")});return}
     if(a==="tabDark"){var t=(STATE.tabs||[]).filter(function(x){return x.active})[0];if(t)send("tabDark",{id:t.id});return}
     send(a).then(function(r){toast(r&&r.error?r.error:r&&r.path?"Saved: "+r.path:"Done")})}})}
 
