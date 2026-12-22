@@ -350,6 +350,24 @@
     }
     return safe;
   }
+  async function focusNewestTab(host, targetUrl) {
+    try {
+      await new Promise(function (res) { setTimeout(res, 180); });
+      var tRes = await host.send('aiTabs');
+      var arr = (tRes && tRes.tabs) || [];
+      if (!arr.length) return;
+      var want = String(targetUrl || '').toLowerCase();
+      var match = null;
+      for (var i = arr.length - 1; i >= 0; i--) {
+        if (want && String(arr[i].url || '').toLowerCase().indexOf(want.split('?')[0]) >= 0) { match = arr[i]; break; }
+      }
+      var pick = match || arr[arr.length - 1];
+      if (pick && !pick.active && pick.id !== undefined) {
+        await host.send('tabSwitch', { id: pick.id });
+        await new Promise(function (res) { setTimeout(res, 150); });
+      }
+    } catch (e) { }
+  }
   async function pageSig(host) {
     try {
       var r = await host.send('runJs', { code: "location.href+'|'+document.title+'|'+(document.activeElement&&document.activeElement.value||'').slice(0,40)", ai: true });
@@ -560,6 +578,7 @@
           var nu = normalizeUrl(a.url || a.site || a.query || '');
           if (!nu) return { status: 'error', text: 'only http(s) addresses or known site names (e.g. google, youtube)' };
           await h.send('openUrl', { url: nu });
+          await focusNewestTab(h, nu);
           return { status: 'ok', text: 'Opened ' + nu + ' in a new tab.' };
         }
         case 'set_timer': {
@@ -815,14 +834,16 @@
           };
           var baseU = engMap[eng] || engMap.google;
           var fullU = baseU + encodeURIComponent(osQ);
-          await h.send('newTab', { url: fullU });
+          await h.send('openUrl', { url: fullU });
+          await focusNewestTab(h, fullU);
           return { status: 'ok', text: 'Opened new tab and searched ' + (engMap[eng] ? eng : 'google') + ' for "' + osQ + '": ' + fullU };
         }
         case 'youtube_search': {
           var yq = String(a.query || '').trim();
           if (!yq) return { status: 'error', text: 'query required' };
           var yu = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(yq);
-          await h.send('newTab', { url: yu });
+          await h.send('openUrl', { url: yu });
+          await focusNewestTab(h, yu);
           return { status: 'ok', text: 'Opened YouTube search for "' + yq + '": ' + yu };
         }
         case 'open_multiple_tabs': {
@@ -831,7 +852,7 @@
           for (var mi = 0; mi < rawList.length && opened.length < 6; mi++) {
             var u0 = normalizeUrl(String(rawList[mi] || '').trim());
             if (!u0) continue;
-            await h.send('newTab', { url: u0 });
+            await h.send('openUrl', { url: u0 });
             opened.push(u0);
           }
           if (!opened.length) return { status: 'error', text: 'No valid URLs or site names provided.' };
