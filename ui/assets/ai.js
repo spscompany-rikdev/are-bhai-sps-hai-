@@ -230,24 +230,30 @@
   }
   function parseToolCall(text) {   /* -> {name,args} | {error} | null */
     var src = String(text || '');
-    var m = /```(?:tool|json)?\s*\n?(\{[\s\S]*?\})\s*```/.exec(src);
+    var m = /<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/i.exec(src);
+    if (!m) m = /```(?:tool|json)?\s*\n?(\{[\s\S]*?\})\s*```/.exec(src);
     if (!m) {
       var m2 = /^\s*(\{\s*"name"\s*:[\s\S]*\})\s*$/.exec(src);
       if (m2) m = m2;
       else {
-        var m3 = /(\{\s*"name"\s*:\s*"[a-z0-9_]+"\s*,\s*"args"\s*:\s*\{[\s\S]*?\}\s*\})/i.exec(src);
+        var m3 = /(\{\s*"name"\s*:\s*"[a-z0-9_]+"\s*,\s*"(?:args|arguments)"\s*:\s*\{[\s\S]*?\}\s*\})/i.exec(src);
         if (m3) m = m3;
       }
     }
     if (!m) {
-      var mb = /^\s*page_snapshot\s*\(\s*\)\s*$/i.exec(src);
-      if (mb) return { name: 'page_snapshot', args: {} };
+      if (/^\s*page_snapshot\s*\(\s*\)\s*$/i.test(src)) return { name: 'page_snapshot', args: {} };
+      var mt = /\bai_type\s*\(\s*["']?([^"',)]+)["']?\s*,\s*["']([^"']*)["'](?:\s*,\s*(true|false))?\s*\)/i.exec(src);
+      if (mt) return { name: 'ai_type', args: { target: mt[1].replace(/^#/, '').trim(), value: mt[2], submit: mt[3] !== 'false' } };
+      var mc = /\bai_click\s*\(\s*["']?([^"')]+)["']?\s*\)/i.exec(src);
+      if (mc) return { name: 'ai_click', args: { target: mc[1].replace(/^#/, '').trim() } };
       return null;
     }
     try {
       var o = JSON.parse(m[1]);
       if (!o || typeof o.name !== 'string') return { error: 'tool block needs a "name"' };
-      return { name: o.name, args: (o.args && typeof o.args === 'object') ? o.args : {} };
+      var rawArgs = (o.args !== undefined) ? o.args : o.arguments;
+      if (typeof rawArgs === 'string') { try { rawArgs = JSON.parse(rawArgs); } catch (eA) { rawArgs = {}; } }
+      return { name: o.name, args: (rawArgs && typeof rawArgs === 'object') ? rawArgs : {} };
     } catch (e) { return { error: 'tool block is not valid JSON' }; }
   }
   /* exact arithmetic: only digits and + - * / % ( ) . ^ spaces (no eval of anything else) */
@@ -1169,7 +1175,17 @@
           var realVal = qm ? qm[1] : '';
           var stepHint = needsActionTool ? (isTypeTask ? ('\n\nReply with ONLY ONE ```tool block calling ai_type with JSON keys "target" (the matching #id number of the search/input field from the snapshot above), "value" (' + (realVal ? JSON.stringify(realVal) : 'the exact text to type') + '), and "submit": true. Do NOT copy placeholder values and do NOT explain.') : '\n\nReply with ONLY ONE ```tool block calling ai_click with JSON key "target" set to the matching #id number or exact visible label from the snapshot above. Do NOT explain.') : '\n\nAnswer concisely and directly. Lead with the main answer. Do not mention task numbers or internal instructions.';
           var tPrompt = taskTxt + prevCtx + extraLive + stepHint;
-          var tMsgs = [{ role: 'system', content: systemPrompt(mode, mode === 'special' ? 'sp_work' : 'agent', Object.assign({}, ctx, { small: small })) }, { role: 'user', content: tPrompt }];
+          var liveOpSys = 'You are a browser DOM operator. Output ONLY ONE ```tool JSON block and NO prose, NO <think> tags.\n'
+            + 'Tools:\n'
+            + '- ai_type(target, value, submit): type into input #id and optionally submit\n'
+            + '- ai_click(target): click button/link #id or visible text\n'
+            + '- ai_hover(target): hover over #id or text\n'
+            + '- ai_press_key(key): press Enter, Escape, Tab, etc.\n'
+            + '- scroll_page(direction): up, down, top, or bottom\n'
+            + '- page_snapshot(): re-scan visible elements\n'
+            + 'Format:\n```tool\n{"name":"tool_name","args":{...}}\n```';
+          var sysContent = needsActionTool ? liveOpSys : systemPrompt(mode, mode === 'special' ? 'sp_work' : 'agent', Object.assign({}, ctx, { small: small }));
+          var tMsgs = [{ role: 'system', content: sysContent }, { role: 'user', content: tPrompt }];
           var tOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', tMsgs, 'Task ' + (ti + 1) + ' of ' + MEM_TASKS.length);
           var realOk = !!tOut.ok && (!needsActionTool || (tOut.toolsOk || 0) > 0);
           var failNote = (!realOk && needsActionTool && (tOut.toolsOk || 0) === 0) ? ' (no browser action tool was executed)' : '';
