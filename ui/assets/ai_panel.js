@@ -405,11 +405,13 @@
     var off = opts.off || [];
     var C = [['page', '📄', 'This page', 'Let the AI read the page you are looking at (stays on this computer)', state.usePage], ['web', '🌐', 'Web search', 'Let the AI search the web and read public pages', off.indexOf('web') < 0],
       ['memory', '🧠', 'Memory', 'Let the AI remember and recall facts about you', off.indexOf('memory') < 0], ['files', '🗂', 'Files', 'Let the AI use its private files folder (Agent mode)', off.indexOf('files') < 0],
-      ['act', '🖱', 'Browser actions', 'Let the AI scroll, click, list tabs and open pages (it asks before it clicks or types)', off.indexOf('act') < 0]];
+      ['act', '🖱', 'Browser actions', 'Let the AI scroll, click, list tabs and open pages (it asks before it clicks or types)', off.indexOf('act') < 0],
+      ['full', opts.fullAccess ? '⚡' : '🛡', opts.fullAccess ? 'Full access' : 'Manual allow', opts.fullAccess ? 'Full access ON: auto-allows safe browser/file actions without asking (shell, bad URLs, banking & secret fields stay blocked)' : 'Manual allow ON: asks Allow/Deny before clicks, typing, or writes (click to switch to Full access)', !!opts.fullAccess]];
     b.innerHTML = C.map(function (c) { return '<button type="button" class="aichip' + (c[4] ? ' on' : '') + '" data-c="' + c[0] + '" title="' + esc(c[3]) + '" aria-pressed="' + !!c[4] + '"><span>' + c[1] + '</span>' + c[2] + '</button>'; }).join('');
     b.querySelectorAll('[data-c]').forEach(function (x) { x.onclick = function () {
       var k = x.dataset.c;
       if (k === 'page') state.usePage = !state.usePage;
+      else if (k === 'full') { opts.fullAccess = !opts.fullAccess; saveOpts(); logAct(opts.fullAccess ? 'Switched to Full access (auto-allow safe AI tools)' : 'Switched to Manual allow (ask before actions)'); }
       else { var o = (opts.off || []).slice(), i = o.indexOf(k); if (i >= 0) o.splice(i, 1); else o.push(k); opts.off = o; saveOpts(); S.session = null; }
       drawChips(); }; });
   }
@@ -823,7 +825,15 @@
     var m = { role: 'assistant', mode: state.mode, live: true, steps: [], files: [] }; state.msgs.push(m); draw();
     var host = {
       send: function (c, x) { return w.sps.send(c, x); },
-      ask: function (info) { m.ask = info; draw(); return new Promise(function (ok) { state.askRes = function (v) { logAct((v ? 'Allowed ' : 'Denied ') + info.tool + ': ' + info.why); ok(v); }; }); },
+      ask: function (info) {
+        var _mustAsk = info.kind === 'os_write' || /^(set_setting|delete_file|write_file|copy_file|move_file|clipboard_get|clipboard_set|remove_bookmark|clear_downloads)$/.test(String(info.tool || ''));
+        if (opts.fullAccess && !_mustAsk) {
+          logAct('Auto-allowed (Full access) ' + info.tool + ': ' + (info.why || ''));
+          return Promise.resolve(true);
+        }
+        m.ask = info; draw();
+        return new Promise(function (ok) { state.askRes = function (v) { logAct((v ? 'Allowed ' : 'Denied ') + info.tool + ': ' + info.why); ok(v); }; });
+      },
       askUser: function (info) {
         m.questionCard = info;
         drawNow();
