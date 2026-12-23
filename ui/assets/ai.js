@@ -59,6 +59,7 @@
     recall: { kind: 'safe', sig: 'recall()', desc: 'facts the user asked you to remember' },
     get_setting: { kind: 'safe', sig: 'get_setting(name)', desc: 'whether a browser setting is on or off' },
     read_page: { kind: 'browser', sig: 'read_page()', desc: 'the text of the page open in the browser' },
+    finish_task: { kind: 'browser', sig: 'finish_task(summary)', desc: 'declare the current browser goal complete with a short summary of what was achieved' },
     list_tabs: { kind: 'browser', sig: 'list_tabs()', desc: 'the open browser tabs' },
     open_url: { kind: 'browser', sig: 'open_url(url)', desc: 'open a web page in a new tab' },
     search_history: { kind: 'browser', sig: 'search_history(query)', desc: "search the user's browsing history" },
@@ -182,7 +183,7 @@
   var NEVER = /^(run_?python|run_?command|run_?shell|run_?code|run_?script|run_?js|inject_?js|execute_?js|eval_?js|run_?program|run_?exe|python3?|shell|bash|sh|zsh|cmd(\.exe)?|powershell|pwsh|terminal|console|exec(ute)?(_python|_command)?|eval|system|os_system|subprocess|popen|spawn|start_process|launch(_app)?|open_app|start_program|code_interpreter|interpreter|kill_process|taskkill|install_package|pip_install|npm_install|winget_install|download_and_run|run_installer|sudo|runas|registry_write|reg_add|schedule_task|create_service)$/i;
 
   /* the switches under the chat box: a switched-off group is neither offered to the model nor run */
-  var GROUPS = { web: ['web_search', 'fetch_url', 'image_gen', 'wikipedia_summary', 'weather'], memory: ['recall', 'remember'], act: ['page_snapshot', 'take_screenshot', 'ai_vision_click', 'ai_move', 'ai_click', 'ai_hover', 'ai_type', 'ai_press_key', 'click_text', 'fill_field', 'bulk_fill_fields', 'scroll_page', 'open_browser_page', 'list_tabs', 'switch_tab', 'close_tab', 'reload_tab', 'duplicate_tab', 'go_back', 'go_forward', 'zoom_page', 'read_downloads', 'new_tab', 'open_and_search', 'youtube_search', 'open_multiple_tabs', 'add_bookmark', 'remove_bookmark', 'find_in_page', 'clear_downloads', 'save_note', 'set_setting', 'get_setting', 'open_url'] };
+  var GROUPS = { web: ['web_search', 'fetch_url', 'image_gen', 'wikipedia_summary', 'weather'], memory: ['recall', 'remember'], act: ['page_snapshot', 'take_screenshot', 'ai_vision_click', 'ai_move', 'ai_click', 'ai_hover', 'ai_type', 'ai_press_key', 'click_text', 'fill_field', 'bulk_fill_fields', 'scroll_page', 'open_browser_page', 'list_tabs', 'switch_tab', 'close_tab', 'reload_tab', 'duplicate_tab', 'go_back', 'go_forward', 'zoom_page', 'read_downloads', 'new_tab', 'open_and_search', 'youtube_search', 'open_multiple_tabs', 'add_bookmark', 'remove_bookmark', 'find_in_page', 'clear_downloads', 'save_note', 'set_setting', 'get_setting', 'open_url', 'finish_task'] };
   function groupOf(n) { for (var g in GROUPS) if (GROUPS[g].indexOf(n) >= 0) return g; var k = TOOLS[n] && TOOLS[n].kind; return k === 'os_read' || k === 'os_write' ? 'files' : ''; }
   function isOff(n) { var g = groupOf(n); return !!g && OPTS.off.indexOf(g) >= 0; }
   function toolsFor(mode, small) {
@@ -652,6 +653,7 @@
           if (/^(vpn_conf|sync_|ai_|sandbox_|lockdown|agent_)/.test(k2)) return { status: 'blocked', text: 'That setting cannot be changed by the AI.' };
           await h.send('setSetting', { key: k2, value: val }); return { status: 'ok', text: k2 + ' is now ' + (val ? 'on' : 'off') }; }
         case 'read_page': { var p = await h.send('pageText'); return (p && p.text) ? { status: 'ok', text: p.text.slice(0, 12000) } : { status: 'error', text: (p && p.error) || 'No web page is open.' }; }
+        case 'finish_task': { return { status: 'ok', done: true, text: String(a.summary || a.result || 'Done.') }; }
         case 'list_tabs': { var t = await h.send('aiTabs'); return { status: 'ok', text: (t && t.tabs || []).map(function (x) { return x.title + ' — ' + x.url; }).join('\n') || '(no tabs)' }; }
         case 'ai_vision_click': {
           var vGoal = String(a.goal || a.target || '').trim();
@@ -857,7 +859,7 @@
             + "function __spsEnter(f){var o={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,composed:true,cancelable:true};f.dispatchEvent(new KeyboardEvent('keydown',o));f.dispatchEvent(new KeyboardEvent('keypress',o));f.dispatchEvent(new KeyboardEvent('keyup',o));if(f.form&&typeof f.form.submit==='function')try{f.form.requestSubmit?f.form.requestSubmit():f.form.submit();}catch(e){}}"
             + "function __spsIsSecret(f){if(!f)return false;var tp=(f.type||'').toLowerCase();if(tp==='password'||tp==='email')return true;var ac=(f.autocomplete||'').toLowerCase();if(ac.indexOf('cc-')===0||ac==='one-time-code'||ac==='current-password'||ac==='new-password'||ac==='email'||ac==='username')return true;var meta=((f.name||'')+' '+(f.id||'')+' '+(f.placeholder||'')+' '+(f.getAttribute('aria-label')||'')).toLowerCase();return /(password|passwd|pwd|e-?mail|login|sign[-_ ]?in|username|otp|2fa|mfa|totp|pin|cvv|cvc|card|iban|routing|ssn|aadha?ar|passport|recovery|secret|token|api[-_ ]?key|private[-_ ]?key|seed|mnemonic)/i.test(meta);}";
           var codeMap = {
-            page_snapshot: "(function(){" + cursorBoot + "var sel='input,textarea,[contenteditable=true],a#video-title,ytd-video-renderer a[href*=\"/watch\"],a:has(h3),a[jsname=\"UWckNb\"],h3 a[href],a[href*=\"/watch?v=\"],button,[role=button],select,summary,a';var els=__spsAll(sel);var seen=new Set();var out=[];var n=1;els.sort(function(a,b){var ia=(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable)?0:(a.id==='video-title'||a.matches('a:has(h3),h3 a,a[href*=\"/watch?v=\"]')?1:2);var ib=(b.tagName==='INPUT'||b.tagName==='TEXTAREA'||b.isContentEditable)?0:(b.id==='video-title'||b.matches('a:has(h3),h3 a,a[href*=\"/watch?v=\"]')?1:2);return ia-ib;});els.forEach(function(e){if(out.length>=28||seen.has(e))return;seen.add(e);var r=e.getBoundingClientRect();if(r.width<8||r.height<8||r.bottom<0||r.top>innerHeight*1.3||getComputedStyle(e).visibility==='hidden')return;var tag=e.tagName.toLowerCase();var isInput=(tag==='input'||tag==='textarea'||tag==='select'||e.isContentEditable);var txt=(e.getAttribute('aria-label')||e.placeholder||e.getAttribute('title')||e.getAttribute('name')||e.value||e.innerText||'').replace(/\s+/g,' ').trim().slice(0,42);if(!txt&&!isInput)return;e.setAttribute('data-sps-ai-id',String(n));var tp=e.getAttribute('type')||e.getAttribute('role')||'';out.push('#'+n+' '+tag+(tp&&tp!==tag?'['+tp+']':'')+(txt?' \"'+txt+'\"':''));n++;});return 'URL: '+location.href.slice(0,100)+'\\nTITLE: '+(document.title||'').slice(0,60)+'\\n'+out.join('\\n');})()",
+            page_snapshot: "(function(){" + cursorBoot + "var sel='input,textarea,[contenteditable=true],a#video-title,ytd-video-renderer a[href*=\"/watch\"],a:has(h3),a[jsname=\"UWckNb\"],h3 a[href],a[href*=\"/watch?v=\"],a[download],a[href*=\"download\" i],button,[role=button],select,summary,a[href]';var els=__spsAll(sel);var seen=new Set();var out=[];var n=1;function pri(el){var tg=el.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||el.isContentEditable)return 0;var h=(el.getAttribute('href')||'').toLowerCase();if(el.hasAttribute('download')||/download|\.exe|\.msi|\.zip|\.dmg/.test(h))return 1;if(el.id==='video-title'||el.matches('a:has(h3),h3 a,a[href*=\"/watch?v=\"]'))return 1;if(tg==='BUTTON'||el.getAttribute('role')==='button')return 2;return 3;}els.sort(function(a,b){return pri(a)-pri(b);});els.forEach(function(e){if(out.length>=60||seen.has(e))return;seen.add(e);var r=e.getBoundingClientRect();if(r.width<6||r.height<6||r.bottom<0||r.top>innerHeight*1.6||getComputedStyle(e).visibility==='hidden'||getComputedStyle(e).display==='none')return;var tag=e.tagName.toLowerCase();var isInput=(tag==='input'||tag==='textarea'||tag==='select'||e.isContentEditable);var txt=(e.getAttribute('aria-label')||e.placeholder||e.getAttribute('title')||e.getAttribute('name')||e.value||e.innerText||'').replace(/\s+/g,' ').trim().slice(0,55);var hr=(tag==='a'&&e.getAttribute('href'))?String(e.getAttribute('href')).replace(/^https?:\/\/[^/]+/i,'').slice(0,40):'';if(!txt&&!isInput&&!hr)return;e.setAttribute('data-sps-ai-id',String(n));var tp=e.getAttribute('type')||e.getAttribute('role')||'';out.push('#'+n+' '+tag+(tp&&tp!==tag?'['+tp+']':'')+(txt?' \"'+txt+'\"':'')+(hr?' -> '+hr:''));n++;});var maxY=Math.max(0,(document.documentElement.scrollHeight||0)-innerHeight);var pct=maxY>0?Math.round((scrollY/maxY)*100):100;return 'URL: '+location.href.slice(0,120)+'\\nTITLE: '+(document.title||'').slice(0,70)+'\\nSCROLL: '+pct+'%\\n'+out.join('\\n');})()",
             ai_move: "(function(A){" + cursorBoot + "var c=__spsCur();if(A.t){var el=__spsFind(A.t);if(!el)return 'element not found';el.scrollIntoView({block:'center',behavior:'smooth'});var r=el.getBoundingClientRect();c.move(r.left+r.width/2,r.top+r.height/2,'Moving');c.ring(el);return 'moved to element';}if(A.x!==null&&A.y!==null){c.move(A.x,A.y,'Moving');return 'moved to ('+A.x+','+A.y+')';}return 'no target';})(" + A + ")",
             ai_hover: "(function(A){" + cursorBoot + "var c=__spsCur();var el=__spsFind(A.t);if(!el)return 'element not found';el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();var x=r.left+r.width/2,y=r.top+r.height/2;c.move(x,y,'Hovering');c.ring(el);['pointerenter','mouseenter','mouseover','mousemove'].forEach(function(ev){el.dispatchEvent(new MouseEvent(ev,{bubbles:true,clientX:x,clientY:y}));});return 'hovered: '+(el.innerText||el.value||el.tagName).trim().slice(0,50);})(" + A + ")",
             ai_click: "(function(A){" + cursorBoot + "var c=__spsCur();var el=A.t?__spsFind(A.t):(A.x!==null&&A.y!==null?document.elementFromPoint(A.x,A.y):null);if(!el)return 'element not found';el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();var x=(A.x!==null&&!A.t)?A.x:r.left+r.width/2,y=(A.y!==null&&!A.t)?A.y:r.top+r.height/2;c.move(x,y,'Clicking');c.ring(el);setTimeout(function(){c.pulse(x,y);['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(ev){el.dispatchEvent(new MouseEvent(ev,{bubbles:true,cancelable:true,clientX:x,clientY:y}));});if(typeof el.click==='function'&&el.tagName==='A'){el.click();}},260);return 'clicked: '+(el.innerText||el.value||el.getAttribute('aria-label')||el.tagName).trim().slice(0,60);})(" + A + ")",
@@ -1517,7 +1519,7 @@
             var isVidReq = /\b(?:video|play)\b/i.test(taskTxt);
             var fcSel = isChanReq
               ? 'ytd-channel-renderer a#main-link, a[href*="/@"], a[href*="/channel/"]'
-              : (isVidReq ? 'ytd-video-renderer a#video-title, a#video-title-link, a[href*="/watch?v="]' : 'a:has(h3), a[jsname="UWckNb"], #search a[href^="http"], h3 a[href], ytd-video-renderer a#video-title, a#video-title-link, main a[href]');
+              : (isVidReq ? (/\bshorts?\b/i.test(taskTxt) ? 'a[href*="/shorts/"], ytd-video-renderer a#video-title' : 'ytd-video-renderer a#video-title, a#video-title-link, a[href*="/watch?v="]') : 'a:has(h3), a[jsname="UWckNb"], #search a[href^="http"], h3 a[href], ytd-video-renderer a#video-title, a#video-title-link, main a[href]');
             this.emit({ type: 'tool', name: 'ai_click', args: { target: fcSel } });
             var fcr = await this.runTool(mode, { name: 'ai_click', args: { target: fcSel } });
             this.emit({ type: 'toolResult', name: 'ai_click', status: (fcr && fcr.status) || 'error', text: String((fcr && fcr.text) || '') });
@@ -1586,8 +1588,61 @@
             + 'Allowed tools for this step:\n' + scopedLines + '\n'
             + 'Rules: args MUST be ONE JSON object, NEVER an array [...]. Example:\n```tool\n{"name":"ai_click","args":{"target":"5"}}\n```';
           var sysContent = needsActionTool ? liveOpSys : systemPrompt(mode, mode === 'special' ? 'sp_work' : 'agent', Object.assign({}, ctx, { small: small }));
-          var tMsgs = [{ role: 'system', content: sysContent }, { role: 'user', content: tPrompt }];
-          var tOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', tMsgs, 'Task ' + (ti + 1) + ' of ' + MEM_TASKS.length, needsActionTool ? { jsonSchema: TOOL_CALL_SCHEMA, schemaName: 'tool_call' } : null);
+          var tOut = { ok: false, text: '', toolsOk: 0 };
+          if (needsActionTool) {
+            var agentHist = [], prevSigA = '', sameFail = 0, lastFailKey = '';
+            var agentSys = 'You are an autonomous browser agent (like Skyvern/browser-use) inside SPS Browser.\n'
+              + 'Work step by step: Observe the live page snapshot, pick ONE tool to move closer to the user goal, and verify.\n'
+              + 'Output ONLY ONE ```tool JSON block and NO prose, NO <think> tags.\n'
+              + 'Available tools:\n'
+              + '- ai_click(target): click #id number, visible label, or CSS selector\n'
+              + '- ai_type(target, value, submit): type text into #id input (set submit:true to press Enter)\n'
+              + '- ai_press_key(key): press Enter, Escape, Tab, ArrowDown, Space\n'
+              + '- ai_hover(target): hover over #id to open menus\n'
+              + '- scroll_page(direction): scroll down/up/top/bottom if the target is not visible yet\n'
+              + '- open_and_search(query, engine): search google/youtube/github/wikipedia/bing/duckduckgo\n'
+              + '- open_url(url): navigate directly to an http(s) URL\n'
+              + '- go_back(): go back to the previous page\n'
+              + '- ai_vision_click(goal): take a screenshot and click visually by (x,y) when DOM text fails\n'
+              + '- read_page(): read visible page text\n'
+              + '- finish_task(summary): call this ONLY after the goal is actually achieved on the page\n'
+              + 'Rule: args MUST be ONE JSON object, NEVER an array [...]. Example:\n```tool\n{"name":"ai_click","args":{"target":"5"}}\n```';
+            for (var stepI = 0; stepI < 6; stepI++) {
+              if (this.stop) break;
+              var curSnap = await this.runTool(mode, { name: 'page_snapshot', args: {} });
+              var snapText = (curSnap && curSnap.status === 'ok' && curSnap.text) ? curSnap.text.slice(0, 2600) : '(no web page open yet — use open_url or open_and_search)';
+              if (stepI > 0) {
+                this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
+                this.emit({ type: 'toolResult', name: 'page_snapshot', status: (curSnap && curSnap.status) || 'ok', text: snapText.slice(0, 900) });
+              }
+              var histTxt = agentHist.length ? ('\n\nACTIONS ALREADY TAKEN:\n' + agentHist.slice(-4).join('\n')) : '';
+              var stepUser = 'GOAL: ' + taskTxt + prevCtx + histTxt + '\n\nLIVE PAGE SNAPSHOT (step ' + (stepI + 1) + '/6):\n' + snapText + '\n\nChoose the single best NEXT tool call as JSON. If the goal is already complete, call finish_task(summary).';
+              var stepMsgs = [{ role: 'system', content: agentSys }, { role: 'user', content: stepUser }];
+              var sOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', stepMsgs, 'Task ' + (ti + 1) + ' · step ' + (stepI + 1) + '/6', { jsonSchema: TOOL_CALL_SCHEMA, schemaName: 'tool_call' });
+              if ((sOut.toolsOk || 0) > 0) tOut.toolsOk = (tOut.toolsOk || 0) + sOut.toolsOk;
+              tOut.text = sOut.text || tOut.text;
+              tOut.ok = !!sOut.ok || tOut.ok;
+              var sCall = parseToolCall(String(sOut.text || ''));
+              if (sCall && sCall.name === 'finish_task') { tOut.ok = true; tOut.text = String((sCall.args && sCall.args.summary) || 'Done.'); break; }
+              if ((sOut.toolsOk || 0) > 0 && /finished|done|completed|clicked|opened|scrolled|typed/i.test(String(sOut.text || ''))) {
+                var newSigA = await pageSig(this.host);
+                var navChanged = !!(prevSigA && newSigA && newSigA !== prevSigA);
+                prevSigA = newSigA;
+                agentHist.push('Step ' + (stepI + 1) + ': ' + String(sOut.text || '').slice(0, 140) + (navChanged ? ' (page updated)' : ''));
+                if (navChanged && stepI >= 0 && !/\b(and then|after that|search and|open and)\b/i.test(taskTxt)) { tOut.ok = true; break; }
+                sameFail = 0;
+              } else {
+                var fKey = String(sOut.text || '').slice(0, 80);
+                sameFail = (fKey === lastFailKey) ? (sameFail + 1) : 1;
+                lastFailKey = fKey;
+                agentHist.push('Step ' + (stepI + 1) + ' failed/no-op: ' + fKey);
+                if (sameFail >= 2) break;
+              }
+            }
+          } else {
+            var tMsgs = [{ role: 'system', content: sysContent }, { role: 'user', content: tPrompt }];
+            tOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', tMsgs, 'Task ' + (ti + 1) + ' of ' + MEM_TASKS.length, null);
+          }
           var realOk = !!tOut.ok && (!needsActionTool || (tOut.toolsOk || 0) > 0);
           var failNote = (!realOk && needsActionTool && (tOut.toolsOk || 0) === 0) ? ' (no browser action tool was executed)' : '';
           MEM_TASKS[ti].done = realOk;
