@@ -938,12 +938,12 @@
       '.aifile.ag-fcard{display:flex;align-items:center;gap:10px;background:#f3f1ec;border:1px solid #e6e2d6;border-radius:14px;padding:9px 12px;margin:8px 0;max-width:300px;font-family:"Segoe UI",system-ui,sans-serif}' +
       '.ag-fic{width:30px;height:30px;border-radius:8px;background:#e7e4dc;display:inline-flex;align-items:center;justify-content:center;color:#555148;flex:none}' +
       '.ag-fmeta{flex:1;min-width:0;display:flex;flex-direction:column}.ag-fname{font-size:12.5px;color:#29261e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ag-fmeta small{font-size:10.5px;color:#78746a}' +
-      '.ag-fdl{width:30px;height:30px;border-radius:50%;border:1px solid #d9d5c9;background:#fff;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.ag-fdl:hover{background:#e7e4dc}#ai-att-list{display:none;flex-wrap:wrap;gap:6px;margin-bottom:6px}.ai-att-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 8px;border-radius:10px;background:#f0eee6;border:1px solid #e6e2d6;font:500 11.5px "Segoe UI",system-ui,sans-serif;color:#29261e}.ai-att-chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}.ai-att-chip small{color:#6f6b60}.ai-att-chip button{border:0;background:transparent;color:#6f6b60;cursor:pointer;padding:0 2px;font-size:14px;line-height:1}.ai-att-chip button:hover{color:#c62828}#ai-attach{width:32px;height:32px;min-width:32px;border-radius:50%;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;font-size:18px;line-height:1;padding:0}#ai-attach:hover:not(:disabled){background:#f0eee6;border-color:#c96442}#ai-attach:disabled{opacity:.45;cursor:not-allowed}main.claude #aisend.busy{background:#29261e!important}main.claude #aisend.busy:hover{background:#444035!important}.ai-att-wrap{position:relative;display:inline-flex;flex:none}.ai-att-menu{position:absolute;left:0;bottom:38px;z-index:200;min-width:210px;padding:5px;border-radius:12px;background:#fff;border:1px solid #e6e2d6;box-shadow:0 12px 30px rgba(30,25,18,.18);display:grid;gap:2px}.ai-att-menu button,.ai-att-menu .ai-att-opt{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#29261e;font:500 12.5px "Segoe UI",system-ui,sans-serif;text-align:left;cursor:pointer;box-sizing:border-box}.ai-att-menu button:hover,.ai-att-menu .ai-att-opt:hover{background:#f0eee6}.ai-att-opt input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2;font-size:0}.ai-qcard{margin:8px 0;padding:12px;border-radius:14px;border:1px solid #d9d4c5;background:#fff;box-shadow:0 3px 12px rgba(60,50,30,.07);font-family:"Segoe UI",system-ui,sans-serif}.ai-qtitle{font-size:13.5px;font-weight:600;color:#29261e;margin-bottom:6px;line-height:1.4}.ai-qsub{font-size:11.5px;color:#6f6b60;margin-bottom:6px}.ai-qopts{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}.ai-qopt{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;font:500 12.5px "Segoe UI",system-ui,sans-serif;cursor:pointer}.ai-qopt:hover{background:#f0eee6;border-color:#c96442}.ai-qopt.on{background:#f6e8e1;border-color:#c96442;color:#8e3f24}.ai-qbox{width:14px;height:14px;border-radius:4px;border:1.5px solid #b8b2a3;background:#fff;flex:none;display:inline-block}.ai-qopt.on .ai-qbox{background:#c96442;border-color:#c96442}.ai-qother{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;font:12.5px "Segoe UI",system-ui,sans-serif;margin-bottom:8px}.ai-qother:focus{outline:none;border-color:#c96442;background:#fff}.ai-qacts{display:flex;gap:8px;justify-content:flex-end}.ai-qdone{margin:6px 0;padding:8px 10px;border-radius:10px;background:#f3f1ec;border:1px solid #e6e2d6;font:12px "Segoe UI",system-ui,sans-serif;color:#555148}.ai-qdone b{display:block;color:#29261e;margin-bottom:2px}'; document.head.appendChild(st); }
+      '.ag-fdl{width:30px;height:30px;border-radius:50%;border:1px solid #d9d5c9;background:#fff;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.ag-fdl:hover{background:#e7e4dc}#ai-att-list{display:none;flex-wrap:wrap;gap:6px;margin-bottom:6px}.ai-att-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 8px;border-radius:10px;background:#f0eee6;border:1px solid #e6e2d6;font:500 11.5px "Segoe UI",system-ui,sans-serif;color:#29261e}.ai-att-chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}.ai-att-chip small{color:#6f6b60}.ai-att-chip button{border:0;background:transparent;color:#6f6b60;cursor:pointer;padding:0 2px;font-size:14px;line-height:1}.ai-att-chip button:hover{color:#c62828}#ai-attach{width:32px;height:32px;min-width:32px;border-radius:50%;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;font-size:18px;line-height:1;padding:0}#ai-attach:hover:not(:disabled){background:#f0eee6;border-color:#c96442}#ai-attach:disabled{opacity:.45;cursor:not-allowed}main.claude #aisend.busy{background:#29261e!important}main.claude #aisend.busy:hover{background:#444035!important}.ai-att-wrap{position:relative;display:inline-flex;flex:none}.ai-att-menu{position:absolute;left:0;bottom:38px;z-index:200;min-width:210px;padding:5px;border-radius:12px;background:#fff;border:1px solid #e6e2d6;box-shadow:0 12px 30px rgba(30,25,18,.18);display:grid;gap:2px}.ai-att-menu button,.ai-att-menu .ai-att-opt{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#29261e;font:500 12.5px "Segoe UI",system-ui,sans-serif;text-align:left;cursor:pointer;box-sizing:border-box}.ai-att-menu button:hover,.ai-att-menu .ai-att-opt:hover{background:#f0eee6}.ai-att-opt input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2;font-size:0}.ai-qcard{margin:8px 0;padding:12px;border-radius:14px;border:1px solid #d9d4c5;background:#fff;box-shadow:0 3px 12px rgba(60,50,30,.07);font-family:"Segoe UI",system-ui,sans-serif}.ai-qtitle{font-size:13.5px;font-weight:600;color:#29261e;margin-bottom:6px;line-height:1.4}.ai-qsub{font-size:11.5px;color:#6f6b60;margin-bottom:6px}.ai-qopts{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}.ai-qopt{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;font:500 12.5px "Segoe UI",system-ui,sans-serif;cursor:pointer}.ai-qopt:hover{background:#f0eee6;border-color:#c96442}.ai-qopt.on{background:#f6e8e1;border-color:#c96442;color:#8e3f24}.ai-qbox{width:14px;height:14px;border-radius:4px;border:1.5px solid #b8b2a3;background:#fff;flex:none;display:inline-block}.ai-qopt.on .ai-qbox{background:#c96442;border-color:#c96442}.ai-qother{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;font:12.5px "Segoe UI",system-ui,sans-serif;margin-bottom:8px}.ai-qother:focus{outline:none;border-color:#c96442;background:#fff}.ai-qacts{display:flex;gap:8px;justify-content:flex-end}.ai-qdone{margin:6px 0;padding:8px 10px;border-radius:10px;background:#f3f1ec;border:1px solid #e6e2d6;font:12px "Segoe UI",system-ui,sans-serif;color:#555148}.ai-qdone b{display:block;color:#29261e;margin-bottom:2px}.ai-vbtn{width:32px;height:32px;min-width:32px;border-radius:50%;border:1px solid #e6e2d6;background:#faf9f5;color:#29261e;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;font-size:15px;line-height:1;padding:0;transition:all .2s ease}.ai-vbtn:hover:not(:disabled){background:#f0eee6;border-color:#c96442}.ai-vbtn.on{background:#ef4444!important;border-color:#dc2626!important;color:#fff!important;animation:aiVoicePulse 1.2s ease-in-out infinite}@keyframes aiVoicePulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.45)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0)}}'; document.head.appendChild(st); }
     main.classList.add('claude'); document.body.classList.add('aiview');
     main.innerHTML = '<div class="aibar"><button class="ghost" id="aih" title="Chat history">☰</button><b id="aitt">New chat</b><span class="badge" id="ailock"></span><button class="ghost" id="ainew2" title="New chat">+</button><button class="ghost" id="aimore" title="More">⋯</button><div class="aimenu" id="aimenu" style="display:none"></div></div>' +
       '<div id="aichatview"><div id="aimodes" class="aimodes"></div><div id="aidesc" class="mut aidesc"></div>' +
       '<div class="airow"><select id="aimodel" style="flex:1"></select><button class="ghost" id="aidl" title="Download a model">⬇ Download</button></div><div id="ainote" class="card mut" style="display:none"></div>' +
-      '<div id="aichat"></div><div class="aicomp" id="aicomp"><div id="ai-att-list"></div><textarea id="aiq" placeholder="Message SPS AI…" rows="2"></textarea><div class="aitools"><span class="ai-att-wrap"><button type="button" id="ai-attach" title="Add file or context">+</button></span><div id="aichips"></div><button class="primary" id="aisend">Send</button></div></div></div><div id="aipane" style="display:none"></div>';
+      '<div id="aichat"></div><div class="aicomp" id="aicomp"><div id="ai-att-list"></div><textarea id="aiq" placeholder="Message SPS AI…" rows="2"></textarea><div class="aitools"><span class="ai-att-wrap"><button type="button" id="ai-attach" title="Add file or context">+</button></span><div id="aichips"></div><button type="button" class="ai-vbtn" id="ai-mic" title="Talk to text (dictate into chat)">🎙</button><button type="button" class="ai-vbtn" id="ai-live" title="Live voice mode: speak commands and hear replies hands-free">🗣</button><button class="primary" id="aisend">Send</button></div></div></div><div id="aipane" style="display:none"></div>';
     $('ai-attach').onclick = function (ev) {
       ev.stopPropagation();
       if (state.busy) return;
@@ -1042,6 +1042,112 @@
       var q = $('aiq').value.trim(); $('aiq').value = ''; ask(q);
     };
     $('aiq').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!state.busy) $('aisend').click(); } });
+    /* ---------- Voice Input (Talk-to-Text) & Live Voice Mode ---------- */
+    (function () {
+      var SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+      var micBtn = $('ai-mic'), liveBtn = $('ai-live');
+      if (!micBtn || !liveBtn) return;
+      var rec = null, listening = false, liveMode = false, liveTimer = null;
+      function setBtns() {
+        micBtn.classList.toggle('on', listening && !liveMode);
+        liveBtn.classList.toggle('on', liveMode);
+        micBtn.title = listening && !liveMode ? 'Listening… click to stop' : 'Talk to text (dictate into chat)';
+        liveBtn.title = liveMode ? 'Live voice ON — click to stop' : 'Live voice mode: speak commands and hear replies hands-free';
+      }
+      function stopListen() {
+        listening = false;
+        if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
+        if (rec) { try { rec.abort(); } catch (e) { } rec = null; }
+        setBtns();
+      }
+      function speakReply(txt) {
+        if (!liveMode || !w.speechSynthesis) return;
+        try {
+          var clean = String(txt || '').replace(/```[\s\S]*?```/g, '').replace(/[*_#>`~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 320);
+          if (!clean) return;
+          w.speechSynthesis.cancel();
+          var utt = new SpeechSynthesisUtterance(clean);
+          utt.rate = 1.05;
+          utt.onend = function () { if (liveMode && !state.busy) liveTimer = setTimeout(function () { startListen(true); }, 350); };
+          utt.onerror = function () { if (liveMode && !state.busy) liveTimer = setTimeout(function () { startListen(true); }, 500); };
+          w.speechSynthesis.speak(utt);
+        } catch (e) {
+          if (liveMode && !state.busy) liveTimer = setTimeout(function () { startListen(true); }, 500);
+        }
+      }
+      function waitAndSpeak() {
+        if (!liveMode) return;
+        var tries = 0;
+        var iv = setInterval(function () {
+          tries++;
+          if (!liveMode) { clearInterval(iv); return; }
+          if (!state.busy) {
+            clearInterval(iv);
+            var last = state.msgs[state.msgs.length - 1];
+            if (last && last.role === 'assistant' && last.text) speakReply(last.text);
+            else liveTimer = setTimeout(function () { startListen(true); }, 500);
+          } else if (tries > 240) { clearInterval(iv); }
+        }, 400);
+      }
+      function startListen(autoSend) {
+        if (!SR) { toast('Voice recognition is not available in this browser build.'); liveMode = false; setBtns(); return; }
+        if (state.busy) return;
+        stopListen();
+        try {
+          rec = new SR();
+          rec.lang = (navigator.language || 'en-US');
+          rec.interimResults = true;
+          rec.maxAlternatives = 1;
+          var finalTxt = '';
+          rec.onstart = function () { listening = true; setBtns(); };
+          rec.onresult = function (ev) {
+            var interim = '';
+            for (var i = ev.resultIndex; i < ev.results.length; i++) {
+              var tr = ev.results[i][0].transcript;
+              if (ev.results[i].isFinal) finalTxt += tr + ' ';
+              else interim += tr;
+            }
+            var qEl = $('aiq');
+            if (qEl) qEl.value = (finalTxt + interim).trim();
+          };
+          rec.onerror = function (ev) {
+            listening = false;
+            setBtns();
+            if (ev && ev.error === 'not-allowed') { liveMode = false; setBtns(); toast('Microphone permission denied.'); }
+            else if (liveMode && ev && ev.error !== 'aborted') liveTimer = setTimeout(function () { startListen(true); }, 900);
+          };
+          rec.onend = function () {
+            listening = false;
+            setBtns();
+            var spoken = ($('aiq') && $('aiq').value || '').trim();
+            if (autoSend && liveMode && spoken && !state.busy) {
+              $('aisend').click();
+              waitAndSpeak();
+            } else if (liveMode && !state.busy) {
+              liveTimer = setTimeout(function () { startListen(true); }, 600);
+            }
+          };
+          rec.start();
+        } catch (err) {
+          listening = false; liveMode = false; setBtns();
+          toast('Could not start microphone: ' + (err && err.message || err));
+        }
+      }
+      micBtn.onclick = function () {
+        if (listening) { stopListen(); return; }
+        liveMode = false;
+        startListen(false);
+      };
+      liveBtn.onclick = function () {
+        if (liveMode) { liveMode = false; if (w.speechSynthesis) try { w.speechSynthesis.cancel(); } catch (e) { } stopListen(); toast('Live voice stopped'); return; }
+        liveMode = true;
+        setBtns();
+        toast('Live voice ON — speak your command');
+        startListen(true);
+      };
+      setBtns();
+    })();
+
     drawAttached(); syncBusyUi();
     $('ainew2').onclick = newChat; $('aih').onclick = function () { state.view = state.view === 'history' ? 'chat' : 'history'; applyView(); }; $('aimore').onclick = function (e) { e.stopPropagation(); showMenu(); };
     $('aidl').onclick = function () { state.view = 'models'; applyView(); };
