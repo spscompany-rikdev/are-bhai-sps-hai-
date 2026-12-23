@@ -8,9 +8,11 @@ static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++fails; } } while (0)
 using namespace sps::ai;
 int main() {
-  CHECK(Catalog().size() == 8);
+  CHECK(Catalog().size() == 10);
   CHECK(ModelRoles("Qwen3.5-9B-Coder.Q4_K_M.gguf") == (std::vector<std::string>{"agent", "special"}));
   CHECK(ModelUrl("Qwen3.5-9B-Coder.Q4_K_M.gguf").find("mradermacher/Qwen3.5-9B-Coder-GGUF") != std::string::npos);
+  CHECK(ModelUrl("qwen2.5-coder-7b-instruct-q4_k_m.gguf").find("Qwen/Qwen2.5-Coder-7B-Instruct-GGUF") != std::string::npos);
+  CHECK(ModelUrl("mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf").find("ggml-org/Qwen2.5-VL-3B-Instruct-GGUF") != std::string::npos);
   CHECK(ModelRoles("DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf") == std::vector<std::string>{"think"});
   CHECK(ModelRoles("qwen2.5-coder-3b.gguf") == (std::vector<std::string>{"agent", "special"}));
   CHECK(ModelRoles("my-own.gguf").size() == 3);

@@ -735,6 +735,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     std::string use;
     int best = -1;
     for (auto& c : ai::Catalog()) {   // the best model that is already on the disk and fits
+      if (c.file.rfind("mmproj-", 0) == 0) continue;
       bool inst = false;
       for (auto& d : mdirs) { std::error_code ec; if (fs::exists(d + "/" + c.file, ec)) inst = true; }
       if (!inst) continue;
@@ -746,7 +747,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       for (auto& d : mdirs) {
         std::error_code ec;
         for (auto& e : fs::directory_iterator(d, ec)) {
-          if (e.is_regular_file(ec) && e.path().extension() == ".gguf" && e.file_size(ec) > 50ull * 1024 * 1024) {
+          if (e.is_regular_file(ec) && e.path().extension() == ".gguf" && e.path().filename().string().rfind("mmproj-", 0) != 0 && e.file_size(ec) > 50ull * 1024 * 1024) {
             use = e.path().filename().string();
             break;
           }
@@ -763,6 +764,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
   if (cmd == "aiStart") {
     const std::string file = Str(m, "file");
     if (file.empty() || file.find_first_of("/\\") != std::string::npos || file.size() < 6 || file.substr(file.size() - 5) != ".gguf") return err("bad model name");
+    if (file.rfind("mmproj-", 0) == 0) return err("This is the vision projector (eyes) add-on. Start Qwen2.5-VL 3B Vision instead — it loads automatically.");
     std::string path;
     for (auto& d : mdirs) if (platform::FileExists(d + "/" + file)) { path = d + "/" + file; break; }
     if (path.empty()) return err("model file not found in " + mdirs[0]);

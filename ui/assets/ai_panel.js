@@ -682,7 +682,9 @@
       var licOk = isLicenseAccepted(m.id);
       var btn = '';
       if (instOk) {
-        btn = '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete model file">Remove</button>';
+        btn = /^mmproj-/i.test(String(m.file || ''))
+          ? '<span class="ai-badge ok">Installed (auto-loads with Vision)</span> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete vision projector">Remove</button>'
+          : '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete model file">Remove</button>';
       } else if (busy) {
         btn = '<button class="ghost" data-cancel="' + esc(m.file) + '">Cancel</button>';
       } else if (!m.external) {
