@@ -2,6 +2,7 @@
 // its private file sandbox, fetches public web pages for it, keeps its memory, lists tabs.  The chat logic itself is ui/assets/ai.js.
 #include <map>
 #include <mutex>
+#include <thread>
 #include <vector>
 #include <memory>
 #include <algorithm>
@@ -365,7 +366,7 @@ class ModelChunkClient : public CefURLRequestClient {
       }
     }
     if (should_fallback) { FallbackToSingleModelDl(dl_); return; }
-    if (all_done) MergeModelChunks(dl_);
+    if (all_done) { auto dl_bg = dl_; std::thread([dl_bg]() { MergeModelChunks(dl_bg); }).detach(); }
   }
   void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
   void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}

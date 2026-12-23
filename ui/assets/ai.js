@@ -176,10 +176,10 @@
   function pickHandover(taskText) {
     var t = String(taskText || '').toLowerCase();
     if (/\b(voice|mic|microphone|speak|say|listen|audio|transcribe)\b/.test(t)) return { id: 'whisper-base', label: 'SPS AI Voice Ears' };
-    if (/\b(screenshot|image|photo|picture|visual)\b/.test(t)) return { id: 'ui-tars-2b-sft', label: 'SPS AI Vision Fast' };
+    if (/\b(screenshot|image|photo|picture|visual|look|see|click|clcik|button|video|play|scroll|scrool|open|tab)\b/.test(t)) return { id: 'qwen2.5-vl-3b', label: 'SPS AI Vision Brain (3B)' };
     if (/\b(plan|think|reason|compare|analyz|strategy|debug|why)\b/.test(t)) return { id: 'deepseek-r1-1.5b', label: 'SPS AI Deep Think' };
-    if (/\b(code|python|html|js|css|file|download|save|script|program|build|fix)\b/.test(t)) return { id: 'qwen3.5-9b-coder', label: 'SPS AI Coder Pro 9B' };
-    return { id: 'qwen3.5-9b-coder', label: 'SPS AI Coder Pro 9B' };
+    if (/\b(code|python|html|js|css|file|download|save|script|program|build|fix)\b/.test(t)) return { id: 'qwen2.5-coder-7b', label: 'SPS AI Coder 7B' };
+    return { id: 'qwen2.5-coder-7b', label: 'SPS AI Coder 7B' };
   }
 
   var SMALL = ['calc', 'now', 'set_timer', 'list_timers', 'read_page', 'summarize_page', 'web_search', 'fetch_url', 'wikipedia_summary', 'weather', 'open_url', 'new_tab', 'open_and_search', 'youtube_search', 'open_multiple_tabs', 'duplicate_tab', 'go_back', 'go_forward', 'zoom_page', 'read_downloads', 'list_tabs', 'switch_tab', 'add_bookmark', 'open_browser_page', 'list_dir', 'read_file', 'write_file', 'create_download', 'append_file', 'word_count', 'json_format', 'base64_tool', 'uuid_gen', 'url_encode_decode', 'csv_to_json', 'timestamp_convert', 'hash_sha256', 'password_gen', 'unit_convert', 'date_diff', 'slugify', 'sort_lines', 'color_convert', 'base_convert', 'roman_numeral', 'text_case', 'random_pick', 'dice_roll', 'percent_calc', 'emi_calc', 'markdown_table', 'ask_user', 'set_setting', 'write_task_file', 'read_task_file', 'complete_task_item', 'delete_task_file'];
@@ -673,7 +673,7 @@
           var wSec = Math.max(1, Math.min(120, Math.round(Number(a.seconds || a.sec || a.time || 3) || 3)));
           var wEnd = Date.now() + wSec * 1000;
           while (Date.now() < wEnd) {
-            if (self.stop) return { status: 'error', text: 'Wait cancelled by user.' };
+            if (self.abort && self.abort.signal && self.abort.signal.aborted) return { status: 'error', text: 'Wait cancelled by user.' };
             await new Promise(function (res) { setTimeout(res, 250); });
           }
           return { status: 'ok', text: 'Waited ' + wSec + ' second(s).' };
@@ -1350,6 +1350,64 @@
     var past = this.history.slice(-(OPTS.turns + 1), -1);
     var out;
     try {
+      var singleT = String(text || '').trim();
+      if (/^\s*(?:show|label)\s+numbers?\s*$/i.test(singleT) || /^\s*number\s+(?:the\s+)?controls?\s*$/i.test(singleT)) {
+        var _nc = "(function(){var old=document.getElementById('sps-ai-nums');if(old)old.remove();var prev=document.querySelectorAll('[data-sps-num-id]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-sps-num-id');var box=document.createElement('div');box.id='sps-ai-nums';box.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483645;';var els=document.querySelectorAll('a[href],button,input:not([type=hidden]),textarea,select,[role=button],[role=link],[role=menuitem],[role=tab],[contenteditable=true]');var n=0;for(var i=0;i<els.length&&n<48;i++){var e=els[i],r=e.getBoundingClientRect();if(r.width<8||r.height<8||r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth)continue;var cs=getComputedStyle(e);if(cs.visibility==='hidden'||cs.display==='none'||cs.pointerEvents==='none')continue;n++;e.setAttribute('data-sps-num-id',String(n));var b=document.createElement('span');b.textContent=String(n);b.style.cssText='position:fixed;left:'+Math.max(2,Math.round(r.left))+'px;top:'+Math.max(2,Math.round(r.top))+'px;background:#4f46e5;color:#fff;font:700 11px/1 system-ui,sans-serif;padding:2px 5px;border-radius:4px;box-shadow:0 2px 6px rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.65);';box.appendChild(b);}document.documentElement.appendChild(box);return 'Numbered '+n+' control(s). Type click <number> or hide numbers.';})()";
+        var _nr = await this.host.send('runJs', { code: _nc, ai: true });
+        var _nt = (_nr && !_nr.error) ? String(_nr.value || 'Done.') : String((_nr && _nr.error) || 'Could not label controls.');
+        this.emit({ type: 'answer', text: _nt });
+        return { text: _nt, ok: !!(_nr && !_nr.error) };
+      }
+      if (/^\s*(?:hide|clear|remove)\s+numbers?\s*$/i.test(singleT)) {
+        await this.host.send('runJs', { code: "(function(){var old=document.getElementById('sps-ai-nums');if(old)old.remove();var prev=document.querySelectorAll('[data-sps-num-id]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-sps-num-id');return 'Hidden.';})()", ai: true });
+        this.emit({ type: 'answer', text: 'Hidden numbered overlays.' });
+        return { text: 'Hidden numbered overlays.', ok: true };
+      }
+      var _cnM = /^\s*(?:please\s+)?(?:click|press|tap|open)\s+(?:number\s+|#)?([1-9][0-9]?)\s*$/i.exec(singleT);
+      if (_cnM) {
+        var _cNum = parseInt(_cnM[1], 10);
+        if (_cNum >= 1 && _cNum <= 48) {
+          var _cnc = "(function(n){var el=document.querySelector('[data-sps-num-id=\"'+n+'\"]');var old=document.getElementById('sps-ai-nums');if(old)old.remove();var prev=document.querySelectorAll('[data-sps-num-id]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-sps-num-id');if(!el)return 'Number '+n+' not found (type show numbers first).';el.scrollIntoView({block:'center'});var lbl=(el.innerText||el.value||el.getAttribute('aria-label')||el.tagName).trim().slice(0,50);if(typeof el.click==='function')el.click();else el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));return 'Clicked #'+n+': '+lbl;})(" + _cNum + ")";
+          var _cr = await this.host.send('runJs', { code: _cnc, ai: true });
+          var _ct = String((_cr && _cr.value) || (_cr && _cr.error) || 'Failed.');
+          this.emit({ type: 'answer', text: _ct });
+          return { text: _ct, ok: !!(_cr && !_cr.error && !/not found/i.test(_ct)) };
+        }
+      }
+      var _ptM = /^\s*(?:please\s+)?(?:point\s+to|show\s+me\s+(?:where\s+)?|highlight|locate)\s+(?:the\s+)?(.+?)\s*(?:\s+is)?\s*$/i.exec(singleT);
+      if (_ptM && _ptM[1]) {
+        var _pr = await this.runTool(mode, { name: 'ai_move', args: { target: _ptM[1].trim() } });
+        var _ptxt = String((_pr && _pr.text) || 'Done.');
+        this.emit({ type: 'answer', text: _ptxt });
+        return { text: _ptxt, ok: !!(_pr && _pr.status === 'ok') };
+      }
+      var _wfSave = /^\s*(?:please\s+)?save\s+workflow\s+["“']?([^:"”']{1,40})["”']?\s*[:=-]\s*(.+)$/i.exec(singleT);
+      if (_wfSave) {
+        var _wn = _wfSave[1].trim().toLowerCase(), _wb = _wfSave[2].trim();
+        var _wm = loadWorkflows(); _wm[_wn] = _wb; saveWorkflows(_wm);
+        var _wt = 'Saved workflow "' + _wn + '" locally. Replay anytime with: run workflow ' + _wn;
+        this.emit({ type: 'answer', text: _wt });
+        return { text: _wt, ok: true };
+      }
+      if (/^\s*(?:list|show)\s+(?:my\s+)?workflows\s*$/i.test(singleT)) {
+        var _lk = Object.keys(loadWorkflows());
+        var _lt = _lk.length ? ('Saved workflows: ' + _lk.map(function (k) { return '"' + k + '"'; }).join(', ')) : 'No saved workflows yet. Save one with: save workflow name: step 1, step 2';
+        this.emit({ type: 'answer', text: _lt });
+        return { text: _lt, ok: true };
+      }
+      var _wfDel = /^\s*(?:delete|remove)\s+workflow\s+["“']?([^"”']{1,40})["”']?\s*$/i.exec(singleT);
+      if (_wfDel) {
+        var _dk = _wfDel[1].trim().toLowerCase(), _dm = loadWorkflows(), _ex = !!_dm[_dk];
+        delete _dm[_dk]; saveWorkflows(_dm);
+        var _dt = _ex ? ('Deleted workflow "' + _dk + '".') : ('Workflow "' + _dk + '" not found.');
+        this.emit({ type: 'answer', text: _dt });
+        return { text: _dt, ok: _ex };
+      }
+      var _wfRun = /^\s*(?:run|replay)\s+workflow\s+["“']?([^"”']{1,40})["”']?\s*$/i.exec(singleT);
+      if (_wfRun) {
+        var _rk = _wfRun[1].trim().toLowerCase(), _rm = loadWorkflows();
+        if (_rm[_rk]) { text = _rm[_rk]; }
+      }
       var autoTasks = (mode === 'agent' || mode === 'special' || mode === 'do_live') ? splitMultiTasks(text) : [];
       if (autoTasks.length >= 2) {
         autoTasks = autoTasks.filter(function (t, idx) { return !(idx > 0 && /^(go to it|visit it|open it|navigate to it|it)$/i.test(String(t || '').trim())); });
@@ -1735,7 +1793,7 @@
               + 'Layer rule: Elements tagged [DIALOG], [MENU], or [POPOVER] are on top of the page — handle them before elements behind them.\n'
               + 'Rule: args MUST be ONE JSON object, NEVER an array [...]. Example:\n```tool\n{"name":"ai_click","args":{"target":"5"}}\n```';
             for (var stepI = 0; stepI < 6; stepI++) {
-              if (this.stop) break;
+              if (this.abort && this.abort.signal && this.abort.signal.aborted) break;
               var curSnap = await this.runTool(mode, { name: 'page_snapshot', args: {} });
               var snapText = (curSnap && curSnap.status === 'ok' && curSnap.text) ? curSnap.text.slice(0, 2400) : '(no web page open yet — use open_url or open_and_search)';
               if (stepI > 0) {
@@ -1744,7 +1802,18 @@
               }
               var histTxt = agentHist.length ? ('\n\nACTIONS ALREADY TAKEN:\n' + agentHist.slice(-4).join('\n')) : '';
               var stepUser = 'GOAL: ' + taskTxt + prevCtx + histTxt + '\n\nLIVE PAGE SNAPSHOT (step ' + (stepI + 1) + '/6):\n' + snapText + '\n\nChoose the single best NEXT tool call as JSON. If the goal is already complete, call finish_task(summary).';
-              var stepMsgs = [{ role: 'system', content: agentSys }, { role: 'user', content: stepUser }];
+              var _mdlName = String((this.cfg && this.cfg.model) || '');
+              var _isVis = (mode === 'do_live') && /vl|vision|ui-tars|minicpm/i.test(_mdlName);
+              var _userContent = stepUser;
+              if (_isVis) {
+                try {
+                  var _cap = await this.host.send('screenshotData');
+                  if (_cap && !_cap.error && _cap.dataUrl) {
+                    _userContent = [{ type: 'text', text: stepUser + '\n(A live screenshot of the current tab is attached — use it visually together with the numbered snapshot!)' }, { type: 'image_url', image_url: { url: _cap.dataUrl } }];
+                  }
+                } catch (_eVis) {}
+              }
+              var stepMsgs = [{ role: 'system', content: agentSys }, { role: 'user', content: _userContent }];
               var sOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', stepMsgs, 'Task ' + (ti + 1) + ' · step ' + (stepI + 1) + '/6', { jsonSchema: TOOL_CALL_SCHEMA, schemaName: 'tool_call' });
               if ((sOut.toolsOk || 0) > 0) tOut.toolsOk = (tOut.toolsOk || 0) + sOut.toolsOk;
               tOut.text = sOut.text || tOut.text;

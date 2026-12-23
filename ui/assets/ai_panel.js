@@ -555,7 +555,7 @@
     } else if (i && !i.found.length) {
       note = 'llama.cpp is ready. Press <b>Download</b> above to get a model, or put a .gguf file in <code>' + esc(i.dirs[1]) + '</code>.';
     } else if ((state.mode === 'agent' || state.mode === 'special') && modelProfile(activeModelFile()).role === 'chat_only') {
-      note = '<b>' + esc(activeModelFile().replace(/\.gguf$/i, '')) + '</b> is a low-parameter model for <b>normal Chat only</b>. Switch to <b>Qwen3.5-9B-Coder</b> (default) or <b>Qwen2.5-Coder / Gemma</b> for Agent, Special &amp; Do Live (Phi-3-mini is normal Chat only; DeepSeek stays Think).';
+      note = '<b>' + esc(activeModelFile().replace(/\.gguf$/i, '')) + '</b> is a low-parameter model for <b>normal Chat only</b>. Switch to <b>Qwen2.5-Coder 7B</b> (default) or <b>Qwen2.5-VL 3B Vision</b> (Do Live) or <b>Qwen2.5-Coder / Gemma</b> for Agent, Special &amp; Do Live (Phi-3-mini is normal Chat only; DeepSeek stays Think).';
     }
     $('ainote').innerHTML = note;
     $('ainote').style.display = note ? '' : 'none';
@@ -896,7 +896,7 @@
         runMode = 'chat';
         m.mode = 'chat';
         m.phase = 'Using Chat mode for low-B model';
-        if (S && S.toast) S.toast('This model is for normal Chat only. Use Qwen3.5-9B-Coder (default) or Qwen2.5-Coder / Gemma for Agent/Special/Do Live.');
+        if (S && S.toast) S.toast('This model is for normal Chat only. Use Qwen2.5-Coder 7B (default) or Qwen2.5-VL 3B Vision (Do Live) or Qwen2.5-Coder / Gemma for Agent/Special/Do Live.');
       }
       if (!S.session || S.sessionModel !== mFile || !!S.session.small !== !!prof.small) {
         S.session = new SPSAI.Session(host, { cfg: cfg, small: prof.small });
