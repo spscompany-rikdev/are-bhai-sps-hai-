@@ -773,7 +773,15 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     g_server.Stop();
     g_server.port = RandomPort(); g_server.key = RandomHex(24); g_server.file = file;
     std::vector<std::string> argv = {bin};
-    for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, m->HasKey("ctx") ? m->GetInt("ctx") : 4096, m->HasKey("threads") ? m->GetInt("threads") : 0)) argv.push_back(a);
+    int req_ctx = m->HasKey("ctx") ? m->GetInt("ctx") : 4096;
+    int req_threads = m->HasKey("threads") ? m->GetInt("threads") : 0;
+    int model_mb = 0;
+    for (auto& c : ai::Catalog()) if (c.file == file) model_mb = c.ram_mb;
+    const int avail_now = platform::AvailRamMb();
+    if (avail_now > 0 && model_mb > 0 && model_mb + req_ctx / 8 > avail_now * 85 / 100) {
+      req_ctx = std::min(req_ctx, 2048);  // prevent RAM exhaustion / heavy swapping
+    }
+    for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, req_ctx, req_threads)) argv.push_back(a);
     if (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos) {
       static const char* kMmprojs[] = {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"};
       for (const char* mm : kMmprojs) {
