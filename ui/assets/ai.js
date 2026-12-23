@@ -1335,7 +1335,7 @@
           if (mode === 'do_live') { var ho = pickHandover(taskTxt); this.emit({ type: 'handover', to: ho.label, modelId: ho.id, task: taskTxt }); }
           var extraLive = '';
           var hasUrl = /https?:\/\/[^\s"')\](<>]+/i.exec(taskTxt);
-          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|bulk_fill_fields|scroll_page|click|snapshot|open|go to|visit|navigate|scroll|download|save file|this tab|this page|current page|search bar|in this)\b/i.test(taskTxt);
+          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|bulk_fill_fields|scroll_page|click|snapshot|open|go to|visit|navigate|scroll|download|save file|play|watch|first\s*video|first\s*result|first\s*link|first\s*channel|this tab|this page|current page|search\s*(?:bar|box|tab|field|input)|in this)\b/i.test(taskTxt);
           var shortcutUrl = '';
           var wantsOpenVerb = /\b(new_tab|open_url|open|go to|visit|navigate|launch)\b/i.test(taskTxt);
           var hasSubpageReq = /\b(download|downloads|docs|documentation|pricing|releases?|support|install|installer|setup|official|store|blog|status|api)\b/i.test(taskTxt);
@@ -1407,14 +1407,31 @@
           var osMatch = /^\s*(?:please\s+)?(?:search(?:\s+for)?|google|look\s+up)\s+(.+?)\s*$/i.exec(taskTxt);
           if (osMatch && !/\b(?:bulk_fill|random\s+number|fill\s+all|click\s+(?:the\s+)?first|screenshot)\b/i.test(taskTxt)) {
             var sqRaw = osMatch[1].replace(/^["“']|["”']$/g, '').trim();
-            var eng = 'google';
-            if (/\bon\s+youtube\b/i.test(taskTxt)) eng = 'youtube';
-            else if (/\bon\s+bing\b/i.test(taskTxt)) eng = 'bing';
-            else if (/\bon\s+duckduckgo\b/i.test(taskTxt)) eng = 'duckduckgo';
-            else if (/\bon\s+wikipedia\b/i.test(taskTxt)) eng = 'wikipedia';
-            else if (/\bon\s+github\b/i.test(taskTxt)) eng = 'github';
-            else if (/^\s*google\s+/i.test(taskTxt)) eng = 'google';
-            sqRaw = sqRaw.replace(/\s+(?:on|in)\s+(?:google|youtube|bing|duckduckgo|wikipedia|github)\b/ig, '')
+            var eng = '';
+            if (/\byoutube(?:'s|s)?\b/i.test(taskTxt)) eng = 'youtube';
+            else if (/\bbing(?:'s|s)?\b/i.test(taskTxt)) eng = 'bing';
+            else if (/\bduckduckgo(?:'s|s)?\b/i.test(taskTxt)) eng = 'duckduckgo';
+            else if (/\bwikipedia(?:'s|s)?\b/i.test(taskTxt)) eng = 'wikipedia';
+            else if (/\bgithub(?:'s|s)?\b/i.test(taskTxt)) eng = 'github';
+            else if (/^\s*google\s+|\bgoogle(?:'s|s)?\b/i.test(taskTxt)) eng = 'google';
+            if (!eng && /\bsearch\s*(?:bar|box|tab|field|input)\b/i.test(taskTxt)) {
+              try {
+                var actTabInfo = await this.host.send('aiTabs');
+                var actUrl = '';
+                var tList = (actTabInfo && actTabInfo.tabs) || [];
+                for (var ati = 0; ati < tList.length; ati++) {
+                  if (tList[ati].active) { actUrl = String(tList[ati].url || '').toLowerCase(); break; }
+                }
+                if (actUrl.indexOf('youtube.com') >= 0) eng = 'youtube';
+                else if (actUrl.indexOf('bing.com') >= 0) eng = 'bing';
+                else if (actUrl.indexOf('duckduckgo.com') >= 0) eng = 'duckduckgo';
+                else if (actUrl.indexOf('wikipedia.org') >= 0) eng = 'wikipedia';
+                else if (actUrl.indexOf('github.com') >= 0) eng = 'github';
+              } catch (eEng) { }
+            }
+            if (!eng) eng = 'google';
+            sqRaw = sqRaw.replace(/\s+(?:on|in)\s+(?:the\s+)?(?:(?:google|youtube|bing|duckduckgo|wikipedia|github|amazon|reddit|site)(?:'s|s)?\s+)?search\s*(?:bar|box|tab|field|input)\b/ig, '')
+                         .replace(/\s+(?:on|in)\s+(?:the\s+)?(?:google|youtube|bing|duckduckgo|wikipedia|github)(?:'s|s)?\b/ig, '')
                          .replace(/\s+in\s+(?:a\s+)?new\s+tab\b/ig, '')
                          .replace(/\s+and\s+submit(?:\s+it)?\b/ig, '')
                          .replace(/^["“']|["”']$/g, '').trim();
@@ -1495,7 +1512,7 @@
             taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + (cOk ? ('Closed ' + closedN + ' tab(s).') : 'No tab closed.'));
             continue;
           }
-          if (/\b(?:click|open|play|go\s+to)\s+(?:the\s+)?(?:(?:first|top)\s+)?(?:official\s+)?(?:video|result|link|website|site|channel|page)\b/i.test(taskTxt) && !/\bnew\s+tab\b/i.test(taskTxt) && !hasUrl && !shortcutUrl) {
+          if (/\b(?:click|open|play|watch|go\s+to)\s+(?:the\s+)?(?:(?:first|top)\s*)?(?:official\s*)?(?:video|result|link|website|site|channel|page)\b/i.test(taskTxt) && !/\bnew\s+tab\b/i.test(taskTxt) && !hasUrl && !shortcutUrl) {
             var isChanReq = /\bchannel\b/i.test(taskTxt);
             var isVidReq = /\b(?:video|play)\b/i.test(taskTxt);
             var fcSel = isChanReq
@@ -1525,7 +1542,7 @@
             taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((bfr && bfr.text) || 'Done'));
             continue;
           }
-          var needsActionTool = isBrowserStep && /\b(click|press|download|select|fill|type|hover|move|scroll)\b/i.test(taskTxt);
+          var needsActionTool = isBrowserStep && /\b(click|press|download|select|fill|type|hover|move|scroll|play|watch|first\s*video|first\s*result|first\s*link)\b/i.test(taskTxt);
           var isTypeTask = /\b(type|fill|enter|search bar)\b/i.test(taskTxt);
           if (/page_snapshot|list.*elements|read.*buttons/i.test(taskTxt)) {
             this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
