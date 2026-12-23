@@ -21,8 +21,9 @@ const std::vector<ModelInfo>& Catalog() {
       {"qwen2-1_5b-instruct-q4_k_m.gguf", "Qwen2 1.5B", "Fast, about 900 MB RAM", 950, {"chat"}},
       {"gemma-2-2b-it-Q4_K_M.gguf", "Gemma 2 2B", "Balanced, Agent & Special, about 1.5 GB RAM", 1600, {"chat", "agent", "special"}},
       {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini 3.8B", "Balanced CPU model, normal Chat only, about 2.3 GB RAM", 2400, {"chat"}},
-      {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-Coder 3B", "Best for Agent & Special work, about 3.6 GB RAM", 3900, {"agent", "special"}},
-      {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "Qwen3.5-Coder 9B", "Flagship 9B Coder, Agent, Special & Do Live (16 GB RAM PCs), about 7.2 GB RAM", 7200, {"agent", "special", "do_live"}},
+      {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-Coder 3B", "Fast default for Agent, Special & Do Live (16 GB RAM CPU), about 3.6 GB RAM", 3900, {"agent", "special", "do_live"}},
+      {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 3B Vision", "Local Vision model (sees screenshots & clicks x,y), about 3.2 GB RAM with mmproj", 3400, {"agent", "special", "do_live", "vision"}},
+      {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "Qwen3.5-Coder 9B", "Heavy 9B Coder (slower on CPU), about 7.2 GB RAM", 7200, {"agent", "special", "do_live"}},
       {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "DeepSeek-R1 1.5B", "Deep thinker (shows reasoning), about 2 GB RAM", 2300, {"think"}}};
   return c;
 }
@@ -38,7 +39,7 @@ AutoPlan PlanAuto(int total_mb, int avail_mb, int cores, const std::string& mode
   std::vector<std::string> order;
   const bool tool_mode = (mode == "agent" || mode == "special" || mode == "do_live");
   if (tool_mode && p.ctx < 4096) p.ctx = 4096;  // enough room for compact page_snapshot + tool loop (single -np 1 slot)
-  if (tool_mode) order = {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
+  if (tool_mode) order = {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen3.5-9B-Coder.Q4_K_M.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
   if (mode == "think") order = {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf"};
   if (!tool_mode) order.push_back("Phi-3-mini-4k-instruct-Q4_K_M.gguf");
   for (const char* f : {"gemma-2-2b-it-Q4_K_M.gguf", "qwen2-1_5b-instruct-q4_k_m.gguf", "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf"}) order.push_back(f);
@@ -62,7 +63,8 @@ std::string ModelUrl(const std::string& file) {
       {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF"},
       {"UI-TARS-1.5-7B.Q4_K_M.gguf", "mradermacher/UI-TARS-1.5-7B-GGUF"},
       {"UI-TARS-2B-SFT-Q4_K_M.gguf", "bartowski/UI-TARS-2B-SFT-GGUF"},
-      {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "DhruvalLabs/Qwen2.5-VL-3B-Instruct-GGUF"},
+      {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF"},
+      {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF"},
       {"ggml-base.bin", "ggerganov/whisper.cpp"}};
   for (auto& r : repos) if (file == r.first) return std::string("https://huggingface.co/") + r.second + "/resolve/main/" + file;
   return "";

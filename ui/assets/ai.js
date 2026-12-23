@@ -86,6 +86,7 @@
     take_screenshot: { kind: 'browser', sig: 'take_screenshot(full)', desc: 'save a screenshot PNG/JPG of the active web page locally in Downloads/SPS Browser (full: true for full scrolled page)' },
     ai_move: { kind: 'browser', sig: 'ai_move(target, x, y)', desc: 'visibly move the live AI cursor to an element ID/text/selector or (x, y) coordinates' },
     ai_click: { kind: 'browser', sig: 'ai_click(target, x, y)', desc: 'move the live AI cursor to an element ID/text/selector or (x, y) and click it', ask: true },
+    ai_vision_click: { kind: 'browser', sig: 'ai_vision_click(goal)', desc: 'capture a live viewport screenshot, locate the target visually with a local Vision model (Qwen2.5-VL-3B), glide cursor to (x, y), and click it', ask: true },
     ai_hover: { kind: 'browser', sig: 'ai_hover(target)', desc: 'move the live AI cursor over an element ID/text/selector and hover it' },
     ai_type: { kind: 'browser', sig: 'ai_type(target, value, submit)', desc: 'move the live AI cursor to an input, type text (never passwords/cards), and optionally submit with Enter', ask: true },
     ai_press_key: { kind: 'browser', sig: 'ai_press_key(key)', desc: 'press a keyboard key on the active element: Enter, Escape, Tab, ArrowDown, ArrowUp, Backspace' },
@@ -181,7 +182,7 @@
   var NEVER = /^(run_?python|run_?command|run_?shell|run_?code|run_?script|run_?js|inject_?js|execute_?js|eval_?js|run_?program|run_?exe|python3?|shell|bash|sh|zsh|cmd(\.exe)?|powershell|pwsh|terminal|console|exec(ute)?(_python|_command)?|eval|system|os_system|subprocess|popen|spawn|start_process|launch(_app)?|open_app|start_program|code_interpreter|interpreter|kill_process|taskkill|install_package|pip_install|npm_install|winget_install|download_and_run|run_installer|sudo|runas|registry_write|reg_add|schedule_task|create_service)$/i;
 
   /* the switches under the chat box: a switched-off group is neither offered to the model nor run */
-  var GROUPS = { web: ['web_search', 'fetch_url', 'image_gen', 'wikipedia_summary', 'weather'], memory: ['recall', 'remember'], act: ['page_snapshot', 'take_screenshot', 'ai_move', 'ai_click', 'ai_hover', 'ai_type', 'ai_press_key', 'click_text', 'fill_field', 'bulk_fill_fields', 'scroll_page', 'open_browser_page', 'list_tabs', 'switch_tab', 'close_tab', 'reload_tab', 'duplicate_tab', 'go_back', 'go_forward', 'zoom_page', 'read_downloads', 'new_tab', 'open_and_search', 'youtube_search', 'open_multiple_tabs', 'add_bookmark', 'remove_bookmark', 'find_in_page', 'clear_downloads', 'save_note', 'set_setting', 'get_setting', 'open_url'] };
+  var GROUPS = { web: ['web_search', 'fetch_url', 'image_gen', 'wikipedia_summary', 'weather'], memory: ['recall', 'remember'], act: ['page_snapshot', 'take_screenshot', 'ai_vision_click', 'ai_move', 'ai_click', 'ai_hover', 'ai_type', 'ai_press_key', 'click_text', 'fill_field', 'bulk_fill_fields', 'scroll_page', 'open_browser_page', 'list_tabs', 'switch_tab', 'close_tab', 'reload_tab', 'duplicate_tab', 'go_back', 'go_forward', 'zoom_page', 'read_downloads', 'new_tab', 'open_and_search', 'youtube_search', 'open_multiple_tabs', 'add_bookmark', 'remove_bookmark', 'find_in_page', 'clear_downloads', 'save_note', 'set_setting', 'get_setting', 'open_url'] };
   function groupOf(n) { for (var g in GROUPS) if (GROUPS[g].indexOf(n) >= 0) return g; var k = TOOLS[n] && TOOLS[n].kind; return k === 'os_read' || k === 'os_write' ? 'files' : ''; }
   function isOff(n) { var g = groupOf(n); return !!g && OPTS.off.indexOf(g) >= 0; }
   function toolsFor(mode, small) {
@@ -493,14 +494,40 @@
     return ((j.data || j.models || []).map(function (m) { return m.id || m.name || m.model; })).filter(Boolean);
   }
   /* streams one completion; onDelta(fullTextSoFar); returns final text. Honest errors, abortable. */
-  async function complete(cfg, messages, phase, onDelta, signal) {
+  var TOOL_CALL_SCHEMA = {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      args: { type: 'object' }
+    },
+    required: ['name', 'args'],
+    additionalProperties: false
+  };
+  var VISION_XY_SCHEMA = {
+    type: 'object',
+    properties: {
+      x: { type: 'number' },
+      y: { type: 'number' },
+      reason: { type: 'string' }
+    },
+    required: ['x', 'y'],
+    additionalProperties: false
+  };
+  async function complete(cfg, messages, phase, onDelta, signal, extraOpts) {
     var e = endpointOf(cfg), P = PHASE[phase] || PHASE.chat;
     var maxTok = OPTS.max > 0 ? OPTS.max : P.max;
     if (OPTS.autoTrim) { maxTok = Math.min(maxTok, Math.max(128, OPTS.ctx - 1024)); messages = fitContext(messages, OPTS.ctx, maxTok); }
     var body = { model: e.model || 'local', messages: messages, stream: true, temperature: OPTS.temp >= 0 ? OPTS.temp : P.t, max_tokens: maxTok, repeat_penalty: Math.max(1.12, P.rp || 1.12), presence_penalty: 0.1, stop: ['<|end|>', '<|eot_id|>', '<|im_end|>', '</s>', '<|endoftext|>', '<|assistant|>', '<|user|>'] };
+    if (extraOpts && extraOpts.jsonSchema) {
+      body.response_format = { type: 'json_schema', json_schema: { name: extraOpts.schemaName || 'tool_call', strict: true, schema: extraOpts.jsonSchema } };
+    }
     var r;
     try {
       r = await lfetch(e.base + '/chat/completions', { method: 'POST', signal: signal, headers: Object.assign({ 'Content-Type': 'application/json' }, e.key ? { Authorization: 'Bearer ' + e.key } : {}), body: JSON.stringify(body) });
+      if ((r.status === 400 || r.status === 422) && body.response_format) {
+        delete body.response_format;
+        r = await lfetch(e.base + '/chat/completions', { method: 'POST', signal: signal, headers: Object.assign({ 'Content-Type': 'application/json' }, e.key ? { Authorization: 'Bearer ' + e.key } : {}), body: JSON.stringify(body) });
+      }
     } catch (err) { if (err && err.name === 'AbortError') throw err; throw new Error('Cannot reach the model server (' + e.base + '). Start a local model or set the address in Settings.'); }
     if (!r.ok) { var t = ''; try { t = (await r.text()).slice(0, 200); } catch (x) { } throw new Error('model server error ' + r.status + (t ? ': ' + t : '')); }
     var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', full = '', inThink = false;
@@ -553,7 +580,7 @@
     if (!spec) return { status: 'error', text: 'Unknown tool "' + name + '". Available: ' + toolsFor(mode, this.small).join(', ') };
     if (isOff(name)) return { status: 'denied', text: 'The user switched this ability off (' + groupOf(name) + ').' };
     if ((MODE_KINDS[mode] || []).indexOf(spec.kind) < 0) return { status: 'denied', text: 'The tool "' + name + '" is not available in ' + MODE_INFO[mode].label + ' mode.' };
-    if (/^(page_snapshot|ai_move|ai_click|ai_hover|ai_type|ai_press_key|click_text|fill_field|bulk_fill_fields|scroll_page|take_screenshot)$/.test(name)) {
+    if (/^(page_snapshot|ai_move|ai_click|ai_vision_click|ai_hover|ai_type|ai_press_key|click_text|fill_field|bulk_fill_fields|scroll_page|take_screenshot)$/.test(name)) {
       try {
         var _ts = await h.send('aiTabs');
         var _act = ((_ts && _ts.tabs) || []).filter(function (x) { return x.active; })[0];
@@ -563,7 +590,7 @@
         var _uLow = String((_act && _act.url) || '').toLowerCase();
         var _isSensPage = /(accounts\.google\.com|login\.microsoftonline\.com|appleid\.apple\.com|mail\.google\.com|outlook\.live\.com|mail\.yahoo\.com|proton\.me|paypal\.com|stripe\.com|razorpay\.com|netbanking|bankof|chase\.com|wellsfargo\.com|citibank\.com|hdfcbank\.com|icicibank\.com|onlinesbi\.sbi)/i.test(_uLow)
           || /\/(login|signin|sign-in|signup|sign-up|auth|oauth|password|reset-password|2fa|mfa|verify|checkout|billing|payment|account\/security)(\b|\/|\?|$)/i.test(_uLow);
-        if (_isSensPage && /^(ai_click|ai_type|ai_press_key|click_text|fill_field|bulk_fill_fields)$/.test(name)) {
+        if (_isSensPage && /^(ai_click|ai_vision_click|ai_type|ai_press_key|click_text|fill_field|bulk_fill_fields)$/.test(name)) {
           return { status: 'blocked', text: 'Safety shield: AI cannot click or type on email, login, password, banking, or payment pages.' };
         }
       } catch (_eT) { }
@@ -587,6 +614,22 @@
           await h.send('setSetting', { key: k2, value: val }); return { status: 'ok', text: k2 + ' is now ' + (val ? 'on' : 'off') }; }
         case 'read_page': { var p = await h.send('pageText'); return (p && p.text) ? { status: 'ok', text: p.text.slice(0, 12000) } : { status: 'error', text: (p && p.error) || 'No web page is open.' }; }
         case 'list_tabs': { var t = await h.send('aiTabs'); return { status: 'ok', text: (t && t.tabs || []).map(function (x) { return x.title + ' — ' + x.url; }).join('\n') || '(no tabs)' }; }
+        case 'ai_vision_click': {
+          var vGoal = String(a.goal || a.target || '').trim();
+          if (!vGoal) return { status: 'error', text: 'goal description is required' };
+          var cap = await h.send('screenshotData');
+          if (!cap || cap.error || !cap.dataUrl) return { status: 'error', text: (cap && cap.error) || 'Could not capture viewport screenshot.' };
+          var vMsgs = [
+            { role: 'system', content: 'You are a visual browser operator. Locate the requested UI element in the screenshot and return ONLY JSON {"x": number, "y": number, "reason": string} with pixel coordinates relative to the image size (0..width, 0..height).' },
+            { role: 'user', content: [{ type: 'text', text: 'Click target: ' + vGoal }, { type: 'image_url', image_url: { url: cap.dataUrl } }] }
+          ];
+          var vRaw = await complete(this.cfg, vMsgs, 'agent', null, this.abort && this.abort.signal, { jsonSchema: VISION_XY_SCHEMA, schemaName: 'vision_xy' });
+          var vObj = null;
+          try { var vm = /\{[\s\S]*?\}/.exec(String(vRaw || '')); if (vm) vObj = JSON.parse(vm[0]); } catch (eV) { }
+          if (!vObj || !isFinite(Number(vObj.x)) || !isFinite(Number(vObj.y))) return { status: 'error', text: 'Vision model could not locate "' + vGoal + '". Ensure Qwen2.5-VL-3B + mmproj is running.' };
+          var vx = Math.max(0, Math.round(Number(vObj.x))), vy = Math.max(0, Math.round(Number(vObj.y)));
+          return await this.runTool(mode, { name: 'ai_click', args: { x: vx, y: vy } });
+        }
         case 'take_screenshot': {
           var ssr = await h.send('screenshot', { full: !!a.full });
           if (!ssr || ssr.error) return { status: 'error', text: (ssr && ssr.error) || 'Could not capture screenshot.' };
@@ -1182,7 +1225,7 @@
   };
 
   /* one model turn with tool loop. phase decides params, tools come from mode. returns final answer text */
-  Session.prototype.loop = async function (mode, phase, msgs, label) {
+  Session.prototype.loop = async function (mode, phase, msgs, label, loopOpts) {
     var self = this, final = '', toolsOk = 0, nudges = 0, lastFailSig = '', failCount = 0;
     var lastUser = '';
     for (var mi = msgs.length - 1; mi >= 0; mi--) { if (msgs[mi].role === 'user') { lastUser = String(msgs[mi].content || ''); break; } }
@@ -1192,7 +1235,7 @@
     };
     for (var step = 0; step < this.maxSteps; step++) {
       this.emit({ type: 'phase', label: label || PHASE[phase].label });
-      var raw = await complete(this.cfg, msgs, phase, function (t) { self.emit({ type: 'delta', text: t, split: splitThink(t) }); }, this.abort.signal);
+      var raw = await complete(this.cfg, msgs, phase, function (t) { self.emit({ type: 'delta', text: t, split: splitThink(t) }); }, this.abort.signal, loopOpts);
       var sp = splitThink(raw);
       var keepThink = (phase === 'think');
       var cleanAns = cleanModelText(sp.answer || '');
@@ -1443,7 +1486,7 @@
             + 'Rules: args MUST be ONE JSON object, NEVER an array [...]. Example:\n```tool\n{"name":"ai_click","args":{"target":"5"}}\n```';
           var sysContent = needsActionTool ? liveOpSys : systemPrompt(mode, mode === 'special' ? 'sp_work' : 'agent', Object.assign({}, ctx, { small: small }));
           var tMsgs = [{ role: 'system', content: sysContent }, { role: 'user', content: tPrompt }];
-          var tOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', tMsgs, 'Task ' + (ti + 1) + ' of ' + MEM_TASKS.length);
+          var tOut = await this.loop(mode, mode === 'special' ? 'sp_work' : 'agent', tMsgs, 'Task ' + (ti + 1) + ' of ' + MEM_TASKS.length, needsActionTool ? { jsonSchema: TOOL_CALL_SCHEMA, schemaName: 'tool_call' } : null);
           var realOk = !!tOut.ok && (!needsActionTool || (tOut.toolsOk || 0) > 0);
           var failNote = (!realOk && needsActionTool && (tOut.toolsOk || 0) === 0) ? ' (no browser action tool was executed)' : '';
           MEM_TASKS[ti].done = realOk;

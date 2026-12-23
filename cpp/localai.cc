@@ -772,6 +772,14 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     g_server.port = RandomPort(); g_server.key = RandomHex(24); g_server.file = file;
     std::vector<std::string> argv = {bin};
     for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, m->HasKey("ctx") ? m->GetInt("ctx") : 4096, m->HasKey("threads") ? m->GetInt("threads") : 0)) argv.push_back(a);
+    if (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos) {
+      static const char* kMmprojs[] = {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"};
+      for (const char* mm : kMmprojs) {
+        bool found_mm = false;
+        for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
+        if (found_mm) break;
+      }
+    }
     std::string e;
     std::error_code ec0;
     fs::create_directories(data_dir_ + "/local_ai", ec0);
