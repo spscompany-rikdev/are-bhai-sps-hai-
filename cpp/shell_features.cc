@@ -422,7 +422,8 @@ bool Shell::OnPermission(CefRefPtr<CefBrowser> b, const std::string& origin, uin
   const std::string label = PermLabels(mask, media);
   // SPS Browser's own pages (toolbar, menu, new tab) live under file:// and use the clipboard (copy link, paste): never ask about those.
   // A normal tab that opens some local .html file is still asked.
-  if (!media && label == "clipboard" && origin.rfind("file://", 0) == 0 && (!t || !t->internal.empty())) { decide(true); return true; }
+  const bool sps_internal_file = origin.rfind("file://", 0) == 0 && (!t || !t->internal.empty());
+  if (sps_internal_file && ((!media && label == "clipboard") || label == "microphone")) { decide(true); return true; }
   CefRefPtr<CefDictionaryValue> site = store_.Dict("perms")->HasKey(origin) ? store_.Dict("perms")->GetDictionary(origin) : nullptr;
   if (site && site->HasKey(label)) { decide(site->GetBool(label)); return true; }
   if (!media && label == "notifications" && Setting("quiet_notification_ui", false)) {   // quiet mode: no prompt, the request is refused and a small notice is shown
@@ -431,7 +432,15 @@ bool Shell::OnPermission(CefRefPtr<CefBrowser> b, const std::string& origin, uin
     decide(false);
     return true;
   }
-  if (perm_pending_) { decide(false); return true; }
+  if (perm_pending_) {
+    if (pending_perm_.origin == origin && pending_perm_.label == label) {
+      auto prev = pending_perm_.decide;
+      pending_perm_.decide = [prev, decide](bool a) { prev(a); decide(a); };
+      return true;
+    }
+    decide(false);
+    return true;
+  }
   perm_pending_ = true;
   pending_perm_ = {origin, label, media, priv, decide};
   EmitBar("perm", "perm", origin + " wants to use your " + label, {"Allow", "Allow once", "Block"});

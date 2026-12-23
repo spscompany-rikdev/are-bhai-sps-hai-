@@ -1113,8 +1113,17 @@
           rec.onerror = function (ev) {
             listening = false;
             setBtns();
-            if (ev && ev.error === 'not-allowed') { liveMode = false; setBtns(); toast('Microphone permission denied.'); }
-            else if (liveMode && ev && ev.error !== 'aborted') liveTimer = setTimeout(function () { startListen(true); }, 900);
+            var er = ev && ev.error || '';
+            if (er === 'not-allowed' || er === 'service-not-allowed') {
+              liveMode = false; stopListen();
+              toast('Mic blocked or browser speech service unavailable. Allow Microphone in Windows Privacy settings, or press Win+H to dictate right into the chat.');
+            } else if (er === 'network') {
+              liveMode = false; stopListen();
+              toast('Built-in web speech needs Google speech servers (not included in this private CEF build). Press Win+H to dictate locally in Windows.');
+            } else if (er === 'audio-capture') {
+              liveMode = false; stopListen();
+              toast('No working microphone detected.');
+            } else if (liveMode && er !== 'aborted') liveTimer = setTimeout(function () { startListen(true); }, 900);
           };
           rec.onend = function () {
             listening = false;

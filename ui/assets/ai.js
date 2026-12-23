@@ -277,6 +277,45 @@
     if (typeof r !== 'number' || !isFinite(r)) throw new Error('not a number');
     return String(Math.round(r * 1e12) / 1e12);
   }
+  var SPECIFIC_SHORTCUTS = [
+    ['google chrome', 'https://www.google.com/chrome/'],
+    ['chrome', 'https://www.google.com/chrome/'],
+    ['google docs', 'https://docs.google.com'],
+    ['google drive', 'https://drive.google.com'],
+    ['google sheets', 'https://sheets.google.com'],
+    ['google slides', 'https://slides.google.com'],
+    ['google translate', 'https://translate.google.com'],
+    ['google maps', 'https://maps.google.com'],
+    ['youtube music', 'https://music.youtube.com'],
+    ['youtube studio', 'https://studio.youtube.com'],
+    ['mozilla firefox', 'https://www.mozilla.org/firefox/new/'],
+    ['firefox', 'https://www.mozilla.org/firefox/new/'],
+    ['brave browser', 'https://brave.com/download/'],
+    ['brave', 'https://brave.com/download/'],
+    ['opera browser', 'https://www.opera.com/download'],
+    ['microsoft edge', 'https://www.microsoft.com/edge/download'],
+    ['visual studio code', 'https://code.visualstudio.com/download'],
+    ['vs code', 'https://code.visualstudio.com/download'],
+    ['vscode', 'https://code.visualstudio.com/download'],
+    ['visual studio', 'https://visualstudio.microsoft.com/downloads/'],
+    ['vlc player', 'https://www.videolan.org/vlc/'],
+    ['vlc', 'https://www.videolan.org/vlc/'],
+    ['discord', 'https://discord.com/download'],
+    ['telegram', 'https://desktop.telegram.org/'],
+    ['python', 'https://www.python.org/downloads/'],
+    ['node js', 'https://nodejs.org/en/download'],
+    ['nodejs', 'https://nodejs.org/en/download'],
+    ['git bash', 'https://git-scm.com/downloads'],
+    ['obs studio', 'https://obsproject.com/download'],
+    ['blender', 'https://www.blender.org/download/'],
+    ['gimp', 'https://www.gimp.org/downloads/'],
+    ['7 zip', 'https://www.7-zip.org/download.html'],
+    ['7zip', 'https://www.7-zip.org/download.html'],
+    ['notepad plus', 'https://notepad-plus-plus.org/downloads/'],
+    ['spotify', 'https://www.spotify.com/download/'],
+    ['steam', 'https://store.steampowered.com/about/'],
+    ['sps browser', 'https://spscompany-rikdev.github.io/SPS-BROWSER/']
+  ];
   var SITE_SHORTCUTS = {
     google: 'https://www.google.com', youtube: 'https://www.youtube.com', github: 'https://github.com',
     gmail: 'https://mail.google.com', reddit: 'https://www.reddit.com', wikipedia: 'https://en.wikipedia.org',
@@ -1296,15 +1335,25 @@
           if (mode === 'do_live') { var ho = pickHandover(taskTxt); this.emit({ type: 'handover', to: ho.label, modelId: ho.id, task: taskTxt }); }
           var extraLive = '';
           var hasUrl = /https?:\/\/[^\s"')\](<>]+/i.exec(taskTxt);
-          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|bulk_fill_fields|scroll_page|click|snapshot|open|go to|visit|navigate|scroll|this tab|this page|current page|search bar|in this)\b/i.test(taskTxt);
+          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|bulk_fill_fields|scroll_page|click|snapshot|open|go to|visit|navigate|scroll|download|save file|this tab|this page|current page|search bar|in this)\b/i.test(taskTxt);
           var shortcutUrl = '';
-          if (!hasUrl && /\b(new_tab|open_url|open|go to|visit|navigate|launch)\b/i.test(taskTxt)) {
-            var lowT = taskTxt.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ');
+          var wantsOpenVerb = /\b(new_tab|open_url|open|go to|visit|navigate|launch)\b/i.test(taskTxt);
+          var hasSubpageReq = /\b(download|downloads|docs|documentation|pricing|releases?|support|install|installer|setup|official|store|blog|status|api)\b/i.test(taskTxt);
+          if (!hasUrl && wantsOpenVerb) {
+            var lowT = taskTxt.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
             var lowNs = lowT.replace(/\s+/g, '');
-            for (var sk in SITE_SHORTCUTS) {
-              if (sk.length >= 3 && (new RegExp('\\b' + sk + '\\b').test(lowT) || lowNs.indexOf(sk) >= 0)) {
-                if (sk === 'sps' && lowNs.indexOf('spsbrowser') >= 0) continue;
-                shortcutUrl = SITE_SHORTCUTS[sk]; break;
+            for (var spi = 0; spi < SPECIFIC_SHORTCUTS.length; spi++) {
+              var spKey = SPECIFIC_SHORTCUTS[spi][0];
+              if (new RegExp('\\b' + spKey.replace(/\s+/g, '\\s+') + '\\b').test(lowT) || lowNs.indexOf(spKey.replace(/\s+/g, '')) >= 0) {
+                shortcutUrl = SPECIFIC_SHORTCUTS[spi][1]; break;
+              }
+            }
+            if (!shortcutUrl && !hasSubpageReq) {
+              for (var sk in SITE_SHORTCUTS) {
+                if (sk.length >= 3 && (new RegExp('\\b' + sk + '\\b').test(lowT) || lowNs.indexOf(sk) >= 0)) {
+                  if (sk === 'sps' && lowNs.indexOf('spsbrowser') >= 0) continue;
+                  shortcutUrl = SITE_SHORTCUTS[sk]; break;
+                }
               }
             }
           }
@@ -1319,6 +1368,41 @@
             this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: MEM_TASKS[ti].done ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
             taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((tr && tr.text) || ('Opened ' + targetUrl)));
             continue;
+          }
+          if (!hasUrl && !shortcutUrl && wantsOpenVerb && hasSubpageReq) {
+            var subQ = taskTxt.replace(/^\s*(?:please\s+)?(?:i\s+(?:said|say)\s+)?(?:open|go\s+to|visit|navigate\s+to|launch)\s+/i, '').replace(/\s+in\s+(?:a\s+)?new\s+tab\b/ig, '').trim();
+            if (subQ.length >= 3 && subQ.length <= 120) {
+              this.emit({ type: 'tool', name: 'open_and_search', args: { query: subQ, engine: 'google' } });
+              var sOsr = await this.runTool(mode, { name: 'open_and_search', args: { query: subQ, engine: 'google' } });
+              this.emit({ type: 'toolResult', name: 'open_and_search', status: (sOsr && sOsr.status) || 'error', text: String((sOsr && sOsr.text) || '') });
+              var sOsOk = !!(sOsr && sOsr.status === 'ok');
+              if (sOsOk) await waitForPageReady(this.host, 3500);
+              MEM_TASKS[ti].done = sOsOk;
+              try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eSOS) { }
+              this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: sOsOk ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
+              taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((sOsr && sOsr.text) || (sOsOk ? 'Searched' : 'Issue')));
+              continue;
+            }
+          }
+          if (/\b(?:start|click|begin|hit|press|trigger)\s+(?:the\s+)?download\b|^\s*(?:please\s+)?download(?:\s+(?:it|now|the\s+file|the\s+app|the\s+installer|for\s+windows))?\s*$/i.test(taskTxt) && !wantsOpenVerb) {
+            await waitForPageReady(this.host, 2500);
+            var dlSel = 'a[download], button[aria-label*="download" i], [role="button"][aria-label*="download" i], a[href*=".exe" i], a[href*=".msi" i], a[href*=".zip" i], a[href*=".dmg" i], a[href*="download" i]';
+            this.emit({ type: 'tool', name: 'click_text', args: { text: 'Download' } });
+            var dlr = await this.runTool(mode, { name: 'click_text', args: { text: 'Download' } });
+            var dlOk = !!(dlr && dlr.status === 'ok' && !/not found/i.test(String(dlr.text || '')));
+            if (!dlOk) {
+              this.emit({ type: 'tool', name: 'ai_click', args: { target: dlSel } });
+              dlr = await this.runTool(mode, { name: 'ai_click', args: { target: dlSel } });
+              dlOk = !!(dlr && dlr.status === 'ok' && !/not found/i.test(String(dlr.text || '')));
+            }
+            this.emit({ type: 'toolResult', name: 'ai_click', status: dlOk ? 'ok' : 'error', text: String((dlr && dlr.text) || (dlOk ? 'Started download' : 'Download button not found')) });
+            if (dlOk) {
+              MEM_TASKS[ti].done = true;
+              try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eDL1) { }
+              this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: 'done', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
+              taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + String((dlr && dlr.text) || 'Clicked Download'));
+              continue;
+            }
           }
           var osMatch = /^\s*(?:please\s+)?(?:search(?:\s+for)?|google|look\s+up)\s+(.+?)\s*$/i.exec(taskTxt);
           if (osMatch && !/\b(?:bulk_fill|random\s+number|fill\s+all|click\s+(?:the\s+)?first|screenshot)\b/i.test(taskTxt)) {
