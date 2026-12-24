@@ -164,7 +164,7 @@ class AiHttpClient : public CefURLRequestClient {
 };
 
 // ---- model downloads: smart multi-connection range downloader with automatic single-stream fallback ----
-constexpr int kModelChunks = 8;
+constexpr int kModelChunks = 16;
 constexpr long long kModelMinRangeBytes = 20LL * 1024 * 1024;
 struct ModelChunk {
   long long start = 0, end = 0, got = 0;
@@ -765,7 +765,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
   if (cmd == "aiStart") {
     const std::string file = Str(m, "file");
     if (file.empty() || file.find_first_of("/\\") != std::string::npos || file.size() < 6 || file.substr(file.size() - 5) != ".gguf") return err("bad model name");
-    if (file.rfind("mmproj-", 0) == 0) return err("This is the vision projector (eyes) add-on. Start Qwen2.5-VL 3B Vision instead — it loads automatically.");
+    if (file.rfind("mmproj-", 0) == 0) return err("This is a vision projector (eyes) add-on. Start Qwen2.5-VL 3B or 7B Vision instead — it loads automatically.");
     std::string path;
     for (auto& d : mdirs) if (platform::FileExists(d + "/" + file)) { path = d + "/" + file; break; }
     if (path.empty()) return err("model file not found in " + mdirs[0]);
@@ -784,8 +784,12 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     }
     for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, req_ctx, req_threads)) argv.push_back(a);
     if (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos) {
-      static const char* kMmprojs[] = {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"};
-      for (const char* mm : kMmprojs) {
+      const bool is_7b_vl = (file.find("7B") != std::string::npos || file.find("7b") != std::string::npos);
+      static const char* kMm7B[] = {"mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf", "mmproj-Qwen2.5-VL-7B-Instruct-f16.gguf"};
+      static const char* kMm3B[] = {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"};
+      const char* const* kMmprojs = is_7b_vl ? kMm7B : kMm3B;
+      for (int mmi = 0; mmi < 2; ++mmi) {
+        const char* mm = kMmprojs[mmi];
         bool found_mm = false;
         for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
         if (found_mm) break;

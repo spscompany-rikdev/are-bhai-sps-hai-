@@ -532,18 +532,31 @@
   function drawHead() {
     var i = state.info, mi = SPSAI.MODE_INFO;
     $('aimodes').innerHTML = SPSAI.MODES.map(function (m) { return '<button class="aimode' + (m === state.mode ? ' on' : '') + '" data-m="' + m + '" title="' + esc(mi[m].desc) + '">' + icon(mi[m].icon, 15) + mi[m].label + '</button>'; }).join('');
-    $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { state.mode = b.dataset.m; drawHead(); saveChat(); }; });
+    $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { state.mode = b.dataset.m; if (state.mode !== 'do_live' && w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error) state.plan = p; drawHead(); }); } catch (eA) {} } drawHead(); saveChat(); }; });
     $('aidesc').textContent = mi[state.mode].desc;
-    var opts = '', want = state.sel;
+    var isDoLive = (state.mode === 'do_live');
+    var isVl37 = function (file) { return /^Qwen2\.5-VL-(3|7)B-Instruct-Q4_K_M\.gguf$/i.test(String(file || '')); };
+    var optsHtml = '', want = state.sel;
     if (i) {
-      var has = function (v) { return v === 'X' || i.found.some(function (f) { return 'L:' + f.file === v; }); };
-      if (!want || !has(want)) want = i.server.running && i.server.file ? 'L:' + i.server.file : (i.found.length ? 'L:' + i.found[0].file : 'X');   /* a downloaded model is chosen by default */
+      var list = isDoLive ? i.found.filter(function (f) { return isVl37(f.file); }) : i.found;
+      var has = function (v) { return (!isDoLive && v === 'X') || list.some(function (f) { return 'L:' + f.file === v; }); };
+      if (!want || !has(want)) {
+        if (isDoLive) {
+          var v3 = list.filter(function (f) { return /3B/i.test(f.file); })[0];
+          want = v3 ? 'L:' + v3.file : (list.length ? 'L:' + list[0].file : '');
+        } else {
+          want = i.server.running && i.server.file ? 'L:' + i.server.file : (list.length ? 'L:' + list[0].file : 'X');
+        }
+      }
       state.sel = want;
-      i.found.forEach(function (f) { var sm = SPSAI.spsMetaFor ? SPSAI.spsMetaFor(f.file) : null; var nm = sm ? (sm.spsName + ' · ' + sm.role) : (f.file + ' (' + f.roles.join('/') + ')'); opts += '<option value="L:' + esc(f.file) + '"' + (want === 'L:' + f.file ? ' selected' : '') + '>' + esc(nm) + '</option>'; });
-      opts += '<option value="X"' + (want === 'X' ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
+      list.forEach(function (f) { var sm = SPSAI.spsMetaFor ? SPSAI.spsMetaFor(f.file) : null; var nm = sm ? (sm.spsName + ' · ' + sm.role) : (f.file + ' (' + f.roles.join('/') + ')'); optsHtml += '<option value="L:' + esc(f.file) + '"' + (want === 'L:' + f.file ? ' selected' : '') + '>' + esc(nm) + '</option>'; });
+      if (!isDoLive) optsHtml += '<option value="X"' + (want === 'X' ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
+      else if (!list.length) optsHtml += '<option value="">No Qwen2.5-VL 3B/7B installed (click Download)</option>';
     }
-    $('aimodel').innerHTML = opts;
-    $('aimodel').parentNode.style.display = isAuto() && i && i.binary ? 'none' : '';
+    $('aimodel').innerHTML = optsHtml;
+    $('aimodel').disabled = !isDoLive;
+    $('aimodel').title = isDoLive ? 'Choose Qwen2.5-VL 3B (fast) or 7B (high accuracy) for Do Live' : 'Automatic model selection in this mode';
+    $('aimodel').parentNode.style.display = isDoLive ? '' : (isAuto() && i && i.binary ? 'none' : '');
     var note = '';
     var inst = (i && i.install) || {};
     if (i && !i.binary) {

@@ -25,6 +25,8 @@ const std::vector<ModelInfo>& Catalog() {
       {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-Coder 3B", "Fast lightweight Agent fallback, about 3.6 GB RAM", 3900, {"agent", "special", "do_live"}},
       {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 3B Vision", "Local Vision brain (pair with Vision Eyes mmproj below to click x,y visually), about 2.6 GB RAM", 2600, {"agent", "special", "do_live", "vision"}},
       {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "Qwen2.5-VL 3B Eyes (mmproj)", "Required vision projector add-on so Qwen2.5-VL 3B can see screenshots (~850 MB)", 850, {"vision_addon"}},
+      {"Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 7B Vision", "High-accuracy Vision + Agent (~6.1 GB RAM, slower on CPU than 3B)", 6100, {"agent", "special", "do_live", "vision"}},
+      {"mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf", "Qwen2.5-VL 7B Eyes (mmproj)", "Required vision projector add-on so Qwen2.5-VL 7B can see screenshots (~853 MB)", 860, {"vision_addon"}},
       {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "Qwen3.5-Coder 9B", "Heavy 9B Coder (slower on CPU), about 7.2 GB RAM", 7200, {"agent", "special", "do_live"}},
       {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "DeepSeek-R1 1.5B", "Deep thinker (shows reasoning), about 2 GB RAM", 2300, {"think"}}};
   return c;
@@ -69,6 +71,8 @@ std::string ModelUrl(const std::string& file) {
       {"UI-TARS-2B-SFT-Q4_K_M.gguf", "bartowski/UI-TARS-2B-SFT-GGUF"},
       {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF"},
       {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF"},
+      {"Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf", "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF"},
+      {"mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf", "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF"},
       {"ggml-base.bin", "ggerganov/whisper.cpp"}};
   for (auto& r : repos) if (file == r.first) return std::string("https://huggingface.co/") + r.second + "/resolve/main/" + file;
   return "";

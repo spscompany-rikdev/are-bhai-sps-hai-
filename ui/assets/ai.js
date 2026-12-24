@@ -159,6 +159,8 @@
     { id: 'qwen2.5-coder-7b', file: 'qwen2.5-coder-7b-instruct-q4_k_m.gguf', spsName: 'SPS AI Coder 7B (Default Agent)', base: 'Qwen2.5-Coder 7B (Q4_K_M)', role: 'Recommended Agent', roles: ['agent', 'special', 'do_live'], ram: 5200, desc: 'Best tool-calling reliability & speed sweet spot on 16 GB RAM (~4.7 GB download)', license: 'Apache-2.0', licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0', hfUrl: 'https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF', external: false },
     { id: 'qwen2.5-vl-3b', file: 'Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf', spsName: 'SPS AI Vision Brain (3B)', base: 'Qwen2.5-VL 3B (Q4_K_M)', role: 'Vision Brain', roles: ['do_live', 'agent'], ram: 2600, desc: 'Local vision model (~1.9 GB). Also download the Vision Eyes (mmproj) card right below so it can see screenshots!', license: 'Qwen Research License', licenseUrl: 'https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF', hfUrl: 'https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF', external: false },
     { id: 'qwen2.5-vl-3b-mmproj', file: 'mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf', spsName: 'SPS AI Vision Eyes (mmproj)', base: 'mmproj Q8_0 Projector', role: 'Required Vision Eyes', roles: ['vision_addon'], ram: 850, desc: 'REQUIRED add-on for Qwen2.5-VL 3B so your AI can actually see screenshots and click (x, y) visually (~850 MB). Auto-loads with Vision.', license: 'Qwen Research License', licenseUrl: 'https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF', hfUrl: 'https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF', external: false },
+    { id: 'qwen2.5-vl-7b', file: 'Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf', spsName: 'SPS AI Vision Pro (7B)', base: 'Qwen2.5-VL 7B (Q4_K_M)', role: 'High-Accuracy Vision', roles: ['do_live', 'agent'], ram: 6100, desc: 'Smarter visual grounding & multi-step reasoning (~4.68 GB). Needs 7B Eyes add-on below. Slower on CPU than 3B.', license: 'Apache-2.0', licenseUrl: 'https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF', hfUrl: 'https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF', external: false },
+    { id: 'qwen2.5-vl-7b-mmproj', file: 'mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf', spsName: 'SPS AI Vision Pro Eyes (7B mmproj)', base: 'mmproj Q8_0 Projector (7B)', role: 'Required 7B Vision Eyes', roles: ['vision_addon'], ram: 860, desc: 'REQUIRED eyes add-on for Qwen2.5-VL 7B (~853 MB). Auto-loads with 7B Vision.', license: 'Apache-2.0', licenseUrl: 'https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF', hfUrl: 'https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF', external: false },
     { id: 'whisper-base', file: 'ggml-base.bin', spsName: 'SPS AI Voice Ears', base: 'whisper.cpp base', role: 'Local Voice Input', roles: ['do_live'], ram: 500, desc: 'Converts live microphone speech to agent commands (~500 MB RAM)', license: 'MIT', licenseUrl: 'https://opensource.org/licenses/MIT', hfUrl: 'https://huggingface.co/ggerganov/whisper.cpp', external: false },
     { id: 'qwen3.5-9b-coder', file: 'Qwen3.5-9B-Coder.Q4_K_M.gguf', spsName: 'SPS AI Coder Pro 9B', base: 'Qwen3.5-9B-Coder (Q4_K_M)', role: 'Agent, Special & Do Live', roles: ['agent', 'special', 'do_live'], ram: 7200, desc: 'Flagship 9B coding & multi-tool agent for 16 GB RAM PCs (~5.9 GB download)', license: 'Apache-2.0', licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0', hfUrl: 'https://huggingface.co/mradermacher/Qwen3.5-9B-Coder-GGUF', external: false },
     { id: 'qwen2.5-coder-3b', file: 'qwen2.5-coder-3b-instruct-q8_0.gguf', spsName: 'SPS AI Coder & Agent', base: 'Qwen2.5-Coder 3B', role: 'Agent & Special', roles: ['agent', 'special', 'do_live'], ram: 3900, desc: 'Best for coding, files, and multi-tool browser tasks', license: 'Qwen Research / Apache-2.0', licenseUrl: 'https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF', hfUrl: 'https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF', external: false },
@@ -878,7 +880,7 @@
             + "function _show(){r.style.opacity='1';if(c){clearTimeout(c._idle);c._idle=setTimeout(_hide,3500);}}"
             + "c={root:r,lbl:lb,hl:hl,rp:rp,show:_show,hide:_hide,move:function(x,y,txt){_show();void r.offsetWidth;r.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)';if(txt)c.lbl.textContent=txt;},ring:function(el){if(!el){hl.style.opacity='0';return;}var b=el.getBoundingClientRect();hl.style.left=(b.left-4)+'px';hl.style.top=(b.top-4)+'px';hl.style.width=(b.width+8)+'px';hl.style.height=(b.height+8)+'px';hl.style.opacity='1';clearTimeout(c._ht);c._ht=setTimeout(function(){hl.style.opacity='0';},1300);},pulse:function(x,y){rp.style.transition='none';rp.style.left=x+'px';rp.style.top=y+'px';rp.style.opacity='1';rp.style.transform='translate(-50%,-50%) scale(0.5)';void rp.offsetWidth;rp.style.transition='transform 0.52s ease-out,opacity 0.52s ease-out';rp.style.transform='translate(-50%,-50%) scale(3.8)';rp.style.opacity='0';}};window.__spsAiCur=c;_show();return c;}"
             + "function __spsAll(sel){var out=[],seen=new Set(),q=[document],vis=0;while(q.length&&vis<1500){var root=q.shift();vis++;try{var list=root.querySelectorAll(sel);for(var i=0;i<list.length;i++){if(!seen.has(list[i])){seen.add(list[i]);out.push(list[i]);}}var all=root.querySelectorAll('*');for(var j=0;j<all.length;j++){if(all[j].shadowRoot)q.push(all[j].shadowRoot);}}catch(e){}}return out;}"
-            + "function __spsVis(e){if(!e)return false;var r=e.getBoundingClientRect();if(r.width<=0||r.height<=0)return false;var cs=getComputedStyle(e);return cs.visibility!=='hidden'&&cs.display!=='none'&&cs.pointerEvents!=='none';}function __spsFind(q){var s=String(q||'').trim();if(!s)return null;var idm=/^#?([0-9]+)(?:\s|$)/.exec(s);if(idm){var byId=__spsAll('[data-sps-ai-id=\"'+idm[1]+'\"]')[0];if(byId&&__spsVis(byId))return byId;if(byId)return byId;}try{var list=__spsAll(s);var visHit=list.filter(__spsVis)[0];if(visHit)return visHit;if(list[0])return list[0];}catch(e){}var ql=s.toLowerCase();var els=__spsAll('input,textarea,[contenteditable=true],button,[role=button],select,summary,a,[onclick]');var hits=els.filter(function(e){if(!__spsVis(e))return false;var k=((e.getAttribute('aria-label')||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('title')||'')+' '+(e.innerText||e.value||'')+' '+(e.name||'')+' '+(e.id||'')).toLowerCase();return k.indexOf(ql)>=0;});hits.sort(function(a,b){var ta=String(a.innerText||a.getAttribute('aria-label')||'').trim().length||999;var tb=String(b.innerText||b.getAttribute('aria-label')||'').trim().length||999;return ta-tb;});return hits[0]||null;}"
+            + "function __spsVis(e){if(!e)return false;var r=e.getBoundingClientRect();if(r.width<=0||r.height<=0)return false;var cs=getComputedStyle(e);return cs.visibility!=='hidden'&&cs.display!=='none'&&cs.pointerEvents!=='none';}function __spsFind(q){var s=String(q||'').trim();if(!s)return null;var idm=/^#?([0-9]+)(?:\s|$)/.exec(s);if(idm){var byId=__spsAll('[data-sps-ai-id=\"'+idm[1]+'\"]')[0];if(byId&&__spsVis(byId))return byId;if(byId)return byId;}try{var list=__spsAll(s);var visHit=list.filter(__spsVis)[0];if(visHit)return visHit;if(list[0])return list[0];}catch(e){}var clean=s.replace(/^(?:\[(?:DIALOG|MENU|POPOVER)\]\s*)+/i,'').replace(/^(?:a|button|input|textarea|select|div|span|li|h[1-6])(?:\[[^\]]*\])?\s+/i,'').replace(/\s*->\s*\S+$/,'').replace(/^['\u0022“”‘’]+|['\u0022“”‘’]+$/g,'').trim();var ql=(clean||s).toLowerCase().replace(/\.{2,}$/,'').trim();var els=__spsAll('input,textarea,[contenteditable=true],button,[role=button],[role=link],[role=menuitem],[role=tab],select,summary,a,[onclick]');function _lbl(e){return ((e.getAttribute('aria-label')||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('title')||'')+' '+(e.innerText||e.value||'')+' '+(e.name||'')+' '+(e.id||'')).toLowerCase();}var hits=els.filter(function(e){return __spsVis(e)&&ql&&_lbl(e).indexOf(ql)>=0;});if(!hits.length&&ql){var words=ql.split(/[^a-z0-9]+/).filter(function(w){return w.length>=2;});if(words.length){var scored=[];els.forEach(function(e){if(!__spsVis(e))return;var lb=_lbl(e),sc=0;words.forEach(function(w){if(lb.indexOf(w)>=0)sc++;});if(sc>=Math.min(2,words.length))scored.push({e:e,sc:sc,len:String(e.innerText||e.getAttribute('aria-label')||'').trim().length||999});});scored.sort(function(a,b){return (b.sc-a.sc)||(a.len-b.len);});if(scored[0])return scored[0].e;}}hits.sort(function(a,b){var ta=String(a.innerText||a.getAttribute('aria-label')||'').trim().length||999;var tb=String(b.innerText||b.getAttribute('aria-label')||'').trim().length||999;return ta-tb;});return hits[0]||null;}"
             + "function __spsSetVal(f,v){if(f.isContentEditable){f.textContent=v;}else if(f.tagName==='INPUT'||f.tagName==='TEXTAREA'){var pr=f.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;var ds=Object.getOwnPropertyDescriptor(pr,'value');if(ds&&ds.set)ds.set.call(f,v);else f.value=v;}else{f.value=v;}f.dispatchEvent(new Event('input',{bubbles:true,composed:true}));f.dispatchEvent(new Event('change',{bubbles:true,composed:true}));}"
             + "function __spsEnter(f){var o={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,composed:true,cancelable:true};f.dispatchEvent(new KeyboardEvent('keydown',o));f.dispatchEvent(new KeyboardEvent('keypress',o));f.dispatchEvent(new KeyboardEvent('keyup',o));if(f.form&&typeof f.form.submit==='function')try{f.form.requestSubmit?f.form.requestSubmit():f.form.submit();}catch(e){}}"
             + "function __spsIsSecret(f){if(!f)return false;var tp=(f.type||'').toLowerCase();if(tp==='password'||tp==='email')return true;var ac=(f.autocomplete||'').toLowerCase();if(ac.indexOf('cc-')===0||ac==='one-time-code'||ac==='current-password'||ac==='new-password'||ac==='email'||ac==='username')return true;var meta=((f.name||'')+' '+(f.id||'')+' '+(f.placeholder||'')+' '+(f.getAttribute('aria-label')||'')).toLowerCase();return /(password|passwd|pwd|e-?mail|login|sign[-_ ]?in|username|otp|2fa|mfa|totp|pin|cvv|cvc|card|iban|routing|ssn|aadha?ar|passport|recovery|secret|token|api[-_ ]?key|private[-_ ]?key|seed|mnemonic)/i.test(meta);}";
@@ -1374,6 +1376,15 @@
           return { text: _ct, ok: !!(_cr && !_cr.error && !/not found/i.test(_ct)) };
         }
       }
+      var _scM = /^\s*in\s+([^>]{1,40})\s*>\s*(?:click|press|tap|open)\s+(.+?)\s*$/i.exec(singleT);
+      if (_scM) {
+        var _scArgs = JSON.stringify({ scope: _scM[1].trim().toLowerCase(), label: _scM[2].trim().toLowerCase() });
+        var _scCode = "(function(A){var sc=A.scope,lb=A.label;var roots=document.querySelectorAll('dialog,[role=dialog],[role=menu],[role=listbox],header,nav,main,footer,aside,form,section,article');var picked=null;for(var i=0;i<roots.length;i++){var r=roots[i];var tag=r.tagName.toLowerCase();var rl=(r.getAttribute('role')||'').toLowerCase();var al=(r.getAttribute('aria-label')||'').toLowerCase();var id=(r.id||'').toLowerCase();if(tag===sc||rl===sc||al.indexOf(sc)>=0||id.indexOf(sc)>=0){picked=r;break;}}if(!picked)return 'Scope not found: '+sc;var els=picked.querySelectorAll('a,button,input,textarea,select,[role=button],[role=link],[role=menuitem],[role=tab]');for(var j=0;j<els.length;j++){var e=els[j];var tx=((e.getAttribute('aria-label')||'')+' '+(e.innerText||e.value||'')+' '+(e.getAttribute('title')||'')).toLowerCase();if(tx.indexOf(lb)>=0){e.scrollIntoView({block:'center'});var nm=(e.innerText||e.value||e.getAttribute('aria-label')||e.tagName).trim().slice(0,50);if(typeof e.click==='function')e.click();else e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));return 'Clicked in '+sc+': '+nm;}}return 'Control not found in '+sc+': '+lb;})(" + _scArgs + ")";
+        var _sr = await this.host.send('runJs', { code: _scCode, ai: true });
+        var _st = String((_sr && _sr.value) || (_sr && _sr.error) || 'Failed.');
+        this.emit({ type: 'answer', text: _st });
+        return { text: _st, ok: !!(_sr && !_sr.error && !/not found/i.test(_st)) };
+      }
       var _ptM = /^\s*(?:please\s+)?(?:point\s+to|show\s+me\s+(?:where\s+)?|highlight|locate)\s+(?:the\s+)?(.+?)\s*(?:\s+is)?\s*$/i.exec(singleT);
       if (_ptM && _ptM[1]) {
         var _pr = await this.runTool(mode, { name: 'ai_move', args: { target: _ptM[1].trim() } });
@@ -1421,7 +1432,7 @@
           if (mode === 'do_live') { var ho = pickHandover(taskTxt); this.emit({ type: 'handover', to: ho.label, modelId: ho.id, task: taskTxt }); }
           var extraLive = '';
           var hasUrl = /https?:\/\/[^\s"')\](<>]+/i.exec(taskTxt);
-          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|bulk_fill_fields|scroll_page|click|clcik|snapshot|open|go to|visit|navigate|scroll|scrool|close|lcose|download|save file|play|watch|short|shorts|video|ideo|first\s*video|another\s*video|first\s*result|first\s*link|first\s*channel|this tab|this page|current page|search\s*(?:bar|box|tab|field|input)|in this)\b/i.test(taskTxt);
+          var isBrowserStep = !!hasUrl || /\b(new_tab|open_url|page_snapshot|ai_click|ai_type|ai_move|ai_hover|ai_press_key|click_text|fill_field|bulk_fill_fields|scroll_page|click|clcik|snapshot|open|go to|visit|navigate|search|find|look\s+up|scroll|scrool|close|lcose|download|save file|play|watch|short|shorts|video|ideo|first\s*video|another\s*video|first\s*result|first\s*link|first\s*channel|this tab|this page|current page|search\s*(?:bar|box|tab|field|input)|in this)\b/i.test(taskTxt);
           var shortcutUrl = '';
           var wantsOpenVerb = /\b(new_tab|open_url|open|go to|visit|navigate|launch)\b/i.test(taskTxt);
           var hasSubpageReq = /\b(download|downloads|docs|documentation|pricing|releases?|support|install|installer|setup|official|store|blog|status|api)\b/i.test(taskTxt);
@@ -1588,50 +1599,6 @@
             taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + String((wr && wr.text) || ('Waited ' + wSecFp + 's')));
             continue;
           }
-          var osMatch = /^\s*(?:please\s+)?(?:search(?:\s+for)?|google|look\s+up)\s+(.+?)\s*$/i.exec(taskTxt);
-          if (osMatch && !/\b(?:bulk_fill|random\s+number|fill\s+all|click\s+(?:the\s+)?first|screenshot)\b/i.test(taskTxt)) {
-            var sqRaw = osMatch[1].replace(/^["“']|["”']$/g, '').trim();
-            var eng = '';
-            if (/\byoutube(?:'s|s)?\b/i.test(taskTxt)) eng = 'youtube';
-            else if (/\bbing(?:'s|s)?\b/i.test(taskTxt)) eng = 'bing';
-            else if (/\bduckduckgo(?:'s|s)?\b/i.test(taskTxt)) eng = 'duckduckgo';
-            else if (/\bwikipedia(?:'s|s)?\b/i.test(taskTxt)) eng = 'wikipedia';
-            else if (/\bgithub(?:'s|s)?\b/i.test(taskTxt)) eng = 'github';
-            else if (/^\s*google\s+|\bgoogle(?:'s|s)?\b/i.test(taskTxt)) eng = 'google';
-            if (!eng) {
-              try {
-                var actTabInfo = await this.host.send('aiTabs');
-                var actUrl = '';
-                var tList = (actTabInfo && actTabInfo.tabs) || [];
-                for (var ati = 0; ati < tList.length; ati++) {
-                  if (tList[ati].active) { actUrl = String(tList[ati].url || '').toLowerCase(); break; }
-                }
-                if (actUrl.indexOf('youtube.com') >= 0) eng = 'youtube';
-                else if (actUrl.indexOf('bing.com') >= 0) eng = 'bing';
-                else if (actUrl.indexOf('duckduckgo.com') >= 0) eng = 'duckduckgo';
-                else if (actUrl.indexOf('wikipedia.org') >= 0) eng = 'wikipedia';
-                else if (actUrl.indexOf('github.com') >= 0) eng = 'github';
-              } catch (eEng) { }
-            }
-            if (!eng) eng = 'google';
-            sqRaw = sqRaw.replace(/\s+(?:on|in)\s+(?:the\s+)?(?:(?:google|youtube|bing|duckduckgo|wikipedia|github|amazon|reddit|site)(?:'s|s)?\s+)?search\s*(?:bar|box|tab|field|input)\b/ig, '')
-                         .replace(/\s+(?:on|in)\s+(?:the\s+)?(?:google|youtube|bing|duckduckgo|wikipedia|github)(?:'s|s)?\b/ig, '')
-                         .replace(/\s+in\s+(?:a\s+)?new\s+tab\b/ig, '')
-                         .replace(/\s+and\s+submit(?:\s+it)?\b/ig, '')
-                         .replace(/^["“']|["”']$/g, '').trim();
-            if (sqRaw.length >= 2 && sqRaw.length <= 120) {
-              this.emit({ type: 'tool', name: 'open_and_search', args: { query: sqRaw, engine: eng } });
-              var osr = await this.runTool(mode, { name: 'open_and_search', args: { query: sqRaw, engine: eng } });
-              this.emit({ type: 'toolResult', name: 'open_and_search', status: (osr && osr.status) || 'error', text: String((osr && osr.text) || '') });
-              var osOk = !!(osr && osr.status === 'ok');
-              if (osOk) await waitForPageReady(this.host, 3500);
-              MEM_TASKS[ti].done = osOk;
-              try { await this.host.send('aiSandbox', { op: 'write', path: TASK_FILE, content: formatTaskMd(MEM_TASKS) }); } catch (eOS) { }
-              this.emit({ type: 'taskUpdate', file: TASK_FILE, index: ti, status: osOk ? 'done' : 'error', tasks: MEM_TASKS.map(function (x) { return Object.assign({}, x); }) });
-              taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((osr && osr.text) || (osOk ? 'Searched' : 'Issue')));
-              continue;
-            }
-          }
           var qmFast = /["“']([^"”']{1,100})["”']/.exec(taskTxt);
           var isDirectType = isBrowserStep && qmFast && /\b(type|enter|fill|search)\b/i.test(taskTxt) && /\b(search bar|search box|search field|search input|input|search)\b/i.test(taskTxt) && !/\b(click|channel|video|result)\b/i.test(taskTxt);
           if (isDirectType) {
@@ -1726,7 +1693,7 @@
             taskSummaries.push((ti + 1) + '. ' + MEM_TASKS[ti].text + ' — ' + ((bfr && bfr.text) || 'Done'));
             continue;
           }
-          var needsActionTool = isBrowserStep && /\b(click|clcik|press|download|select|fill|type|hover|move|scroll|scrool|close|lcose|play|watch|short|shorts|video|ideo|first\s*video|another\s*video|first\s*result|first\s*link)\b/i.test(taskTxt);
+          var needsActionTool = isBrowserStep && /\b(click|clcik|press|download|select|fill|type|hover|move|scroll|scrool|search|find|look\s+up|close|lcose|play|watch|short|shorts|video|ideo|first\s*video|another\s*video|first\s*result|first\s*link)\b/i.test(taskTxt);
           var isTypeTask = /\b(type|fill|enter|search bar)\b/i.test(taskTxt);
           if (/page_snapshot|list.*elements|read.*buttons/i.test(taskTxt)) {
             this.emit({ type: 'tool', name: 'page_snapshot', args: {} });
@@ -1777,7 +1744,7 @@
               + 'Work step by step: Observe the live page snapshot, pick ONE tool to move closer to the user goal, and verify.\n'
               + 'Output ONLY ONE ```tool JSON block and NO prose, NO <think> tags.\n'
               + 'Available tools:\n'
-              + '- ai_click(target): click #id number, visible label, or CSS selector\n'
+              + '- ai_click(target): click ONLY the #number id from the snapshot (example: "5"), or short visible text. NEVER include tag names like a[button].\n'
               + '- ai_type(target, value, submit): type text into #id input (set submit:true to press Enter)\n'
               + '- ai_press_key(key): press Enter, Escape, Tab, ArrowDown, Space\n'
               + '- ai_hover(target): hover over #id to open menus\n'
