@@ -779,8 +779,10 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     int model_mb = 0;
     for (auto& c : ai::Catalog()) if (c.file == file) model_mb = c.ram_mb;
     const int avail_now = platform::AvailRamMb();
-    if (avail_now > 0 && model_mb > 0 && model_mb + req_ctx / 8 > avail_now * 85 / 100) {
-      req_ctx = std::min(req_ctx, 2048);  // prevent RAM exhaustion / heavy swapping
+    const bool is_vl_model = (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos);
+    if (is_vl_model && req_ctx < 6144) req_ctx = 6144;  // Vision screenshots need ~3500-4500 tokens + prompt
+    if (!is_vl_model && avail_now > 0 && model_mb > 0 && model_mb + req_ctx / 8 > avail_now * 85 / 100) {
+      req_ctx = std::min(req_ctx, 2048);  // prevent RAM exhaustion / heavy swapping for text models
     }
     for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, req_ctx, req_threads)) argv.push_back(a);
     if (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos) {

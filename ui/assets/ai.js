@@ -372,7 +372,7 @@
       return [];
     }
     var cleaned = raw.replace(/^first\s+/i, '');
-    var seq = cleaned.split(/\s*(?:,\s*and\s+then|\band\s+then\b|\bthen\b|\bafter\s+that\b|;\s*|\band\s+(?=(?:play|click|open|close|scroll|take|fill|go\s+to|search)\b))+/i)
+    var seq = cleaned.split(/\s*(?:,\s*and\s+then|\band\s+then\b|\bthen\b|\bafter\s+that\b|;\s*|\band\s+(?=(?:play|click|clcik|open|close|lcose|scroll|scrool|take|fill|type|go\s+to|visit|navigate|search|find|look\s+up|wait|download)\b)|,\s+(?=(?:play|click|clcik|open|close|lcose|scroll|scrool|take|fill|type|hover|move|press|go\s+to|visit|navigate|search|find|look\s+up|wait|download)\b))+/i)
       .map(function (x) { return x.replace(/^(first|next|finally|lastly)[,:]?\s*/i, '').trim(); })
       .filter(function (x) { return x.length > 4; });
     if (seq.length >= 2) return seq.slice(0, 8);
@@ -546,6 +546,36 @@
     return ((j.data || j.models || []).map(function (m) { return m.id || m.name || m.model; })).filter(Boolean);
   }
   /* streams one completion; onDelta(fullTextSoFar); returns final text. Honest errors, abortable. */
+  var TASK_PLAN_SCHEMA = {
+    type: 'object',
+    properties: {
+      tasks: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 8 }
+    },
+    required: ['tasks'],
+    additionalProperties: false
+  };
+  async function planTasksWithAI(cfg, userText, signal) {
+    var raw = String(userText || '').trim();
+    if (raw.length < 16 || raw.split(/\s+/).length < 4) return [];
+    // Keep single deliverable requests unified (do not split a single file creation request)
+    if (/\b(write|create|make|build|generate|code)\b/i.test(raw) && /\b(save|download|export|\.html|\.py|\.js|\.css|\.txt|\.json)\b/i.test(raw) && !/\d+[.)]\s+/.test(raw)) {
+      return [];
+    }
+    var msgs = [
+      { role: 'system', content: 'You are a smart browser task planner. Break the user request into 1 to 8 short, clear, ordered actionable steps. Do NOT rely on commas or keywords — understand the actual meaning (even with typos or informal phrasing). Return ONLY JSON {"tasks":["step 1","step 2"]}. If the request is just one simple task or a normal question, return {"tasks":["..."]}.' },
+      { role: 'user', content: raw }
+    ];
+    try {
+      var reply = await complete(cfg, msgs, 'agent', null, signal, { jsonSchema: TASK_PLAN_SCHEMA, schemaName: 'task_plan' });
+      var m = /\{[\s\S]*\}/.exec(String(reply || ''));
+      if (!m) return [];
+      var obj = JSON.parse(m[0]);
+      if (obj && Array.isArray(obj.tasks)) {
+        return obj.tasks.map(function (t) { return String(t || '').trim(); }).filter(function (t) { return t.length > 2; }).slice(0, 8);
+      }
+    } catch (ePlan) { }
+    return [];
+  }
   var TOOL_CALL_SCHEMA = {
     type: 'object',
     properties: {
@@ -582,7 +612,21 @@
         r = await lfetch(e.base + '/chat/completions', { method: 'POST', signal: signal, headers: Object.assign({ 'Content-Type': 'application/json' }, e.key ? { Authorization: 'Bearer ' + e.key } : {}), body: JSON.stringify(body) });
       }
     } catch (err) { if (err && err.name === 'AbortError') throw err; throw new Error('Cannot reach the model server (' + e.base + '). Start a local model or set the address in Settings.'); }
-    if (!r.ok) { var t = ''; try { t = (await r.text()).slice(0, 200); } catch (x) { } throw new Error('model server error ' + r.status + (t ? ': ' + t : '')); }
+    if (!r.ok) {
+      var t = ''; try { t = (await r.text()).slice(0, 300); } catch (x) { }
+      if (r.status === 400 && /exceed_context_size/i.test(t) && messages.some(function (mm) { return Array.isArray(mm.content); })) {
+        var stripped = messages.map(function (mm) {
+          if (!Array.isArray(mm.content)) return mm;
+          var txt = mm.content.filter(function (p) { return p && p.type === 'text'; }).map(function (p) { return p.text; }).join('\n');
+          return { role: mm.role, content: txt + '\n(Screenshot omitted to fit model context window — use the numbered DOM snapshot.)' };
+        });
+        body.messages = stripped;
+        r = await lfetch(e.base + '/chat/completions', { method: 'POST', signal: signal, headers: Object.assign({ 'Content-Type': 'application/json' }, e.key ? { Authorization: 'Bearer ' + e.key } : {}), body: JSON.stringify(body) });
+        if (!r.ok) { var t2 = ''; try { t2 = (await r.text()).slice(0, 200); } catch (x2) { } throw new Error('model server error ' + r.status + (t2 ? ': ' + t2 : '')); }
+      } else {
+        throw new Error('model server error ' + r.status + (t ? ': ' + t : ''));
+      }
+    }
     var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', full = '', inThink = false, finishReason = '';
     function feedLine(ln) {
       ln = ln.trim();
@@ -1419,7 +1463,11 @@
         var _rk = _wfRun[1].trim().toLowerCase(), _rm = loadWorkflows();
         if (_rm[_rk]) { text = _rm[_rk]; }
       }
-      var autoTasks = (mode === 'agent' || mode === 'special' || mode === 'do_live') ? splitMultiTasks(text) : [];
+      var autoTasks = [];
+      if (mode === 'agent' || mode === 'special' || mode === 'do_live') {
+        autoTasks = await planTasksWithAI(this.cfg, text, this.abort && this.abort.signal);
+        if (!autoTasks.length) autoTasks = splitMultiTasks(text);
+      }
       if (autoTasks.length >= 2) {
         autoTasks = autoTasks.filter(function (t, idx) { return !(idx > 0 && /^(go to it|visit it|open it|navigate to it|it)$/i.test(String(t || '').trim())); });
         MEM_TASKS = autoTasks.map(function (t) { return { text: t, done: false, tools: scopeToolsForTask(t) }; });
@@ -1856,7 +1904,7 @@
           } catch (eSnap) {}
         }
         var dlWork = [{ role: 'system', content: systemPrompt('do_live', 'do_live', Object.assign({}, ctx, { small: small })) }].concat(past, [{ role: 'user', content: text + dlSnapText }]);
-        out = await this.loop('do_live', 'do_live', dlWork, 'Do Live · ' + ho.label);
+        out = await this.loop('do_live', 'do_live', dlWork, 'Do Live · ' + ho.label, dlSnapText ? { jsonSchema: TOOL_CALL_SCHEMA, schemaName: 'tool_call' } : null);
       } else {
         var ph = mode;
         var sm = [{ role: 'system', content: systemPrompt(mode, ph, Object.assign({}, ctx, { small: small })) }].concat(past, [{ role: 'user', content: text }]);
