@@ -532,10 +532,10 @@
   function drawHead() {
     var i = state.info, mi = SPSAI.MODE_INFO;
     $('aimodes').innerHTML = SPSAI.MODES.map(function (m) { return '<button class="aimode' + (m === state.mode ? ' on' : '') + '" data-m="' + m + '" title="' + esc(mi[m].desc) + '">' + icon(mi[m].icon, 15) + mi[m].label + '</button>'; }).join('');
-    $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { state.mode = b.dataset.m; if (state.mode !== 'do_live' && w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error && p.model) state.plan = p; drawHead(); }); } catch (eA) {} } drawHead(); saveChat(); }; });
+    $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var prevMode = state.mode; state.mode = b.dataset.m; if (state.mode !== 'do_live') { if (prevMode === 'do_live' || isVl37(String(state.sel || '').replace(/^L:/, ''))) state.sel = ''; if (w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error && p.model) { state.plan = p; state.sel = 'L:' + p.model; } drawHead(); }); } catch (eA) {} } } drawHead(); saveChat(); }; });
     $('aidesc').textContent = mi[state.mode].desc;
     var isDoLive = (state.mode === 'do_live');
-    var isVl37 = function (file) { return /^Qwen2\.5-VL-(3|7)B-Instruct-Q4_K_M\.gguf$/i.test(String(file || '')); };
+    var isVl37 = function (file) { return /(qwen2\.5-vl|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(String(file || '')) && !/^mmproj/i.test(String(file || '')); };
     var optsHtml = '', want = state.sel;
     if (i) {
       var list = isDoLive ? i.found.filter(function (f) { return isVl37(f.file); }) : i.found;
@@ -545,18 +545,20 @@
           var v3 = list.filter(function (f) { return /3B/i.test(f.file); })[0];
           want = v3 ? 'L:' + v3.file : (list.length ? 'L:' + list[0].file : '');
         } else {
-          want = i.server.running && i.server.file ? 'L:' + i.server.file : (list.length ? 'L:' + list[0].file : 'X');
+          var _pm = state.plan && state.plan.model && has('L:' + state.plan.model) ? 'L:' + state.plan.model : '';
+          var _c7 = list.filter(function (f) { return /coder.*7b/i.test(f.file); })[0];
+          want = _pm || (_c7 ? 'L:' + _c7.file : (i.server.running && i.server.file && !isVl37(i.server.file) ? 'L:' + i.server.file : (list.length ? 'L:' + list[0].file : 'X')));
         }
       }
       state.sel = want;
       list.forEach(function (f) { var sm = SPSAI.spsMetaFor ? SPSAI.spsMetaFor(f.file) : null; var nm = sm ? (sm.spsName + ' · ' + sm.role) : (f.file + ' (' + f.roles.join('/') + ')'); optsHtml += '<option value="L:' + esc(f.file) + '"' + (want === 'L:' + f.file ? ' selected' : '') + '>' + esc(nm) + '</option>'; });
       if (!isDoLive) optsHtml += '<option value="X"' + (want === 'X' ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
-      else if (!list.length) optsHtml += '<option value="">No Qwen2.5-VL 3B/7B installed (click Download)</option>';
+      else if (!list.length) optsHtml += '<option value="">No screenshot-capable Vision model installed (click Download)</option>';
     }
     $('aimodel').innerHTML = optsHtml;
-    $('aimodel').disabled = !isDoLive;
-    $('aimodel').title = isDoLive ? 'Choose Qwen2.5-VL 3B (fast) or 7B (high accuracy) for Do Live' : 'Automatic model selection in this mode';
-    $('aimodel').parentNode.style.display = isDoLive ? '' : (isAuto() && i && i.binary ? 'none' : '');
+    $('aimodel').disabled = false;
+    $('aimodel').title = isDoLive ? 'Select a Vision model that can read screenshots for Do Live' : 'Select any installed local model for this mode';
+    $('aimodel').parentNode.style.display = '';
     var note = '';
     var inst = (i && i.install) || {};
     if (i && !i.binary) {
