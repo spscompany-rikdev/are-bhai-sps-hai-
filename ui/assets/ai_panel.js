@@ -532,7 +532,7 @@
   function drawHead() {
     var i = state.info, mi = SPSAI.MODE_INFO;
     $('aimodes').innerHTML = SPSAI.MODES.map(function (m) { return '<button class="aimode' + (m === state.mode ? ' on' : '') + '" data-m="' + m + '" title="' + esc(mi[m].desc) + '">' + icon(mi[m].icon, 15) + mi[m].label + '</button>'; }).join('');
-    $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { state.mode = b.dataset.m; if (state.mode !== 'do_live' && w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error) state.plan = p; drawHead(); }); } catch (eA) {} } drawHead(); saveChat(); }; });
+    $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { state.mode = b.dataset.m; if (state.mode !== 'do_live' && w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error && p.model) state.plan = p; drawHead(); }); } catch (eA) {} } drawHead(); saveChat(); }; });
     $('aidesc').textContent = mi[state.mode].desc;
     var isDoLive = (state.mode === 'do_live');
     var isVl37 = function (file) { return /^Qwen2\.5-VL-(3|7)B-Instruct-Q4_K_M\.gguf$/i.test(String(file || '')); };
@@ -564,7 +564,7 @@
       else note = '<b>llama.cpp engine not installed.</b> ' + (inst.error ? '<span style="color:#d33">' + esc(inst.error) + '</span> ' : '') +
         '<div style="margin-top:6px"><button class="primary" id="aiinstbtn">Install llama.cpp now</button></div>';
     } else if (isAuto() && i && i.binary) {
-      note = state.plan ? 'Ready · ' + (i.server && i.server.running ? '<b>Running ' + esc(i.server.file.replace(/\.gguf$/, '')) + '</b>' : 'Auto: ' + esc(state.plan.model.replace(/\.gguf$/, ''))) + ' · ' + state.plan.ctx + ' ctx' : '';
+      note = state.plan && (state.plan.model || (i.server && i.server.running && i.server.file)) ? 'Ready · ' + (i.server && i.server.running && i.server.file ? '<b>Running ' + esc(String(i.server.file).replace(/\.gguf$/, '')) + '</b>' : 'Auto: ' + esc(String(state.plan.model || '').replace(/\.gguf$/, ''))) + (state.plan.ctx ? ' · ' + state.plan.ctx + ' ctx' : '') : '';
     } else if (i && !i.found.length) {
       note = 'llama.cpp is ready. Press <b>Download</b> above to get a model, or put a .gguf file in <code>' + esc(i.dirs[1]) + '</code>.';
     } else if ((state.mode === 'agent' || state.mode === 'special') && modelProfile(activeModelFile()).role === 'chat_only') {
