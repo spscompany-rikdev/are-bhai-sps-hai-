@@ -466,81 +466,6 @@ class ModelProbeClient : public CefURLRequestClient {
 std::string Jb(bool b) { return b ? "true" : "false"; }
 }  // namespace
 
-void AiShutdown() { g_server.Stop(); }
-bool AiEngineRunning() { return g_server.Alive(); }
-
-bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb, Tab*) {
-  if (cmd.rfind("ai", 0) != 0) return false;
-  auto ok = [&](const std::string& j) { cb->Success(j); return true; };
-  auto err = [&](const std::string& e) { return ok("{\"error\":" + JsonEscape(e) + "}"); };
-  const std::string root = data_dir_ + "/ai_sandbox";
-#if defined(_WIN32)
-  const char* kExe = ".exe";
-#else
-  const char* kExe = "";
-#endif
-  // next to the program (installers and the CI bundle) or, when that folder cannot be written, in the user's data folder
-  std::string bin = exe_dir_ + "/local_ai/bin/llama-server" + kExe;
-  if (!platform::FileExists(bin) && platform::FileExists(data_dir_ + "/local_ai/bin/llama-server" + kExe)) bin = data_dir_ + "/local_ai/bin/llama-server" + kExe;
-  const std::vector<std::string> mdirs = {exe_dir_ + "/local_ai/models", data_dir_ + "/local_ai/models"};
-
-  if (cmd == "aiModels" || cmd == "aiStatus") {
-    std::ostringstream o;
-    std::vector<std::pair<std::string, long long>> found;
-    for (auto& d : mdirs) {
-      std::error_code ec;
-      for (auto& e : fs::directory_iterator(d, ec)) {
-        const auto fn = e.path().filename().string();
-        if (e.is_regular_file(ec) && (e.path().extension() == ".gguf" || fn == "ggml-base.bin") && e.file_size(ec) > 50ull * 1024 * 1024) found.push_back({fn, static_cast<long long>(e.file_size(ec))});
-      }
-    }
-    auto have = [&](const std::string& f) { return std::any_of(found.begin(), found.end(), [&](auto& p) { return p.first == f; }); };
-    o << "{\"binary\":" << Jb(platform::FileExists(bin)) << ",\"binaryPath\":" << JsonEscape(bin) << ",\"dirs\":[" << JsonEscape(mdirs[0]) << "," << JsonEscape(mdirs[1]) << "],\"catalog\":[";
-    bool first = true;
-    for (auto& c : ai::Catalog()) {
-      o << (first ? "" : ",") << "{\"file\":" << JsonEscape(c.file) << ",\"label\":" << JsonEscape(c.label) << ",\"desc\":" << JsonEscape(c.desc) << ",\"ram\":" << c.ram_mb << ",\"installed\":" << Jb(have(c.file)) << ",\"roles\":[";
-      for (size_t i = 0; i < c.roles.size(); ++i) o << (i ? "," : "") << JsonEscape(c.roles[i]);
-      o << "]}"; first = false;
-    }
-    o << "],\"found\":[";
-    first = true;
-    for (auto& f : found) {
-      o << (first ? "" : ",") << "{\"file\":" << JsonEscape(f.first) << ",\"size\":" << f.second << ",\"roles\":[";
-      auto r = ai::ModelRoles(f.first);
-      for (size_t i = 0; i < r.size(); ++i) o << (i ? "," : "") << JsonEscape(r[i]);
-      o << "]}"; first = false;
-    }
-    CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
-    const bool up = g_server.Alive();
-    const bool has_bin = platform::FileExists(bin);
-    const bool inst_active = g_install.Alive();
-    std::string inst_log, inst_err = g_install.error;
-    if (g_install.started || inst_active || !inst_err.empty()) {
-      std::string raw;
-      platform::ReadFileText(data_dir_ + "/local_ai/install_engine.log", 256 * 1024, &raw);
-      std::istringstream ls(raw);
-      std::string ln;
-      while (std::getline(ls, ln)) {
-        while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
-        if (!ln.empty()) inst_log = ln;
-      }
-      if (inst_log.size() > 260) inst_log = inst_log.substr(0, 260);
-      if (!inst_active && !has_bin && g_install.started) {
-        if (inst_err.empty()) inst_err = inst_log.empty() ? "llama-server installation did not complete" : inst_log;
-        else if (!inst_log.empty() && inst_err.find(inst_log) == std::string::npos) inst_err += " — " + inst_log;
-      }
-    }
-    std::shared_ptr<ModelDl> primary;
-    for (auto& kv : g_dls) if (kv.second && kv.second->active) { primary = kv.second; break; }
-    if (!primary && !g_last_dl_file.empty()) { auto it = g_dls.find(g_last_dl_file); if (it != g_dls.end()) primary = it->second; }
-    auto writeDl = [&](const ModelDl& d) {
-      const int pct = d.total > 0 ? std::max(0, std::min(100, static_cast<int>((d.got * 100LL) / d.total))) : -1;
-      o << "{\"active\":" << Jb(d.active) << ",\"file\":" << JsonEscape(d.file) << ",\"got\":" << d.got << ",\"total\":" << d.total
-        << ",\"percent\":" << pct << ",\"done\":" << Jb(d.done) << ",\"error\":" << JsonEscape(d.error) << "}";
-    };
-    o << "],\"download\":";
-    if (primary) writeDl(*primary); else { ModelDl empty; writeDl(empty); }
-    o << ",\"downloads\":[";
 namespace {
 struct GpuProbeInfo { std::string name; int vram_mb = 0; bool probed = false; };
 
@@ -703,6 +628,81 @@ static std::string DetectServerBackend(const std::string& bin) {
 }
 }  // namespace
 
+void AiShutdown() { g_server.Stop(); }
+bool AiEngineRunning() { return g_server.Alive(); }
+
+bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb, Tab*) {
+  if (cmd.rfind("ai", 0) != 0) return false;
+  auto ok = [&](const std::string& j) { cb->Success(j); return true; };
+  auto err = [&](const std::string& e) { return ok("{\"error\":" + JsonEscape(e) + "}"); };
+  const std::string root = data_dir_ + "/ai_sandbox";
+#if defined(_WIN32)
+  const char* kExe = ".exe";
+#else
+  const char* kExe = "";
+#endif
+  // next to the program (installers and the CI bundle) or, when that folder cannot be written, in the user's data folder
+  std::string bin = exe_dir_ + "/local_ai/bin/llama-server" + kExe;
+  if (!platform::FileExists(bin) && platform::FileExists(data_dir_ + "/local_ai/bin/llama-server" + kExe)) bin = data_dir_ + "/local_ai/bin/llama-server" + kExe;
+  const std::vector<std::string> mdirs = {exe_dir_ + "/local_ai/models", data_dir_ + "/local_ai/models"};
+
+  if (cmd == "aiModels" || cmd == "aiStatus") {
+    std::ostringstream o;
+    std::vector<std::pair<std::string, long long>> found;
+    for (auto& d : mdirs) {
+      std::error_code ec;
+      for (auto& e : fs::directory_iterator(d, ec)) {
+        const auto fn = e.path().filename().string();
+        if (e.is_regular_file(ec) && (e.path().extension() == ".gguf" || fn == "ggml-base.bin") && e.file_size(ec) > 50ull * 1024 * 1024) found.push_back({fn, static_cast<long long>(e.file_size(ec))});
+      }
+    }
+    auto have = [&](const std::string& f) { return std::any_of(found.begin(), found.end(), [&](auto& p) { return p.first == f; }); };
+    o << "{\"binary\":" << Jb(platform::FileExists(bin)) << ",\"binaryPath\":" << JsonEscape(bin) << ",\"dirs\":[" << JsonEscape(mdirs[0]) << "," << JsonEscape(mdirs[1]) << "],\"catalog\":[";
+    bool first = true;
+    for (auto& c : ai::Catalog()) {
+      o << (first ? "" : ",") << "{\"file\":" << JsonEscape(c.file) << ",\"label\":" << JsonEscape(c.label) << ",\"desc\":" << JsonEscape(c.desc) << ",\"ram\":" << c.ram_mb << ",\"installed\":" << Jb(have(c.file)) << ",\"roles\":[";
+      for (size_t i = 0; i < c.roles.size(); ++i) o << (i ? "," : "") << JsonEscape(c.roles[i]);
+      o << "]}"; first = false;
+    }
+    o << "],\"found\":[";
+    first = true;
+    for (auto& f : found) {
+      o << (first ? "" : ",") << "{\"file\":" << JsonEscape(f.first) << ",\"size\":" << f.second << ",\"roles\":[";
+      auto r = ai::ModelRoles(f.first);
+      for (size_t i = 0; i < r.size(); ++i) o << (i ? "," : "") << JsonEscape(r[i]);
+      o << "]}"; first = false;
+    }
+    CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
+    const bool up = g_server.Alive();
+    const bool has_bin = platform::FileExists(bin);
+    const bool inst_active = g_install.Alive();
+    std::string inst_log, inst_err = g_install.error;
+    if (g_install.started || inst_active || !inst_err.empty()) {
+      std::string raw;
+      platform::ReadFileText(data_dir_ + "/local_ai/install_engine.log", 256 * 1024, &raw);
+      std::istringstream ls(raw);
+      std::string ln;
+      while (std::getline(ls, ln)) {
+        while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
+        if (!ln.empty()) inst_log = ln;
+      }
+      if (inst_log.size() > 260) inst_log = inst_log.substr(0, 260);
+      if (!inst_active && !has_bin && g_install.started) {
+        if (inst_err.empty()) inst_err = inst_log.empty() ? "llama-server installation did not complete" : inst_log;
+        else if (!inst_log.empty() && inst_err.find(inst_log) == std::string::npos) inst_err += " — " + inst_log;
+      }
+    }
+    std::shared_ptr<ModelDl> primary;
+    for (auto& kv : g_dls) if (kv.second && kv.second->active) { primary = kv.second; break; }
+    if (!primary && !g_last_dl_file.empty()) { auto it = g_dls.find(g_last_dl_file); if (it != g_dls.end()) primary = it->second; }
+    auto writeDl = [&](const ModelDl& d) {
+      const int pct = d.total > 0 ? std::max(0, std::min(100, static_cast<int>((d.got * 100LL) / d.total))) : -1;
+      o << "{\"active\":" << Jb(d.active) << ",\"file\":" << JsonEscape(d.file) << ",\"got\":" << d.got << ",\"total\":" << d.total
+        << ",\"percent\":" << pct << ",\"done\":" << Jb(d.done) << ",\"error\":" << JsonEscape(d.error) << "}";
+    };
+    o << "],\"download\":";
+    if (primary) writeDl(*primary); else { ModelDl empty; writeDl(empty); }
+    o << ",\"downloads\":[";
     bool first_dl = true;
     for (auto& kv : g_dls) {
       if (!kv.second) continue;
