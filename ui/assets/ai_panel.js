@@ -80,9 +80,10 @@
   }
   function activeModelFile() {
     var i = state.info;
+    var sel = (state.userPicked && state.sel) ? state.sel : (isAuto() && state.sel ? state.sel : (($('aimodel') && $('aimodel').value) || state.sel || ''));
+    if (sel && sel.indexOf('L:') === 0) return sel.slice(2);
     if (i && i.server && i.server.running && i.server.file) return i.server.file;
-    var sel = isAuto() && state.sel ? state.sel : (($('aimodel') && $('aimodel').value) || state.sel || '');
-    return sel && sel.indexOf('L:') === 0 ? sel.slice(2) : '';
+    return '';
   }
 
   var DEF = { auto: true, ctx: 4096, threads: 0, turns: 12, temp: -1, max: 0, autoTrim: true, custom: '', netAuto: false, saveChats: true }, opts = Object.assign({}, DEF), dlTimer = null, activity = [];
@@ -108,7 +109,7 @@
     if (!state.msgs.length) return;
     var c = cur();
     if (!c) { c = { id: state.chatId || (state.chatId = newId()), title: '', pinned: false, ts: 0, mode: state.mode, msgs: [] }; state.chats.unshift(c); }
-    c.mode = state.mode; c.ts = Date.now(); c.msgs = state.msgs.slice(-60).map(function (m) { return { role: m.role, mode: m.mode, text: m.text, think: m.think, error: m.error, steps: m.steps, taskPlan: m.taskPlan, files: m.files, images: m.images, attNames: m.attNames, askedHistory: m.askedHistory }; });
+    c.mode = state.mode; c.ts = Date.now(); c.msgs = state.msgs.slice(-60).map(function (m) { var savedSteps = (m.steps || []).map(function (st) { if (!st || !st.image) return st; var cp = Object.assign({}, st); delete cp.image; return cp; }); return { role: m.role, mode: m.mode, text: m.text, think: m.think, error: m.error, steps: savedSteps, taskPlan: m.taskPlan, files: m.files, images: m.images, attNames: m.attNames, askedHistory: m.askedHistory }; });
     if (!c.userTitle) c.title = titleOf(c.msgs);
     state.chats = state.chats.slice(0, 200);
     if (opts.saveChats !== false) store('ai_chats', state.chats);
@@ -281,7 +282,8 @@
           var isPc = /search|fetch|page|url|tab|bookmark|find|scroll|click|fill/i.test(s.name || '');
           var ic = st === 'running' ? '<span class="ai-ic spin"></span>' : (st === 'error' || st === 'denied' || st === 'blocked') ? agIcon('bad') : agIcon(isPc ? 'pc' : 'wrench');
           var lbl = String(s.label || s.name || 'Step');
-          h += '<details class="ag-step ' + esc(st) + '"><summary>' + ic + '<span class="ag-st-txt">' + esc(lbl) + '</span>' + (s.args && s.args !== '{}' ? '<span class="ag-st-arg">' + esc(String(s.args).slice(0, 64)) + '</span>' : '') + '</summary>' + (s.text != null ? '<pre class="ai-tl-pre">' + esc(s.text) + '</pre>' : '') + '</details>';
+          var _stepImg = (s.image && /^data:image\//i.test(String(s.image))) ? '<img class="ag-step-img" src="' + esc(s.image) + '" alt="AI screen capture" style="max-width:100%;max-height:220px;border-radius:8px;margin:6px 0;border:1px solid #d9d5c9;display:block">' : '';
+          h += '<details class="ag-step ' + esc(st) + '"' + (_stepImg ? ' open' : '') + '><summary>' + ic + '<span class="ag-st-txt">' + esc(lbl) + '</span>' + (s.args && s.args !== '{}' ? '<span class="ag-st-arg">' + esc(String(s.args).slice(0, 64)) + '</span>' : '') + '</summary>' + _stepImg + (s.text != null ? '<pre class="ai-tl-pre">' + esc(s.text) + '</pre>' : '') + '</details>';
         });
         if (!m.live && m.steps && m.steps.length) {
           h += '<div class="ag-done">' + agIcon(errN ? 'bad' : 'ok') + '<span>' + (errN ? 'Completed with issues' : 'Complete') + '</span></div>';
@@ -433,6 +435,10 @@
     return w.sps.send('aiModels').then(function (i) { if (i) state.info = i; return installEngine(m); }).then(function () { return w.sps.send('aiAuto', { mode: state.mode }); }).then(function (p) {
       if (!p || p.error || !p.model || !state.info.binary) return;   /* no local engine: whatever server is chosen is used */
       state.plan = p;
+      // Respect the model the user explicitly picked in the dropdown (or 'Use' button) as long as it is still installed (or External 'X').
+      var curSel = String(state.sel || ($('aimodel') && $('aimodel').value) || '');
+      var curInstalled = curSel === 'X' || (curSel.indexOf('L:') === 0 && (state.info.found || []).some(function (f) { return 'L:' + f.file === curSel; }));
+      if (state.userPicked && curInstalled) { state.sel = curSel; drawHead(); return; }
       if (p.use) { state.sel = 'L:' + p.use; drawHead(); return; }
       return dlg('SPS AI needs a model to run on this computer. The best one for it is "' + p.model.replace(/\.gguf$/, '') + '" (uses about ' + fmtMB(p.modelMb * 1048576) + ' of memory). Download it now? It is fetched once from Hugging Face.').then(function (yes) {
         if (!yes) throw new Error('No model yet. Say yes to the download when you are ready, or put a .gguf file in the models folder.');
@@ -532,18 +538,20 @@
   function drawHead() {
     var i = state.info, mi = SPSAI.MODE_INFO;
     $('aimodes').innerHTML = SPSAI.MODES.map(function (m) { return '<button class="aimode' + (m === state.mode ? ' on' : '') + '" data-m="' + m + '" title="' + esc(mi[m].desc) + '">' + icon(mi[m].icon, 15) + mi[m].label + '</button>'; }).join('');
-    $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var prevMode = state.mode; state.mode = b.dataset.m; if (state.mode !== 'do_live') { if (prevMode === 'do_live' || isVl37(String(state.sel || '').replace(/^L:/, ''))) state.sel = ''; if (w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error && p.model) { state.plan = p; state.sel = 'L:' + p.model; } drawHead(); }); } catch (eA) {} } } drawHead(); saveChat(); }; });
+    $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var prevMode = state.mode; state.mode = b.dataset.m; if (prevMode !== state.mode) { state.userPicked = false; } if (state.mode !== 'do_live') { if (prevMode === 'do_live' || isVl37(String(state.sel || '').replace(/^L:/, ''))) state.sel = ''; if (w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error && p.model && !state.userPicked) { state.plan = p; state.sel = 'L:' + p.model; } drawHead(); }); } catch (eA) {} } } drawHead(); saveChat(); }; });
     $('aidesc').textContent = mi[state.mode].desc;
     var isDoLive = (state.mode === 'do_live');
-    var isVl37 = function (file) { return /(qwen2\.5-vl|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(String(file || '')) && !/^mmproj/i.test(String(file || '')); };
+    var isVl37 = function (file) { return /(qwen2\.5-vl|smolvlm|agentic-gui|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(String(file || '')) && !/mmproj/i.test(String(file || '')); };
+    var isDoLiveModel = function (file) { var s = String(file || ''); return !/mmproj/i.test(s) && (isVl37(s) || /(qwen2\.5-coder|qwen3\.5.*coder)/i.test(s)); };
     var optsHtml = '', want = state.sel;
     if (i) {
-      var list = isDoLive ? i.found.filter(function (f) { return isVl37(f.file); }) : i.found;
+      var list = isDoLive ? i.found.filter(function (f) { return isDoLiveModel(f.file); }) : i.found;
       var has = function (v) { return (!isDoLive && v === 'X') || list.some(function (f) { return 'L:' + f.file === v; }); };
       if (!want || !has(want)) {
         if (isDoLive) {
+          var c7dl = list.filter(function (f) { return /coder.*7b/i.test(f.file); })[0];
           var v3 = list.filter(function (f) { return /3B/i.test(f.file); })[0];
-          want = v3 ? 'L:' + v3.file : (list.length ? 'L:' + list[0].file : '');
+          want = c7dl ? 'L:' + c7dl.file : (v3 ? 'L:' + v3.file : (list.length ? 'L:' + list[0].file : ''));
         } else {
           var _pm = state.plan && state.plan.model && has('L:' + state.plan.model) ? 'L:' + state.plan.model : '';
           var _c7 = list.filter(function (f) { return /coder.*7b/i.test(f.file); })[0];
@@ -552,12 +560,22 @@
       }
       state.sel = want;
       list.forEach(function (f) { var sm = SPSAI.spsMetaFor ? SPSAI.spsMetaFor(f.file) : null; var nm = sm ? (sm.spsName + ' · ' + sm.role) : (f.file + ' (' + f.roles.join('/') + ')'); optsHtml += '<option value="L:' + esc(f.file) + '"' + (want === 'L:' + f.file ? ' selected' : '') + '>' + esc(nm) + '</option>'; });
+      if (isDoLive && SPSAI.SPS_CATALOG && SPSAI.SPS_CATALOG.length) {
+        var missingVis = SPSAI.SPS_CATALOG.filter(function (c) {
+          return c && c.file && !/mmproj/i.test(c.file) && isVl37(c.file) && !list.some(function (f) { return f.file === c.file; });
+        });
+        if (missingVis.length) {
+          optsHtml += '<optgroup label="More Vision models (download in Models)">';
+          missingVis.forEach(function (c) { optsHtml += '<option value="" disabled>' + esc(c.spsName + ' · not downloaded') + '</option>'; });
+          optsHtml += '</optgroup>';
+        }
+      }
       if (!isDoLive) optsHtml += '<option value="X"' + (want === 'X' ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
-      else if (!list.length) optsHtml += '<option value="">No screenshot-capable Vision model installed (click Download)</option>';
+      else if (!list.length) optsHtml += '<option value="">No Do Live model installed (download SmolVLM2 2.2B, UI-TARS, Qwen2.5-VL, or Coder 7B)</option>';
     }
     $('aimodel').innerHTML = optsHtml;
     $('aimodel').disabled = false;
-    $('aimodel').title = isDoLive ? 'Select a Vision model that can read screenshots for Do Live' : 'Select any installed local model for this mode';
+    $('aimodel').title = isDoLive ? 'Select Qwen2.5-Coder 7B (web search, DOM & tool tasks) or a Vision model (screenshots) for Do Live' : 'Select any installed local model for this mode';
     $('aimodel').parentNode.style.display = '';
     var note = '';
     var inst = (i && i.install) || {};
@@ -566,7 +584,10 @@
       else note = '<b>llama.cpp engine not installed.</b> ' + (inst.error ? '<span style="color:#d33">' + esc(inst.error) + '</span> ' : '') +
         '<div style="margin-top:6px"><button class="primary" id="aiinstbtn">Install llama.cpp now</button></div>';
     } else if (isAuto() && i && i.binary) {
-      note = state.plan && (state.plan.model || (i.server && i.server.running && i.server.file)) ? 'Ready · ' + (i.server && i.server.running && i.server.file ? '<b>Running ' + esc(String(i.server.file).replace(/\.gguf$/, '')) + '</b>' : 'Auto: ' + esc(String(state.plan.model || '').replace(/\.gguf$/, ''))) + (state.plan.ctx ? ' · ' + state.plan.ctx + ' ctx' : '') : '';
+      var selFile = state.sel && state.sel.indexOf('L:') === 0 ? state.sel.slice(2) : '';
+      var runFile = (i.server && i.server.running && i.server.file) ? i.server.file : '';
+      var switching = !!(selFile && runFile && selFile !== runFile);
+      note = state.plan && (state.plan.model || runFile || selFile) ? (switching ? 'Selected · <b>Will switch to ' + esc(selFile.replace(/\.gguf$/, '')) + '</b> on next message' : 'Ready · ' + (runFile ? '<b>Running ' + esc(String(runFile).replace(/\.gguf$/, '')) + '</b>' : 'Auto: ' + esc(String(selFile || state.plan.model || '').replace(/\.gguf$/, '')))) + (state.plan.ctx ? ' · ' + state.plan.ctx + ' ctx' : '') : '';
     } else if (i && !i.found.length) {
       note = 'llama.cpp is ready. Press <b>Download</b> above to get a model, or put a .gguf file in <code>' + esc(i.dirs[1]) + '</code>.';
     } else if ((state.mode === 'agent' || state.mode === 'special') && modelProfile(activeModelFile()).role === 'chat_only') {
@@ -697,7 +718,7 @@
       var licOk = isLicenseAccepted(m.id);
       var btn = '';
       if (instOk) {
-        btn = /^mmproj-/i.test(String(m.file || ''))
+        btn = /mmproj/i.test(String(m.file || ''))
           ? '<span class="ai-badge ok">Installed (auto-loads with Vision)</span> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete vision projector">Remove</button>'
           : '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete model file">Remove</button>';
       } else if (busy) {
@@ -791,10 +812,10 @@
       };
     });
     c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { dlg('Delete this model file from your computer?').then(function (yes) { if (!yes) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { logAct('Deleted model ' + b.dataset.rm); refreshInfo(); }); }); }; });
-    c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { $('aimodel').value = 'L:' + b.dataset.use; S.session = null; state.view = 'chat'; applyView(); S.toast('Model selected'); }; });
+    c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var v = 'L:' + b.dataset.use; state.sel = v; state.userPicked = true; if ($('aimodel')) $('aimodel').value = v; S.session = null; S.sessionModel = ''; state.view = 'chat'; applyView(); drawHead(); saveChat(); S.toast('Model selected: ' + b.dataset.use.replace(/\.gguf$/i, '')); }; });
   }
   function ensureServer() {
-    var sel = isAuto() && state.sel ? state.sel : $('aimodel').value;
+    var sel = (state.userPicked && state.sel) ? state.sel : (isAuto() && state.sel ? state.sel : $('aimodel').value);
     if (sel && sel.indexOf('L:') === 0) {
       var file = sel.slice(2);
       if (!state.info.binary) throw new Error('The AI engine (llama-server) is not installed in this copy of SPS Browser, so the downloaded model cannot run yet. Newer builds include it. Until then install it into ' + state.info.binaryPath + ', or choose "Other server" and run Ollama / LM Studio.');
@@ -888,13 +909,13 @@
           logAct('Timer finished: ' + (e.label || 'Timer'));
         }
         else if (e.type === 'tool') {
-          var _lbls = { search_web: 'Searching the web', web_search: 'Searching the web', fetch_url: 'Reading webpage', read_page: 'Reading current page', summarize_page: 'Summarizing active page', page_links: 'Inspecting page links', find_in_page: 'Finding text on page', open_url: 'Opening website', new_tab: 'Opening new tab', list_tabs: 'Inspecting open tabs', switch_tab: 'Switching tab', close_tab: 'Closing tab', reload_tab: 'Reloading tab', add_bookmark: 'Saving bookmark', remove_bookmark: 'Removing bookmark', save_note: 'Saving note', list_notes: 'Listing notes', clear_downloads: 'Clearing completed downloads', set_timer: 'Setting timer', cancel_timer: 'Cancelling timer', list_timers: 'Checking active timers', write_file: 'Writing file', read_file: 'Reading file', delete_file: 'Deleting file', list_dir: 'Listing sandbox files', find_files: 'Finding files', write_task_file: 'Writing temporary task file', read_task_file: 'Reading temporary task file', complete_task_item: 'Checking off task', delete_task_file: 'Deleting temporary task file', calc: 'Calculating', now: 'Checking current time', set_setting: 'Updating setting', get_setting: 'Checking setting', open_browser_page: 'Opening browser page', ask_user: 'Asking you a question' };
+          var _lbls = { take_screenshot: 'Capturing screen', ai_vision_click: 'Clicking visually', search_web: 'Searching the web', web_search: 'Searching the web', fetch_url: 'Reading webpage', read_page: 'Reading current page', summarize_page: 'Summarizing active page', page_links: 'Inspecting page links', find_in_page: 'Finding text on page', open_url: 'Opening website', new_tab: 'Opening new tab', list_tabs: 'Inspecting open tabs', switch_tab: 'Switching tab', close_tab: 'Closing tab', reload_tab: 'Reloading tab', add_bookmark: 'Saving bookmark', remove_bookmark: 'Removing bookmark', save_note: 'Saving note', list_notes: 'Listing notes', clear_downloads: 'Clearing completed downloads', set_timer: 'Setting timer', cancel_timer: 'Cancelling timer', list_timers: 'Checking active timers', write_file: 'Writing file', read_file: 'Reading file', delete_file: 'Deleting file', list_dir: 'Listing sandbox files', find_files: 'Finding files', write_task_file: 'Writing temporary task file', read_task_file: 'Reading temporary task file', complete_task_item: 'Checking off task', delete_task_file: 'Deleting temporary task file', calc: 'Calculating', now: 'Checking current time', set_setting: 'Updating setting', get_setting: 'Checking setting', open_browser_page: 'Opening browser page', ask_user: 'Asking you a question' };
           var _lbl = _lbls[e.name] || ('Running ' + String(e.name || 'tool').replace(/_/g, ' '));
           m.text = ''; if (!m.t0) m.t0 = Date.now();
           m.steps.push({ name: e.name, label: _lbl, status: 'running', args: JSON.stringify(e.args || {}).slice(0, 120) });
           logAct(_lbl + ' ' + JSON.stringify(e.args || {}).slice(0, 120));
         }
-        else if (e.type === 'toolResult') { var s = m.steps[m.steps.length - 1]; if (s) { s.status = e.status; s.text = e.text; } }
+        else if (e.type === 'toolResult') { var s = m.steps[m.steps.length - 1]; if (s) { s.status = e.status; s.text = e.text; if (e.image && /^data:image\//i.test(String(e.image))) s.image = String(e.image); } }
         else if (e.type === 'file') { var fObj = { path: e.path, bytes: e.bytes }; if (e.content != null) fObj.content = String(e.content); m.files.push(fObj); logAct('Created file ' + e.path); }
         else if (e.type === 'image') (m.images = m.images || []).push({ url: e.url, prompt: e.prompt });
         else if (e.type === 'answer') { m.think = e.think || m.think; m.text = e.text; }
@@ -1179,7 +1200,7 @@
     $('aidl').onclick = function () { state.view = 'models'; applyView(); };
     document.addEventListener('click', function (e) { var m = $('aimenu'); if (m && !e.target.closest('#aimenu')) m.style.display = 'none'; });
     drawChips();
-    $('aimodel').onchange = function () { state.sel = this.value; S.session = null; };
+    $('aimodel').onchange = function () { state.sel = this.value; state.userPicked = !!this.value; S.session = null; S.sessionModel = ''; drawHead(); saveChat(); };
     w.sps.send('storeGet', { key: 'ai_opts' }).then(function (v) { if (v && v.value) { opts = Object.assign({}, DEF, v.value); } SPSAI.setOptions(opts); drawChips(); }).catch(function () { });
     w.sps.send('storeGet', { key: 'ai_activity' }).then(function (v) { if (v && v.value && v.value.length) activity = v.value; }).catch(function () { });
     w.sps.send('storeGet', { key: 'ai_chats' }).then(function (v) {

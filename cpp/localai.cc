@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <cstdio>
 // Local AI sidebar, C++ side: runs the bundled llama-server on a random loopback port with an API key, lists .gguf models, gives the AI
 // its private file sandbox, fetches public web pages for it, keeps its memory, lists tabs.  The chat logic itself is ui/assets/ai.js.
 #include <map>
@@ -539,6 +541,168 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     o << "],\"download\":";
     if (primary) writeDl(*primary); else { ModelDl empty; writeDl(empty); }
     o << ",\"downloads\":[";
+namespace {
+struct GpuProbeInfo { std::string name; int vram_mb = 0; bool probed = false; };
+
+static std::string RunCaptureCmd(const std::string& cmd) {
+  std::string out;
+#ifdef _WIN32
+  FILE* pipe = _popen(cmd.c_str(), "r");
+#else
+  FILE* pipe = popen(cmd.c_str(), "r");
+#endif
+  if (!pipe) return out;
+  char buf[256];
+  while (fgets(buf, sizeof(buf), pipe) != nullptr) {
+    out.append(buf);
+    if (out.size() > 4096) break;
+  }
+#ifdef _WIN32
+  _pclose(pipe);
+#else
+  pclose(pipe);
+#endif
+  return out;
+}
+
+static std::string TrimAscii(std::string x) {
+  while (!x.empty() && (x.back() == '\r' || x.back() == '\n' || x.back() == ' ' || x.back() == '\t')) x.pop_back();
+  size_t i = 0;
+  while (i < x.size() && (x[i] == ' ' || x[i] == '\t' || x[i] == '\r' || x[i] == '\n')) ++i;
+  return x.substr(i);
+}
+
+static GpuProbeInfo ProbeGpuOnce(const std::string& data_dir, bool force_reprobe) {
+  static GpuProbeInfo cached;
+  if (cached.probed && !force_reprobe) return cached;
+  const std::string cache_path = data_dir + "/local_ai/hw_profile.json";
+  if (!force_reprobe) {
+    std::ifstream ifs(cache_path);
+    if (ifs.good()) {
+      std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+      auto gn_pos = content.find("\"gpuName\":\"");
+      auto vr_pos = content.find("\"vramMb\":");
+      if (gn_pos != std::string::npos && vr_pos != std::string::npos) {
+        size_t s0 = gn_pos + 11;
+        size_t s1 = content.find('"', s0);
+        if (s1 != std::string::npos) cached.name = content.substr(s0, s1 - s0);
+        cached.vram_mb = std::max(0, std::atoi(content.c_str() + vr_pos + 9));
+        cached.probed = true;
+        return cached;
+      }
+    }
+  }
+  GpuProbeInfo res;
+  // 1. Try nvidia-smi first (reports exact VRAM including >4 GB cards on Windows & Linux).
+  std::string nv = TrimAscii(RunCaptureCmd("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>"
+#ifdef _WIN32
+                                           "NUL"
+#else
+                                           "/dev/null"
+#endif
+                                           ));
+  if (!nv.empty()) {
+    size_t nl = nv.find('\n');
+    std::string line = (nl == std::string::npos) ? nv : nv.substr(0, nl);
+    size_t comma = line.rfind(',');
+    if (comma != std::string::npos) {
+      res.name = TrimAscii(line.substr(0, comma));
+      res.vram_mb = std::max(0, std::atoi(TrimAscii(line.substr(comma + 1)).c_str()));
+    }
+  }
+#ifdef _WIN32
+  // 2. Windows fallback: Win32_VideoController for AMD/Intel GPUs when nvidia-smi is unavailable.
+  if (res.name.empty()) {
+    std::string ps = TrimAscii(RunCaptureCmd("powershell -NoProfile -Command \"Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -Descending | Select-Object -First 1 | ForEach-Object { $_.Name + '|' + [math]::Round($_.AdapterRAM / 1MB) }\" 2>NUL"));
+    size_t bar = ps.rfind('|');
+    if (bar != std::string::npos) {
+      res.name = TrimAscii(ps.substr(0, bar));
+      res.vram_mb = std::max(0, std::atoi(TrimAscii(ps.substr(bar + 1)).c_str()));
+    }
+  }
+#elif defined(__APPLE__)
+  // 2. macOS: system_profiler reports Metal/Apple Silicon or discrete AMD/Intel GPUs.
+  if (res.name.empty()) {
+    std::string sp = TrimAscii(RunCaptureCmd("system_profiler SPDisplaysDataType 2>/dev/null | grep -E 'Chipset Model:|VRAM' | head -n 4"));
+    if (!sp.empty()) {
+      std::istringstream iss(sp);
+      std::string ln;
+      while (std::getline(iss, ln)) {
+        ln = TrimAscii(ln);
+        if (ln.find("Chipset Model:") == 0 && res.name.empty()) {
+          res.name = TrimAscii(ln.substr(14));
+        } else if (ln.find("VRAM") == 0) {
+          size_t col = ln.find(':');
+          if (col != std::string::npos) {
+            std::string val = TrimAscii(ln.substr(col + 1));
+            int num = std::atoi(val.c_str());
+            if (val.find("GB") != std::string::npos) num *= 1024;
+            res.vram_mb = std::max(res.vram_mb, num);
+          }
+        }
+      }
+    }
+    // Apple Silicon uses unified memory: share up to 60% of system RAM as safe Metal VRAM budget.
+    if (res.vram_mb <= 0 && (res.name.find("Apple") != std::string::npos || res.name.find("M1") != std::string::npos ||
+                             res.name.find("M2") != std::string::npos || res.name.find("M3") != std::string::npos ||
+                             res.name.find("M4") != std::string::npos)) {
+      res.vram_mb = std::max(0, platform::TotalRamMb() * 60 / 100);
+    }
+  }
+#else
+  // 2. Linux fallback: read AMD/Intel VRAM from sysfs and GPU name from lspci.
+  if (res.name.empty()) {
+    std::string lsg = TrimAscii(RunCaptureCmd("lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -n 1"));
+    if (!lsg.empty()) {
+      size_t col = lsg.find(": ");
+      res.name = (col != std::string::npos) ? TrimAscii(lsg.substr(col + 2)) : lsg;
+    }
+  }
+  if (res.vram_mb <= 0) {
+    for (int ci = 0; ci < 4; ++ci) {
+      std::string vf = "/sys/class/drm/card" + std::to_string(ci) + "/device/mem_info_vram_total";
+      std::ifstream vfs(vf);
+      if (vfs.good()) {
+        unsigned long long bytes = 0;
+        vfs >> bytes;
+        if (bytes > 0) {
+          res.vram_mb = std::max(res.vram_mb, static_cast<int>(bytes / (1024ULL * 1024ULL)));
+        }
+      }
+    }
+  }
+#endif
+  res.probed = true;
+  cached = res;
+  std::error_code ec;
+  fs::create_directories(data_dir + "/local_ai", ec);
+  std::ofstream ofs(cache_path);
+  if (ofs.good()) {
+    std::string safe_name = res.name;
+    for (char& ch : safe_name) if (ch == '"' || ch == '\\' || ch == '\n' || ch == '\r') ch = ' ';
+    ofs << "{\"gpuName\":\"" << safe_name << "\",\"vramMb\":" << res.vram_mb << "}";
+  }
+  return cached;
+}
+
+static std::string DetectServerBackend(const std::string& bin) {
+  if (bin.empty()) return "cpu";
+  std::string dir = fs::path(bin).parent_path().string();
+  std::error_code ec;
+#ifdef __APPLE__
+  return "metal";
+#else
+  for (const char* lib : {"ggml-cuda.dll", "cublas64_12.dll", "cublas64_11.dll", "libggml-cuda.so", "libcudart.so"}) {
+    if (fs::exists(dir + "/" + lib, ec)) return "cuda";
+  }
+  for (const char* lib : {"ggml-vulkan.dll", "libggml-vulkan.so"}) {
+    if (fs::exists(dir + "/" + lib, ec)) return "vulkan";
+  }
+  return "cpu";
+#endif
+}
+}  // namespace
+
     bool first_dl = true;
     for (auto& kv : g_dls) {
       if (!kv.second) continue;
@@ -736,7 +900,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     std::string use;
     int best = -1;
     for (auto& c : ai::Catalog()) {   // the best model that is already on the disk and fits
-      if (c.file.rfind("mmproj-", 0) == 0) continue;
+      if (c.file.find("mmproj") != std::string::npos) continue;
       bool inst = false;
       for (auto& d : mdirs) { std::error_code ec; if (fs::exists(d + "/" + c.file, ec)) inst = true; }
       if (!inst) continue;
@@ -748,7 +912,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       for (auto& d : mdirs) {
         std::error_code ec;
         for (auto& e : fs::directory_iterator(d, ec)) {
-          if (e.is_regular_file(ec) && e.path().extension() == ".gguf" && e.path().filename().string().rfind("mmproj-", 0) != 0 && e.file_size(ec) > 50ull * 1024 * 1024) {
+          if (e.is_regular_file(ec) && e.path().extension() == ".gguf" && e.path().filename().string().find("mmproj") == std::string::npos && e.file_size(ec) > 50ull * 1024 * 1024) {
             use = e.path().filename().string();
             break;
           }
@@ -758,14 +922,22 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     }
     int mb = 0;
     for (auto& c : ai::Catalog()) if (c.file == p.model) mb = c.ram_mb;
+    const bool reprobe = m->HasKey("reprobe") && m->GetType("reprobe") == VTYPE_BOOL && m->GetBool("reprobe");
+    const GpuProbeInfo gpu = ProbeGpuOnce(data_dir_, reprobe);
+    const std::string backend = DetectServerBackend(bin);
+    const ai::HwProfile hw = ai::TuneHardware(total, avail, cores, gpu.name, gpu.vram_mb, backend, pressure);
+    const int tuned_ctx = std::min(p.ctx, hw.ctx);
     return ok("{\"ramMb\":" + std::to_string(total) + ",\"availMb\":" + std::to_string(avail) + ",\"cores\":" + std::to_string(cores) + ",\"budgetMb\":" + std::to_string(p.budget_mb) +
-              ",\"ctx\":" + std::to_string(p.ctx) + ",\"threads\":" + std::to_string(p.threads) + ",\"model\":" + JsonEscape(p.model) + ",\"modelMb\":" + std::to_string(mb) +
-              ",\"use\":" + JsonEscape(use) + ",\"low\":" + Jb(p.low) + ",\"pressure\":" + Jb(pressure) + "}");
+              ",\"ctx\":" + std::to_string(tuned_ctx) + ",\"threads\":" + std::to_string(hw.threads) + ",\"model\":" + JsonEscape(p.model) + ",\"modelMb\":" + std::to_string(mb) +
+              ",\"use\":" + JsonEscape(use) + ",\"low\":" + Jb(p.low) + ",\"pressure\":" + Jb(pressure) +
+              ",\"gpuName\":" + JsonEscape(hw.gpu_name) + ",\"gpuVendor\":" + JsonEscape(hw.gpu_vendor) + ",\"vramMb\":" + std::to_string(hw.vram_mb) +
+              ",\"gpuLayers\":" + std::to_string(hw.gpu_layers) + ",\"batchSize\":" + std::to_string(hw.batch_size) +
+              ",\"tier\":" + JsonEscape(hw.tier) + ",\"backend\":" + JsonEscape(hw.backend) + ",\"hwReason\":" + JsonEscape(hw.reason) + "}");
   }
   if (cmd == "aiStart") {
     const std::string file = Str(m, "file");
     if (file.empty() || file.find_first_of("/\\") != std::string::npos || file.size() < 6 || file.substr(file.size() - 5) != ".gguf") return err("bad model name");
-    if (file.rfind("mmproj-", 0) == 0) return err("This is a vision projector (eyes) add-on. Start Qwen2.5-VL 3B or 7B Vision instead — it loads automatically.");
+    if (file.find("mmproj") != std::string::npos) return err("This is a vision projector (eyes) add-on. Start its matching Vision model instead — it loads automatically.");
     std::string path;
     for (auto& d : mdirs) if (platform::FileExists(d + "/" + file)) { path = d + "/" + file; break; }
     if (path.empty()) return err("model file not found in " + mdirs[0]);
@@ -780,12 +952,34 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     for (auto& c : ai::Catalog()) if (c.file == file) model_mb = c.ram_mb;
     const int avail_now = platform::AvailRamMb();
     const bool is_vl_model = (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos);
-    if (is_vl_model && req_ctx < 6144) req_ctx = 6144;  // Vision screenshots need ~3500-4500 tokens + prompt
+    // Downscaled vision screenshots (~1024px) need fewer tokens: keep 4096 on tight RAM, 5120 when plenty is free.
+    if (is_vl_model) {
+      const int vl_floor = (avail_now > 0 && avail_now < 7500) ? 4096 : 5120;
+      if (req_ctx < vl_floor) req_ctx = vl_floor;
+    }
     if (!is_vl_model && avail_now > 0 && model_mb > 0 && model_mb + req_ctx / 8 > avail_now * 85 / 100) {
       req_ctx = std::min(req_ctx, 2048);  // prevent RAM exhaustion / heavy swapping for text models
     }
-    for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, req_ctx, req_threads)) argv.push_back(a);
-    if (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos) {
+    const GpuProbeInfo gpu_s = ProbeGpuOnce(data_dir_, false);
+    const std::string backend_s = DetectServerBackend(bin);
+    CefRefPtr<CefDictionaryValue> ad_s = store_.Dict("ai");
+    const bool press_s = ad_s && ad_s->HasKey("pressure") && ad_s->GetType("pressure") == VTYPE_BOOL && ad_s->GetBool("pressure");
+    const ai::HwProfile hw_s = ai::TuneHardware(platform::TotalRamMb(), avail_now, platform::CpuCount(), gpu_s.name, gpu_s.vram_mb, backend_s, press_s);
+    if (req_threads <= 0) req_threads = hw_s.threads;
+    for (auto& a : ai::ServerArgs(path, g_server.port, g_server.key, req_ctx, req_threads, hw_s.gpu_layers, hw_s.batch_size)) argv.push_back(a);
+    if (file.find("UI-TARS") != std::string::npos || file.find("ui-tars") != std::string::npos) {
+      const bool is_tars_7b = (file.find("7B") != std::string::npos || file.find("7b") != std::string::npos);
+      const char* mm = is_tars_7b ? "UI-TARS-1.5-7B.mmproj-Q8_0.gguf" : "mmproj-UI-TARS-2B-SFT-f16.gguf";
+      for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); break; }
+    } else if (file.find("SmolVLM") != std::string::npos || file.find("smolvlm") != std::string::npos) {
+      static const char* kMmSmol[] = {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI.mmproj-f16.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI.mmproj-Q8_0.gguf"};
+      for (int mmi = 0; mmi < 3; ++mmi) {
+        const char* mm = kMmSmol[mmi];
+        bool found_mm = false;
+        for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
+        if (found_mm) break;
+      }
+    } else if (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos) {
       const bool is_7b_vl = (file.find("7B") != std::string::npos || file.find("7b") != std::string::npos);
       static const char* kMm7B[] = {"mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf", "mmproj-Qwen2.5-VL-7B-Instruct-f16.gguf"};
       static const char* kMm3B[] = {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"};

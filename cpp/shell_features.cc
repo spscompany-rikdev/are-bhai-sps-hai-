@@ -1218,7 +1218,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     if (!t || !b || !IsWebUrl(t->url)) return ok("{\"error\":\"Open a web page first.\"}");
     CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
     p->SetString("format", "jpeg");
-    p->SetInt("quality", 70);
+    p->SetInt("quality", 58);
     DevCall(t, "Page.captureScreenshot", p, [cb](bool good, const std::string& json) {
       CefRefPtr<CefValue> r = CefParseJSON(json, JSON_PARSER_RFC);
       if (!good || !r || r->GetType() != VTYPE_DICTIONARY || !r->GetDictionary()->HasKey("data")) { cb->Success("{\"error\":\"Could not capture viewport.\"}"); return; }

@@ -23,6 +23,11 @@ const std::vector<ModelInfo>& Catalog() {
       {"Phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini 3.8B", "Balanced CPU model, normal Chat only, about 2.3 GB RAM", 2400, {"chat"}},
       {"qwen2.5-coder-7b-instruct-q4_k_m.gguf", "Qwen2.5-Coder 7B", "Recommended default Agent for 16 GB RAM (best tool-calling reliability), about 5.2 GB RAM", 5200, {"agent", "special", "do_live"}},
       {"qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-Coder 3B", "Fast lightweight Agent fallback, about 3.6 GB RAM", 3900, {"agent", "special", "do_live"}},
+      {"UI-TARS-1.5-7B.mmproj-Q8_0.gguf", "UI-TARS 1.5 7B Eyes (mmproj)", "Required vision projector add-on so UI-TARS 1.5 7B can see screenshots", 900, {"vision_addon"}},
+      {"mmproj-UI-TARS-2B-SFT-f16.gguf", "UI-TARS 2B SFT Eyes (mmproj)", "Required vision projector add-on so UI-TARS 2B SFT can see screenshots", 900, {"vision_addon"}},
+      {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf", "SmolVLM2 2.2B GUI Agent (Q4_K_M)", "Fastest & lightest GUI vision agent (~1.11 GB + ~872 MB eyes, under 2.5 GB RAM)", 2000, {"agent", "special", "do_live", "vision"}},
+      {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q8_0.gguf", "SmolVLM2 2.2B GUI Agent (Q8_0)", "Higher-precision GUI vision agent (~1.93 GB + ~872 MB eyes)", 2800, {"agent", "special", "do_live", "vision"}},
+      {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "SmolVLM2 2.2B GUI Eyes (mmproj)", "Required vision projector add-on so SmolVLM2 2.2B can see screenshots (~872 MB)", 880, {"vision_addon"}},
       {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 3B Vision", "Local Vision brain (pair with Vision Eyes mmproj below to click x,y visually), about 2.6 GB RAM", 2600, {"agent", "special", "do_live", "vision"}},
       {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "Qwen2.5-VL 3B Eyes (mmproj)", "Required vision projector add-on so Qwen2.5-VL 3B can see screenshots (~850 MB)", 850, {"vision_addon"}},
       {"Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 7B Vision", "High-accuracy Vision + Agent (~6.1 GB RAM, slower on CPU than 3B)", 6100, {"agent", "special", "do_live", "vision"}},
@@ -32,18 +37,91 @@ const std::vector<ModelInfo>& Catalog() {
   return c;
 }
 
+int RecommendedThreads(int cores) {
+  if (cores <= 2) return 1;
+  if (cores <= 4) return cores - 1;  // e.g. 3 threads on 4-core i3: faster AI while leaving 1 thread for the browser UI
+  return std::min(8, std::max(3, cores / 2));
+}
+
+HwProfile TuneHardware(int total_mb, int avail_mb, int cores, const std::string& gpu_name, int vram_mb, const std::string& backend, bool pressure) {
+  HwProfile hp;
+  hp.gpu_name = gpu_name;
+  hp.vram_mb = std::max(0, vram_mb);
+  hp.ram_mb = std::max(0, total_mb);
+  hp.avail_mb = std::max(0, avail_mb);
+  hp.cores = std::max(1, cores);
+  hp.threads = RecommendedThreads(hp.cores);
+
+  const std::string gl = Lower(gpu_name);
+  if (Has(gl, "nvidia") || Has(gl, "geforce") || Has(gl, "rtx") || Has(gl, "gtx") || Has(gl, "quadro")) hp.gpu_vendor = "nvidia";
+  else if (Has(gl, "amd") || Has(gl, "radeon")) hp.gpu_vendor = "amd";
+  else if (Has(gl, "intel") || Has(gl, "uhd") || Has(gl, "iris") || Has(gl, "arc")) hp.gpu_vendor = "intel";
+  else if (Has(gl, "apple") || Has(gl, "m1") || Has(gl, "m2") || Has(gl, "m3") || Has(gl, "m4")) hp.gpu_vendor = "apple";
+  else hp.gpu_vendor = "none";
+
+  const std::string bl = Lower(backend);
+  hp.backend = (bl == "cuda" || bl == "vulkan" || bl == "metal") ? bl : "cpu";
+  const bool gpu_backend_active = (hp.backend != "cpu");
+
+  int budget = hp.ram_mb > 0 ? hp.ram_mb * 45 / 100 : 2500;
+  if (hp.avail_mb > 0) budget = std::min(budget, hp.avail_mb * 60 / 100);
+  if (pressure) budget = budget * 60 / 100;
+
+  if (pressure) {
+    hp.gpu_layers = 0;
+    hp.batch_size = 128;
+    hp.ctx = 2048;
+    hp.tier = "low_cpu";
+    hp.reason = "Memory pressure detected; running safely on CPU with smaller context and batch.";
+    return hp;
+  }
+
+  if (gpu_backend_active && hp.vram_mb >= 7500) {
+    hp.gpu_layers = 99;
+    hp.batch_size = 512;
+    hp.ctx = (hp.ram_mb >= 12288) ? 8192 : 4096;
+    hp.tier = "gpu_8gb_plus";
+    hp.reason = "High-VRAM GPU detected (" + std::to_string(hp.vram_mb) + " MB); full GPU offload enabled.";
+  } else if (gpu_backend_active && hp.vram_mb >= 3500) {
+    hp.gpu_layers = 20;
+    hp.batch_size = 512;
+    hp.ctx = (budget >= 3800) ? 4096 : 2048;
+    hp.tier = "gpu_4gb";
+    hp.reason = "Mid-VRAM GPU detected (" + std::to_string(hp.vram_mb) + " MB); partial GPU offload (20 layers).";
+  } else if (gpu_backend_active && hp.vram_mb >= 1500) {
+    hp.gpu_layers = 6;
+    hp.batch_size = 256;
+    hp.ctx = (budget >= 3800) ? 4096 : 2048;
+    hp.tier = "gpu_2gb";
+    hp.reason = "Entry GPU detected (" + std::to_string(hp.vram_mb) + " MB VRAM); safe partial offload (6 layers) to avoid out-of-memory.";
+  } else {
+    hp.gpu_layers = 0;
+    hp.batch_size = (hp.ram_mb > 0 && hp.ram_mb <= 8192) ? 128 : 256;
+    hp.ctx = (budget >= 7000 && hp.ram_mb > 18432) ? 8192 : (budget >= 3800 ? 4096 : 2048);
+    hp.tier = (hp.ram_mb > 0 && hp.ram_mb <= 8192) ? "low_cpu" : "mid_cpu";
+    if (hp.vram_mb >= 1500 && !gpu_backend_active) {
+      hp.reason = "GPU detected (" + std::to_string(hp.vram_mb) + " MB VRAM), using tuned CPU backend (" + std::to_string(hp.threads) + " threads). Install Vulkan/CUDA llama-server for GPU offload.";
+    } else {
+      hp.reason = "CPU-only tuned profile (" + std::to_string(hp.threads) + " threads, batch " + std::to_string(hp.batch_size) + ").";
+    }
+  }
+  return hp;
+}
+
 AutoPlan PlanAuto(int total_mb, int avail_mb, int cores, const std::string& mode, bool pressure) {
   AutoPlan p;
   int budget = total_mb > 0 ? total_mb * 45 / 100 : 2500;               // never more than 45% of the RAM for the AI
   if (avail_mb > 0) budget = std::min(budget, avail_mb * 60 / 100);      // and never more than 60% of what is free now
   if (pressure) budget = budget * 60 / 100;                              // the memory watchdog had to stop the engine before: go smaller
   p.budget_mb = budget;
-  p.ctx = budget >= 7000 ? 8192 : budget >= 3800 ? 4096 : 2048;
-  p.threads = cores <= 2 ? 1 : std::min(8, std::max(1, cores / 2));      // half of the processors: the browser itself keeps the rest
+  // Keep ctx capped at 4096 on <=18 GB RAM machines so the browser + AI stay responsive without swapping.
+  p.ctx = (budget >= 7000 && total_mb > 18432) ? 8192 : budget >= 3800 ? 4096 : 2048;
+  p.threads = RecommendedThreads(cores);
   std::vector<std::string> order;
   const bool tool_mode = (mode == "agent" || mode == "special" || mode == "do_live");
   if (tool_mode && p.ctx < 4096) p.ctx = 4096;  // enough room for compact page_snapshot + tool loop (single -np 1 slot)
-  if (mode == "do_live") order = {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "qwen2.5-coder-7b-instruct-q4_k_m.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
+  // Primary brain for do_live is Qwen2.5-Coder 7B (best tool-calling, web search & DOM reasoning on 16 GB RAM); Vision 3B stays as fallback.
+  if (mode == "do_live") order = {"qwen2.5-coder-7b-instruct-q4_k_m.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
   else if (tool_mode) order = {"qwen2.5-coder-7b-instruct-q4_k_m.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen3.5-9B-Coder.Q4_K_M.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
   if (mode == "think") order = {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf"};
   if (!tool_mode) order.push_back("Phi-3-mini-4k-instruct-Q4_K_M.gguf");
@@ -68,7 +146,12 @@ std::string ModelUrl(const std::string& file) {
       {"Qwen3.5-9B-Coder.Q4_K_M.gguf", "mradermacher/Qwen3.5-9B-Coder-GGUF"},
       {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf", "bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF"},
       {"UI-TARS-1.5-7B.Q4_K_M.gguf", "mradermacher/UI-TARS-1.5-7B-GGUF"},
+      {"UI-TARS-1.5-7B.mmproj-Q8_0.gguf", "mradermacher/UI-TARS-1.5-7B-GGUF"},
       {"UI-TARS-2B-SFT-Q4_K_M.gguf", "bartowski/UI-TARS-2B-SFT-GGUF"},
+      {"mmproj-UI-TARS-2B-SFT-f16.gguf", "bartowski/UI-TARS-2B-SFT-GGUF"},
+      {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
+      {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q8_0.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
+      {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
       {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF"},
       {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF"},
       {"Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf", "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF"},
@@ -81,6 +164,7 @@ std::string ModelUrl(const std::string& file) {
 std::vector<std::string> ModelRoles(const std::string& file) {
   const std::string f = Lower(file);
   if (Has(f, "deepseek") || Has(f, "r1-distill")) return {"think"};
+  if (Has(f, "smolvlm") || Has(f, "agentic-gui") || Has(f, "ui-tars")) return {"agent", "special", "do_live", "vision"};
   if (Has(f, "qwen2.5") || Has(f, "qwen2_5") || Has(f, "2.5b") || Has(f, "2_5b") || Has(f, "coder")) return {"agent", "special"};
   if (Has(f, "phi-3") || Has(f, "phi3") || Has(f, "phi-4") || Has(f, "phi")) return {"chat"};
   if (Has(f, "gemma")) return {"chat", "agent", "special"};
@@ -163,10 +247,13 @@ bool IsPublicHttpUrl(const std::string& url) {
   return true;
 }
 
-std::vector<std::string> ServerArgs(const std::string& model, int port, const std::string& key, int ctx, int threads) {
+std::vector<std::string> ServerArgs(const std::string& model, int port, const std::string& key, int ctx, int threads, int gpu_layers, int batch_size) {
   std::vector<std::string> a = {"--host", "127.0.0.1", "--port", std::to_string(port), "-m", model, "-c", std::to_string(std::max(512, std::min(ctx, 32768))),
                                 "--api-key", key, "--no-webui", "-np", "1"};
   if (threads > 0) { a.push_back("-t"); a.push_back(std::to_string(threads)); }
+  if (gpu_layers > 0) { a.push_back("-ngl"); a.push_back(std::to_string(gpu_layers)); }
+  const int safe_batch = std::max(64, std::min(batch_size > 0 ? batch_size : 256, 2048));
+  a.push_back("-b"); a.push_back(std::to_string(safe_batch));
   return a;
 }
 }  // namespace sps::ai
