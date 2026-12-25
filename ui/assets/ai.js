@@ -274,7 +274,13 @@
       if (!TOOLS[tName]) {
         if (/^(type|fill|input|enter|search|search_bar)$/i.test(tName) || (tArgs.value !== undefined && tArgs.target !== undefined)) tName = 'ai_type';
         else if (/^(click|tap|select|open_video|open_link)$/i.test(tName)) tName = 'ai_click';
-        else if (/^(scroll)$/i.test(tName)) tName = 'scroll_page';
+        else if (/^(scroll|scroll[\s_-]*(?:down|up|top|bottom)|page[\s_-]*(?:down|up))$/i.test(tName)) {
+        if (/up/i.test(tName)) tArgs.direction = 'up';
+        else if (/top/i.test(tName)) tArgs.direction = 'top';
+        else if (/bottom/i.test(tName)) tArgs.direction = 'bottom';
+        else if (/down/i.test(tName) || !/^(up|down|top|bottom)$/i.test(String(tArgs.direction || ''))) tArgs.direction = 'down';
+        tName = 'scroll_page';
+      }
         else if (/^(hover)$/i.test(tName)) tName = 'ai_hover';
         else if (/^(press|key|press_key)$/i.test(tName)) tName = 'ai_press_key';
       else if (/^(final[\s_-]*answer|success|done|complete|completed|finish|finished)$/i.test(tName)) tName = 'finish_task';
@@ -292,7 +298,13 @@
     if (!TOOLS[tName]) {
       if (/^(type|fill|input|enter|search|search_bar)$/i.test(tName) || (tArgs.value !== undefined && tArgs.target !== undefined)) tName = 'ai_type';
       else if (/^(click|tap|select|open_video|open_link)$/i.test(tName)) tName = 'ai_click';
-      else if (/^(scroll)$/i.test(tName)) tName = 'scroll_page';
+      else if (/^(scroll|scroll[\s_-]*(?:down|up|top|bottom)|page[\s_-]*(?:down|up))$/i.test(tName)) {
+        if (/up/i.test(tName)) tArgs.direction = 'up';
+        else if (/top/i.test(tName)) tArgs.direction = 'top';
+        else if (/bottom/i.test(tName)) tArgs.direction = 'bottom';
+        else if (/down/i.test(tName) || !/^(up|down|top|bottom)$/i.test(String(tArgs.direction || ''))) tArgs.direction = 'down';
+        tName = 'scroll_page';
+      }
       else if (/^(hover)$/i.test(tName)) tName = 'ai_hover';
       else if (/^(press|key|press_key)$/i.test(tName)) tName = 'ai_press_key';
       else if (/^(final[\s_-]*answer|success|done|complete|completed|finish|finished)$/i.test(tName)) tName = 'finish_task';
