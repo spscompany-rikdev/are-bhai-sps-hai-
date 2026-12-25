@@ -489,14 +489,21 @@
       }).catch(function () {});
     }, 1200);
   }
-  function startEngineInstall() {
-    return w.sps.send('aiInstallEngine').then(function (r) {
-      if (r && r.error) { S.toast(r.error); throw new Error(r.error); }
-      if (r && r.already) { refreshInfo(); return r; }
-      S.toast('Installing llama.cpp…');
-      logAct('Started installing llama.cpp');
-      refreshInfo(pollInst);
-      return r;
+  function startEngineInstall(force) {
+    var go = function () {
+      return w.sps.send('aiInstallEngine', { force: !!force }).then(function (r) {
+        if (r && r.error) { S.toast(r.error); throw new Error(r.error); }
+        if (r && r.already) { refreshInfo(); return r; }
+        S.toast(force ? 'Updating llama.cpp…' : 'Installing llama.cpp…');
+        logAct(force ? 'Started updating llama.cpp' : 'Started installing llama.cpp');
+        refreshInfo(pollInst);
+        return r;
+      });
+    };
+    if (!force) return go();
+    return dlg('Update llama-server to the latest official llama.cpp release for your OS (Windows / Linux / macOS)? Any running local model will stop briefly during the update.').then(function (yes) {
+      if (!yes) return { cancelled: true };
+      return go();
     });
   }
   /* this copy has no AI engine: offer to fetch it (official llama.cpp build from GitHub), then go on */
@@ -541,7 +548,7 @@
     $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var prevMode = state.mode; state.mode = b.dataset.m; if (prevMode !== state.mode) { state.userPicked = false; } if (state.mode !== 'do_live') { if (prevMode === 'do_live' || isVl37(String(state.sel || '').replace(/^L:/, ''))) state.sel = ''; if (w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error && p.model && !state.userPicked) { state.plan = p; state.sel = 'L:' + p.model; } drawHead(); }); } catch (eA) {} } } drawHead(); saveChat(); }; });
     $('aidesc').textContent = mi[state.mode].desc;
     var isDoLive = (state.mode === 'do_live');
-    var isVl37 = function (file) { return /(qwen2\.5-vl|qwen3-?vl|smolvlm|agentic-gui|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(String(file || '')) && !/mmproj/i.test(String(file || '')); };
+    var isVl37 = function (file) { var s = String(file || ''); return /(qwen2\.5-vl|qwen3-?vl|qwen3\.5-(?:4|9)b(?!.*coder)|smolvlm|agentic-gui|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(s) && !/mmproj/i.test(s); };
     var isDoLiveModel = function (file) { var s = String(file || ''); return !/mmproj/i.test(s) && (isVl37(s) || /(qwen2\.5-coder|qwen3\.5.*coder)/i.test(s)); };
     var optsHtml = '', want = state.sel;
     if (i) {
@@ -700,11 +707,14 @@
     var i = state.info, c = $('aitools'); if (!c) return;
     if (!i) { c.innerHTML = '<div class="mut">Loading…</div>'; return; }
     var dMap = dlMapOf(i), inst = i.install || {};
-    var engBox = '<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">1. AI Engine (llama.cpp)</b>' +
-      (i.binary ? '<span style="color:#157f3b;font-weight:600;font-size:12px">Installed ✓</span>' :
-        (inst.active ? '<span class="mut" style="font-size:12px">Installing…</span>' : '<button class="primary" id="aimodinst">Install llama.cpp</button>')) +
-      '</div>' + (inst.active ? '<div class="mut" style="margin-top:4px;font-size:12px">' + esc(inst.log || 'Downloading…') + '</div>' : '') +
-      (!i.binary && inst.error && !inst.active ? '<div style="color:#d33;margin-top:4px;font-size:12px">' + esc(inst.error) + '</div>' : '') + '</div>';
+    var engBox = '<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="flex:1">1. AI Engine (llama.cpp)</b>' +
+      (inst.active ? '<span class="mut" style="font-size:12px">' + (i.binary ? 'Updating…' : 'Installing…') + '</span>' :
+        (i.binary ? '<span style="color:#157f3b;font-weight:600;font-size:12px">Installed ✓</span><button class="ghost" id="aiengupd" type="button">Update llama-server</button>' :
+          '<button class="primary" id="aimodinst" type="button">Install llama.cpp</button>')) +
+      '</div>' +
+      (i.binary && i.binaryPath ? '<div class="mut" style="margin-top:4px;font-size:11px;word-break:break-all"><code>' + esc(i.binaryPath) + '</code></div>' : '') +
+      (inst.active ? '<div class="mut" style="margin-top:4px;font-size:12px">' + esc(inst.log || 'Downloading…') + '</div>' : '') +
+      (inst.error && !inst.active ? '<div style="color:#d33;margin-top:4px;font-size:12px">' + esc(inst.error) + '</div>' : '') + '</div>';
     var safetyBox = '<div class="card" style="margin-bottom:8px;background:var(--acc-soft,var(--card));border-color:var(--line);color:var(--fg);font-size:12px">' +
       '<b>Safe Do Live Guardrails</b> — All SPS AI models run locally with human confirmation for destructive actions, instant <b>Stop / Esc</b> emergency halt, and no unaudited OS wrappers. For full desktop control, use a non-Admin Windows account.</div>';
     var installedByFile = {};
@@ -763,7 +773,8 @@
       '</div></div>';
     c.innerHTML = engBox + dirBox + safetyBox + '<div style="font-weight:600;font-size:12.5px;margin:8px 0 4px">2. SPS AI Models (Hugging Face)</div>' + cards +
       '<div class="mut" style="margin-top:6px;font-size:11.5px">Models are downloaded from official Hugging Face repos and saved in <code>' + esc(activeDir) + '</code>. You can download multiple models at the same time.</div>';
-    var mi = $('aimodinst'); if (mi) mi.onclick = function () { startEngineInstall(); };
+    var mi = $('aimodinst'); if (mi) mi.onclick = function () { startEngineInstall(false); };
+    var mu = $('aiengupd'); if (mu) mu.onclick = function () { startEngineInstall(true); };
     var mo = $('aimodopen'); if (mo) mo.onclick = function () { w.sps.send('aiOpenModelsFolder'); };
     var mc = $('aimodchg'), mf = $('aimoddirform'), mIn = $('aimoddirin'), mSv = $('aimoddirsave'), mCn = $('aimoddirx'), mRs = $('aimodrst');
     if (mc && mf) mc.onclick = function () { mf.style.display = 'flex'; if (mIn) { mIn.focus(); mIn.select(); } };

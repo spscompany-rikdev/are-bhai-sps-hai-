@@ -8,7 +8,16 @@ static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++fails; } } while (0)
 using namespace sps::ai;
 int main() {
-  CHECK(Catalog().size() == 19);
+  CHECK(Catalog().size() == 25);
+  CHECK(ModelUrl("Qwen3.5-4B-Q4_K_M.gguf").find("unsloth/Qwen3.5-4B-GGUF") != std::string::npos);
+  CHECK(ModelUrl("mmproj-Qwen3.5-4B-BF16.gguf").find("unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-BF16.gguf") != std::string::npos);
+  CHECK(ModelUrl("Qwen3.5-9B-Q4_K_M.gguf").find("unsloth/Qwen3.5-9B-GGUF") != std::string::npos);
+  CHECK(ModelUrl("mmproj-Qwen3.5-9B-BF16.gguf").find("unsloth/Qwen3.5-9B-GGUF/resolve/main/mmproj-BF16.gguf") != std::string::npos);
+  CHECK(ModelUrl("Qwen3VL-4B-Instruct-Q4_K_M.gguf").find("Qwen/Qwen3-VL-4B-Instruct-GGUF") != std::string::npos);
+  CHECK(ModelUrl("mmproj-Qwen3VL-4B-Instruct-F16.gguf").find("Qwen/Qwen3-VL-4B-Instruct-GGUF") != std::string::npos);
+  CHECK(ModelRoles("Qwen3.5-4B-Q4_K_M.gguf").size() == 4);
+  CHECK(ModelRoles("Qwen3.5-9B-Q4_K_M.gguf").size() == 4);
+  CHECK(ModelRoles("Qwen3VL-4B-Instruct-Q4_K_M.gguf").size() == 4);
   CHECK(ModelUrl("Qwen3VL-2B-Instruct-Q4_K_M.gguf").find("Qwen/Qwen3-VL-2B-Instruct-GGUF") != std::string::npos);
   CHECK(ModelUrl("mmproj-Qwen3VL-2B-Instruct-F16.gguf").find("Qwen/Qwen3-VL-2B-Instruct-GGUF") != std::string::npos);
   CHECK(ModelRoles("Qwen3VL-2B-Instruct-Q4_K_M.gguf").size() == 4);

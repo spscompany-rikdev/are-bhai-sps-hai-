@@ -641,9 +641,10 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
 #else
   const char* kExe = "";
 #endif
-  // next to the program (installers and the CI bundle) or, when that folder cannot be written, in the user's data folder
-  std::string bin = exe_dir_ + "/local_ai/bin/llama-server" + kExe;
-  if (!platform::FileExists(bin) && platform::FileExists(data_dir_ + "/local_ai/bin/llama-server" + kExe)) bin = data_dir_ + "/local_ai/bin/llama-server" + kExe;
+  // Prefer user-updated copy in data_dir_ (Windows/Linux/macOS); otherwise use the copy bundled next to the program
+  const std::string data_bin = data_dir_ + "/local_ai/bin/llama-server" + kExe;
+  const std::string exe_bin = exe_dir_ + "/local_ai/bin/llama-server" + kExe;
+  std::string bin = platform::FileExists(data_bin) ? data_bin : exe_bin;
   const std::string default_mdir = data_dir_ + "/local_ai/models";
   std::string active_mdir = default_mdir;
   {
@@ -757,9 +758,11 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     if (it != g_http.end()) { CefRefPtr<CefURLRequest> r = it->second; g_http.erase(it); if (r) r->Cancel(); }
     return ok("{}");
   }
-  if (cmd == "aiInstallEngine") {   // fetches llama-server (the official llama.cpp release from GitHub) when this copy does not have it
-    if (platform::FileExists(bin)) return ok("{\"ok\":true,\"already\":true,\"binary\":true}");
+  if (cmd == "aiInstallEngine") {   // fetches or updates llama-server (official llama.cpp release from GitHub) for Windows, Linux, and macOS
+    const bool force_update = m->HasKey("force") && m->GetType("force") == VTYPE_BOOL && m->GetBool("force");
+    if (!force_update && platform::FileExists(bin)) return ok("{\"ok\":true,\"already\":true,\"binary\":true}");
     if (g_install.Alive()) return ok("{\"ok\":true,\"alreadyRunning\":true}");
+    if (force_update) g_server.Reset();
     std::error_code e1;
     const std::string dest = data_dir_ + "/local_ai";
     fs::create_directories(dest + "/bin", e1);
@@ -805,8 +808,8 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       "  }\r\n"
       "}\r\n"
       "if(-not $url){\r\n"
-      "  $name=if($arm){'llama-b12328-bin-win-cpu-arm64.zip'}else{'llama-b12328-bin-win-cpu-x64.zip'}\r\n"
-      "  $url='https://github.com/ggml-org/llama.cpp/releases/download/b12328/' + $name\r\n"
+      "  $name=if($arm){'llama-b13584-bin-win-cpu-arm64.zip'}else{'llama-b13584-bin-win-cpu-x64.zip'}\r\n"
+      "  $url='https://github.com/ggml-org/llama.cpp/releases/download/b13584/' + $name\r\n"
       "  Write-Output ('Using verified release fallback: ' + $name)\r\n"
       "}\r\n"
       "Write-Output ('Downloading ' + $name + '...')\r\n"
@@ -819,6 +822,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       "if(-not $f){ $f=Get-ChildItem -Recurse $xdir -Filter server.exe | Select-Object -First 1 }\r\n"
       "if(-not $f){ throw 'llama-server.exe was not found in the downloaded archive.' }\r\n"
       "Write-Output 'Installing llama-server and runtime libraries...'\r\n"
+      "try { Stop-Process -Name llama-server -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 400 } catch {}\r\n"
       "$binDir=Join-Path $dest 'bin'; New-Item -ItemType Directory -Force $binDir | Out-Null\r\n"
       "Copy-Item -Force -Recurse (Join-Path $f.Directory.FullName '*') $binDir\r\n"
       "if($f.Name -ne 'llama-server.exe'){ Copy-Item -Force $f.FullName (Join-Path $binDir 'llama-server.exe') }\r\n"
@@ -884,7 +888,9 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       "  *) tar xzf \"$t/pkg\" -C \"$t/x\" ;;\n"
       "esac\n"
       "f=$(find \"$t/x\" -name llama-server -type f | head -1); [ -n \"$f\" ] || { echo 'llama-server is not in that download.'; exit 1; }\n"
+      "pkill -f 'local_ai/bin/llama-server' >/dev/null 2>&1 || true; sleep 0.3\n"
       "mkdir -p \"$dest/bin\"; cp -R \"$(dirname \"$f\")\"/. \"$dest/bin/\"; chmod +x \"$dest/bin/llama-server\"\n"
+      "if [ \"$os\" = Darwin ]; then xattr -dr com.apple.quarantine \"$dest/bin\" >/dev/null 2>&1 || true; fi\n"
       "[ -s \"$dest/bin/llama-server\" ] || { echo 'llama-server verification failed.'; exit 1; }\n"
       "echo 'llama.cpp installed and verified.'\n";
     const std::string sf = dest + "/install_engine.sh";
@@ -984,6 +990,30 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       static const char* kMmSmol[] = {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI.mmproj-f16.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI.mmproj-Q8_0.gguf"};
       for (int mmi = 0; mmi < 3; ++mmi) {
         const char* mm = kMmSmol[mmi];
+        bool found_mm = false;
+        for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
+        if (found_mm) break;
+      }
+    } else if (file.find("Qwen3.5-4B") != std::string::npos || file.find("qwen3.5-4b") != std::string::npos) {
+      static const char* kMmQ35_4[] = {"mmproj-Qwen3.5-4B-BF16.gguf", "mmproj-BF16.gguf"};
+      for (int mmi = 0; mmi < 2; ++mmi) {
+        const char* mm = kMmQ35_4[mmi];
+        bool found_mm = false;
+        for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
+        if (found_mm) break;
+      }
+    } else if ((file.find("Qwen3.5-9B") != std::string::npos || file.find("qwen3.5-9b") != std::string::npos) && file.find("Coder") == std::string::npos && file.find("coder") == std::string::npos) {
+      static const char* kMmQ35_9[] = {"mmproj-Qwen3.5-9B-BF16.gguf", "mmproj-BF16.gguf"};
+      for (int mmi = 0; mmi < 2; ++mmi) {
+        const char* mm = kMmQ35_9[mmi];
+        bool found_mm = false;
+        for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
+        if (found_mm) break;
+      }
+    } else if (file.find("Qwen3VL-4B") != std::string::npos || file.find("qwen3vl-4b") != std::string::npos || file.find("Qwen3-VL-4B") != std::string::npos || file.find("qwen3-vl-4b") != std::string::npos) {
+      static const char* kMmQ3_4[] = {"mmproj-Qwen3VL-4B-Instruct-F16.gguf", "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"};
+      for (int mmi = 0; mmi < 2; ++mmi) {
+        const char* mm = kMmQ3_4[mmi];
         bool found_mm = false;
         for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
         if (found_mm) break;
