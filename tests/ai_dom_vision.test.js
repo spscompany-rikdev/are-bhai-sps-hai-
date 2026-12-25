@@ -132,7 +132,8 @@ check('ai_panel.js Do Live dropdown includes Qwen2.5-Coder alongside 3B and 7B V
 check('ai_panel.js respects manual model switching (userPicked prevents autoPrepare overwrite)', () => {
   const panelSrc = fs.readFileSync(path.join(__dirname, '..', 'ui', 'assets', 'ai_panel.js'), 'utf8');
   assert.ok(panelSrc.includes('state.userPicked'));
-  assert.ok(panelSrc.includes('if (state.userPicked && curInstalled)'));
+  assert.ok(panelSrc.includes('if (!opts.auto && state.userPicked && curInstalled)'));
+  assert.ok(panelSrc.includes("$('aimodel').disabled = isAuto();"));
   assert.ok(panelSrc.includes('Will switch to '));
   assert.ok(panelSrc.includes("S.sessionModel = ''"));
 });

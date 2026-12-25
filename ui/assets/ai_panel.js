@@ -212,7 +212,7 @@
       '<button class="ghost" id="aio_reset">Reset to defaults</button> <button class="ghost" id="aio_reload" title="Restart the local model with the new context size">Apply &amp; reload model</button></div>';
   }
   function bindSettings() {
-    var ab = $('aio_auto'); if (ab) ab.onchange = function () { opts.auto = ab.checked; saveOpts(); S.session = null; drawPane(); drawHead(); };
+    var ab = $('aio_auto'); if (ab) ab.onchange = function () { opts.auto = ab.checked; if (opts.auto) { state.userPicked = false; state.sel = ''; } saveOpts(); S.session = null; drawPane(); drawHead(); };
     showAutoBox();
     var bind = function (id, fn) { var e = $(id); if (e) e.onchange = function () { fn(e); saveOpts(); }; };
     bind('aio_ctx', function (e) { opts.ctx = +e.value; }); bind('aio_turns', function (e) { opts.turns = Math.max(1, Math.min(40, +e.value || 12)); });
@@ -438,7 +438,7 @@
       // Respect the model the user explicitly picked in the dropdown (or 'Use' button) as long as it is still installed (or External 'X').
       var curSel = String(state.sel || ($('aimodel') && $('aimodel').value) || '');
       var curInstalled = curSel === 'X' || (curSel.indexOf('L:') === 0 && (state.info.found || []).some(function (f) { return 'L:' + f.file === curSel; }));
-      if (state.userPicked && curInstalled) { state.sel = curSel; drawHead(); return; }
+      if (!opts.auto && state.userPicked && curInstalled) { state.sel = curSel; drawHead(); return; }
       if (p.use) { state.sel = 'L:' + p.use; drawHead(); return; }
       return dlg('SPS AI needs a model to run on this computer. The best one for it is "' + p.model.replace(/\.gguf$/, '') + '" (uses about ' + fmtMB(p.modelMb * 1048576) + ' of memory). Download it now? It is fetched once from Hugging Face.').then(function (yes) {
         if (!yes) throw new Error('No model yet. Say yes to the download when you are ready, or put a .gguf file in the models folder.');
@@ -574,8 +574,8 @@
       else if (!list.length) optsHtml += '<option value="">No Do Live model installed (download SmolVLM2 2.2B, UI-TARS, Qwen2.5-VL, or Coder 7B)</option>';
     }
     $('aimodel').innerHTML = optsHtml;
-    $('aimodel').disabled = false;
-    $('aimodel').title = isDoLive ? 'Select Qwen2.5-Coder 7B (web search, DOM & tool tasks) or a Vision model (screenshots) for Do Live' : 'Select any installed local model for this mode';
+    $('aimodel').disabled = isAuto();
+    $('aimodel').title = isAuto() ? 'Automatic setup is ON — turn it off in Settings to pick a model manually' : (isDoLive ? 'Select Qwen2.5-Coder 7B (web search, DOM & tool tasks) or a Vision model (screenshots) for Do Live' : 'Select any installed local model for this mode');
     $('aimodel').parentNode.style.display = '';
     var note = '';
     var inst = (i && i.install) || {};
@@ -720,7 +720,7 @@
       if (instOk) {
         btn = /mmproj/i.test(String(m.file || ''))
           ? '<span class="ai-badge ok">Installed (auto-loads with Vision)</span> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete vision projector">Remove</button>'
-          : '<button class="ghost" data-use="' + esc(m.file) + '">Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete model file">Remove</button>';
+          : '<button class="ghost" data-use="' + esc(m.file) + '"' + (isAuto() ? ' disabled title="Turn off Set everything up automatically in Settings to pick manually"' : '') + '>Use</button> <button class="ghost" data-rm="' + esc(m.file) + '" title="Delete model file">Remove</button>';
       } else if (busy) {
         btn = '<button class="ghost" data-cancel="' + esc(m.file) + '">Cancel</button>';
       } else if (!m.external) {
@@ -849,7 +849,7 @@
       };
     });
     c.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { dlg('Delete this model file from your computer?').then(function (yes) { if (!yes) return; w.sps.send('aiDeleteModel', { file: b.dataset.rm }).then(function () { logAct('Deleted model ' + b.dataset.rm); refreshInfo(); }); }); }; });
-    c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var v = 'L:' + b.dataset.use; state.sel = v; state.userPicked = true; if ($('aimodel')) $('aimodel').value = v; S.session = null; S.sessionModel = ''; state.view = 'chat'; applyView(); drawHead(); saveChat(); S.toast('Model selected: ' + b.dataset.use.replace(/\.gguf$/i, '')); }; });
+    c.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { if (isAuto()) { S.toast('Turn off Automatic setup in Settings to pick a model manually'); return; } var v = 'L:' + b.dataset.use; state.sel = v; state.userPicked = true; if ($('aimodel')) $('aimodel').value = v; S.session = null; S.sessionModel = ''; state.view = 'chat'; applyView(); drawHead(); saveChat(); S.toast('Model selected: ' + b.dataset.use.replace(/\.gguf$/i, '')); }; });
   }
   function ensureServer() {
     var sel = (state.userPicked && state.sel) ? state.sel : (isAuto() && state.sel ? state.sel : $('aimodel').value);
