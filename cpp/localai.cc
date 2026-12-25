@@ -988,6 +988,14 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
         for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
         if (found_mm) break;
       }
+    } else if (file.find("Qwen3VL") != std::string::npos || file.find("qwen3vl") != std::string::npos || file.find("Qwen3-VL") != std::string::npos || file.find("qwen3-vl") != std::string::npos) {
+      static const char* kMmQ3[] = {"mmproj-Qwen3VL-2B-Instruct-F16.gguf", "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf"};
+      for (int mmi = 0; mmi < 2; ++mmi) {
+        const char* mm = kMmQ3[mmi];
+        bool found_mm = false;
+        for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
+        if (found_mm) break;
+      }
     } else if (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos) {
       const bool is_7b_vl = (file.find("7B") != std::string::npos || file.find("7b") != std::string::npos);
       static const char* kMm7B[] = {"mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf", "mmproj-Qwen2.5-VL-7B-Instruct-f16.gguf"};

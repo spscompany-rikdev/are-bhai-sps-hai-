@@ -541,7 +541,7 @@
     $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var prevMode = state.mode; state.mode = b.dataset.m; if (prevMode !== state.mode) { state.userPicked = false; } if (state.mode !== 'do_live') { if (prevMode === 'do_live' || isVl37(String(state.sel || '').replace(/^L:/, ''))) state.sel = ''; if (w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error && p.model && !state.userPicked) { state.plan = p; state.sel = 'L:' + p.model; } drawHead(); }); } catch (eA) {} } } drawHead(); saveChat(); }; });
     $('aidesc').textContent = mi[state.mode].desc;
     var isDoLive = (state.mode === 'do_live');
-    var isVl37 = function (file) { return /(qwen2\.5-vl|smolvlm|agentic-gui|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(String(file || '')) && !/mmproj/i.test(String(file || '')); };
+    var isVl37 = function (file) { return /(qwen2\.5-vl|qwen3-?vl|smolvlm|agentic-gui|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(String(file || '')) && !/mmproj/i.test(String(file || '')); };
     var isDoLiveModel = function (file) { var s = String(file || ''); return !/mmproj/i.test(s) && (isVl37(s) || /(qwen2\.5-coder|qwen3\.5.*coder)/i.test(s)); };
     var optsHtml = '', want = state.sel;
     if (i) {
@@ -571,7 +571,7 @@
         }
       }
       if (!isDoLive) optsHtml += '<option value="X"' + (want === 'X' ? ' selected' : '') + '>Other server: ' + esc(i.url) + (i.model ? ' · ' + esc(i.model) : '') + '</option>';
-      else if (!list.length) optsHtml += '<option value="">No Do Live model installed (download SmolVLM2 2.2B, UI-TARS, Qwen2.5-VL, or Coder 7B)</option>';
+      else if (!list.length) optsHtml += '<option value="">No Do Live model installed (download Qwen3-VL 2B, SmolVLM2 2.2B, UI-TARS, Qwen2.5-VL, or Coder 7B)</option>';
     }
     $('aimodel').innerHTML = optsHtml;
     $('aimodel').disabled = isAuto();

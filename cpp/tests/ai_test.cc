@@ -8,7 +8,10 @@ static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++fails; } } while (0)
 using namespace sps::ai;
 int main() {
-  CHECK(Catalog().size() == 17);
+  CHECK(Catalog().size() == 19);
+  CHECK(ModelUrl("Qwen3VL-2B-Instruct-Q4_K_M.gguf").find("Qwen/Qwen3-VL-2B-Instruct-GGUF") != std::string::npos);
+  CHECK(ModelUrl("mmproj-Qwen3VL-2B-Instruct-F16.gguf").find("Qwen/Qwen3-VL-2B-Instruct-GGUF") != std::string::npos);
+  CHECK(ModelRoles("Qwen3VL-2B-Instruct-Q4_K_M.gguf").size() == 4);
   CHECK(ModelUrl("UI-TARS-1.5-7B.mmproj-Q8_0.gguf").find("mradermacher/UI-TARS-1.5-7B-GGUF") != std::string::npos);
   CHECK(ModelUrl("mmproj-UI-TARS-2B-SFT-f16.gguf").find("bartowski/UI-TARS-2B-SFT-GGUF") != std::string::npos);
   CHECK(ModelUrl("SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf").find("ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF") != std::string::npos);

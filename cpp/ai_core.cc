@@ -28,6 +28,8 @@ const std::vector<ModelInfo>& Catalog() {
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf", "SmolVLM2 2.2B GUI Agent (Q4_K_M)", "Fastest & lightest GUI vision agent (~1.11 GB + ~872 MB eyes, under 2.5 GB RAM)", 2000, {"agent", "special", "do_live", "vision"}},
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q8_0.gguf", "SmolVLM2 2.2B GUI Agent (Q8_0)", "Higher-precision GUI vision agent (~1.93 GB + ~872 MB eyes)", 2800, {"agent", "special", "do_live", "vision"}},
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "SmolVLM2 2.2B GUI Eyes (mmproj)", "Required vision projector add-on so SmolVLM2 2.2B can see screenshots (~872 MB)", 880, {"vision_addon"}},
+      {"Qwen3VL-2B-Instruct-Q4_K_M.gguf", "Qwen3-VL 2B Instruct (Q4_K_M)", "Fast 2B vision agent like OpenSky (~1.11 GB + ~819 MB eyes, ~1.93 GB total)", 1900, {"agent", "special", "do_live", "vision"}},
+      {"mmproj-Qwen3VL-2B-Instruct-F16.gguf", "Qwen3-VL 2B Eyes (mmproj)", "Required vision projector add-on so Qwen3-VL 2B can see screenshots (~819 MB)", 820, {"vision_addon"}},
       {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 3B Vision", "Local Vision brain (pair with Vision Eyes mmproj below to click x,y visually), about 2.6 GB RAM", 2600, {"agent", "special", "do_live", "vision"}},
       {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "Qwen2.5-VL 3B Eyes (mmproj)", "Required vision projector add-on so Qwen2.5-VL 3B can see screenshots (~850 MB)", 850, {"vision_addon"}},
       {"Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 7B Vision", "High-accuracy Vision + Agent (~6.1 GB RAM, slower on CPU than 3B)", 6100, {"agent", "special", "do_live", "vision"}},
@@ -121,7 +123,7 @@ AutoPlan PlanAuto(int total_mb, int avail_mb, int cores, const std::string& mode
   const bool tool_mode = (mode == "agent" || mode == "special" || mode == "do_live");
   if (tool_mode && p.ctx < 4096) p.ctx = 4096;  // enough room for compact page_snapshot + tool loop (single -np 1 slot)
   // Primary brain for do_live is Qwen2.5-Coder 7B (best tool-calling, web search & DOM reasoning on 16 GB RAM); Vision 3B stays as fallback.
-  if (mode == "do_live") order = {"qwen2.5-coder-7b-instruct-q4_k_m.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
+  if (mode == "do_live") order = {"qwen2.5-coder-7b-instruct-q4_k_m.gguf", "Qwen3VL-2B-Instruct-Q4_K_M.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
   else if (tool_mode) order = {"qwen2.5-coder-7b-instruct-q4_k_m.gguf", "qwen2.5-coder-3b-instruct-q8_0.gguf", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen3.5-9B-Coder.Q4_K_M.gguf", "gemma-2-2b-it-Q4_K_M.gguf"};
   if (mode == "think") order = {"DeepSeek-R1-Distill-Qwen-1.5B-Q8_0.gguf"};
   if (!tool_mode) order.push_back("Phi-3-mini-4k-instruct-Q4_K_M.gguf");
@@ -152,6 +154,8 @@ std::string ModelUrl(const std::string& file) {
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q8_0.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
+      {"Qwen3VL-2B-Instruct-Q4_K_M.gguf", "Qwen/Qwen3-VL-2B-Instruct-GGUF"},
+      {"mmproj-Qwen3VL-2B-Instruct-F16.gguf", "Qwen/Qwen3-VL-2B-Instruct-GGUF"},
       {"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF"},
       {"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf", "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF"},
       {"Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf", "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF"},
@@ -164,7 +168,7 @@ std::string ModelUrl(const std::string& file) {
 std::vector<std::string> ModelRoles(const std::string& file) {
   const std::string f = Lower(file);
   if (Has(f, "deepseek") || Has(f, "r1-distill")) return {"think"};
-  if (Has(f, "smolvlm") || Has(f, "agentic-gui") || Has(f, "ui-tars")) return {"agent", "special", "do_live", "vision"};
+  if (Has(f, "qwen3vl") || Has(f, "qwen3-vl") || Has(f, "smolvlm") || Has(f, "agentic-gui") || Has(f, "ui-tars")) return {"agent", "special", "do_live", "vision"};
   if (Has(f, "qwen2.5") || Has(f, "qwen2_5") || Has(f, "2.5b") || Has(f, "2_5b") || Has(f, "coder")) return {"agent", "special"};
   if (Has(f, "phi-3") || Has(f, "phi3") || Has(f, "phi-4") || Has(f, "phi")) return {"chat"};
   if (Has(f, "gemma")) return {"chat", "agent", "special"};
