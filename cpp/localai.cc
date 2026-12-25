@@ -644,7 +644,16 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
   // next to the program (installers and the CI bundle) or, when that folder cannot be written, in the user's data folder
   std::string bin = exe_dir_ + "/local_ai/bin/llama-server" + kExe;
   if (!platform::FileExists(bin) && platform::FileExists(data_dir_ + "/local_ai/bin/llama-server" + kExe)) bin = data_dir_ + "/local_ai/bin/llama-server" + kExe;
-  const std::vector<std::string> mdirs = {exe_dir_ + "/local_ai/models", data_dir_ + "/local_ai/models"};
+  const std::string default_mdir = data_dir_ + "/local_ai/models";
+  std::string active_mdir = default_mdir;
+  {
+    CefRefPtr<CefDictionaryValue> ai_pref = store_.Dict("ai");
+    if (ai_pref && ai_pref->HasKey("models_dir") && ai_pref->GetType("models_dir") == VTYPE_STRING) {
+      std::string cand = TrimAscii(ai_pref->GetString("models_dir").ToString());
+      if (!cand.empty() && cand.size() <= 512) active_mdir = cand;
+    }
+  }
+  const std::vector<std::string> mdirs = {exe_dir_ + "/local_ai/models", active_mdir};
 
   if (cmd == "aiModels" || cmd == "aiStatus") {
     std::ostringstream o;
@@ -657,7 +666,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       }
     }
     auto have = [&](const std::string& f) { return std::any_of(found.begin(), found.end(), [&](auto& p) { return p.first == f; }); };
-    o << "{\"binary\":" << Jb(platform::FileExists(bin)) << ",\"binaryPath\":" << JsonEscape(bin) << ",\"dirs\":[" << JsonEscape(mdirs[0]) << "," << JsonEscape(mdirs[1]) << "],\"catalog\":[";
+    o << "{\"binary\":" << Jb(platform::FileExists(bin)) << ",\"binaryPath\":" << JsonEscape(bin) << ",\"dirs\":[" << JsonEscape(mdirs[0]) << "," << JsonEscape(mdirs[1]) << "],\"defaultDir\":" << JsonEscape(default_mdir) << ",\"customDir\":" << Jb(active_mdir != default_mdir) << ",\"catalog\":[";
     bool first = true;
     for (auto& c : ai::Catalog()) {
       o << (first ? "" : ",") << "{\"file\":" << JsonEscape(c.file) << ",\"label\":" << JsonEscape(c.label) << ",\"desc\":" << JsonEscape(c.desc) << ",\"ram\":" << c.ram_mb << ",\"installed\":" << Jb(have(c.file)) << ",\"roles\":[";
@@ -1060,6 +1069,32 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     std::error_code ec2; fs::create_directories(mdirs[1], ec2);
     platform::OpenPath(mdirs[1]);
     return ok("{\"path\":" + JsonEscape(mdirs[1]) + "}");
+  }
+  if (cmd == "aiSetModelsDir") {   // change the models folder path (empty string resets to default)
+    std::string raw = TrimAscii(Str(m, "path"));
+    if (raw.empty() || raw == "default") {
+      CefRefPtr<CefDictionaryValue> d = store_.Dict("ai");
+      d->Remove("models_dir");
+      store_.Save();
+      return ok("{\"path\":" + JsonEscape(default_mdir) + ",\"defaultDir\":" + JsonEscape(default_mdir) + ",\"custom\":false}");
+    }
+    if (raw.size() > 512) return err("folder path is too long");
+    // Strip surrounding quotes if pasted from Windows Explorer ("Copy as path")
+    if (raw.size() >= 2 && ((raw.front() == '"' && raw.back() == '"') || (raw.front() == '\'' && raw.back() == '\''))) {
+      raw = TrimAscii(raw.substr(1, raw.size() - 2));
+    }
+    // Strip trailing slashes except root
+    while (raw.size() > 3 && (raw.back() == '/' || raw.back() == '\\')) raw.pop_back();
+    std::error_code ec_d;
+    fs::path fp(raw);
+    if (!fp.is_absolute()) return err("please enter a full folder path (e.g. D:\\AI_Models or /home/user/models)");
+    if (fs::exists(fp, ec_d) && !fs::is_directory(fp, ec_d)) return err("that path is a file, not a folder");
+    fs::create_directories(fp, ec_d);
+    if (ec_d) return err("could not open or create that folder: " + ec_d.message());
+    CefRefPtr<CefDictionaryValue> d = store_.Dict("ai");
+    d->SetString("models_dir", raw);
+    store_.Save();
+    return ok("{\"path\":" + JsonEscape(raw) + ",\"defaultDir\":" + JsonEscape(default_mdir) + ",\"custom\":" + Jb(raw != default_mdir) + "}");
   }
   if (cmd == "aiMemory") {
     CefRefPtr<CefDictionaryValue> d = store_.Dict("ai");

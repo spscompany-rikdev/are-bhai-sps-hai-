@@ -744,9 +744,46 @@
         cardErr +
         '</div>';
     }).join('');
-    c.innerHTML = engBox + safetyBox + '<div style="font-weight:600;font-size:12.5px;margin:8px 0 4px">2. SPS AI Models (Hugging Face)</div>' + cards +
-      '<div class="mut" style="margin-top:6px;font-size:11.5px">Models are downloaded from official Hugging Face repos and saved in <code>' + esc(i.dirs[1]) + '</code>. You can download multiple models at the same time.</div>';
+    var activeDir = (i.dirs && i.dirs[1]) ? i.dirs[1] : '';
+    var isCustomDir = !!i.customDir;
+    var dirBox = '<div class="card" style="margin-bottom:8px;padding:10px 12px">' +
+      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+      '<b>Models Folder</b>' +
+      '<span class="ai-badge ' + (isCustomDir ? '' : 'ok') + '">' + (isCustomDir ? 'Custom' : 'Default') + '</span>' +
+      '<div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">' +
+      '<button class="ghost" id="aimodopen" type="button">Open folder</button>' +
+      '<button class="ghost" id="aimodchg" type="button">Change folder</button>' +
+      (isCustomDir ? '<button class="ghost" id="aimodrst" type="button">Reset default</button>' : '') +
+      '</div></div>' +
+      '<div class="mut" style="margin-top:5px;font-size:11.5px;word-break:break-all"><code>' + esc(activeDir) + '</code></div>' +
+      '<div id="aimoddirform" style="display:none;margin-top:8px;gap:6px;flex-wrap:wrap;align-items:center">' +
+      '<input id="aimoddirin" type="text" value="' + esc(activeDir) + '" placeholder="Full folder path (e.g. D:\\AI_Models)" style="flex:1;min-width:180px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font-size:12px">' +
+      '<button class="primary" id="aimoddirsave" type="button">Save</button>' +
+      '<button class="ghost" id="aimoddirx" type="button">Cancel</button>' +
+      '</div></div>';
+    c.innerHTML = engBox + dirBox + safetyBox + '<div style="font-weight:600;font-size:12.5px;margin:8px 0 4px">2. SPS AI Models (Hugging Face)</div>' + cards +
+      '<div class="mut" style="margin-top:6px;font-size:11.5px">Models are downloaded from official Hugging Face repos and saved in <code>' + esc(activeDir) + '</code>. You can download multiple models at the same time.</div>';
     var mi = $('aimodinst'); if (mi) mi.onclick = function () { startEngineInstall(); };
+    var mo = $('aimodopen'); if (mo) mo.onclick = function () { w.sps.send('aiOpenModelsFolder'); };
+    var mc = $('aimodchg'), mf = $('aimoddirform'), mIn = $('aimoddirin'), mSv = $('aimoddirsave'), mCn = $('aimoddirx'), mRs = $('aimodrst');
+    if (mc && mf) mc.onclick = function () { mf.style.display = 'flex'; if (mIn) { mIn.focus(); mIn.select(); } };
+    if (mCn && mf) mCn.onclick = function () { mf.style.display = 'none'; };
+    if (mSv && mIn) mSv.onclick = function () {
+      var np = String(mIn.value || '').trim();
+      if (!np) { S.toast('Enter a folder path or click Reset default'); return; }
+      w.sps.send('aiSetModelsDir', { path: np }).then(function (r) {
+        if (r && r.error) { S.toast(r.error); return; }
+        S.toast('Models folder updated');
+        refreshInfo();
+      });
+    };
+    if (mRs) mRs.onclick = function () {
+      w.sps.send('aiSetModelsDir', { path: '' }).then(function (r) {
+        if (r && r.error) { S.toast(r.error); return; }
+        S.toast('Models folder reset to default');
+        refreshInfo();
+      });
+    };
     c.querySelectorAll('[data-lic]').forEach(function (cb) {
       cb.onchange = function () {
         if (cb.checked) acceptLicense(cb.dataset.lic);

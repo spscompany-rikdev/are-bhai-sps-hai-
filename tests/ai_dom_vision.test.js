@@ -234,4 +234,16 @@ check('parseToolCalls parses multi-action batches (fenced blocks, JSON array, al
   assert.ok(aiSrc.includes("if (res.status !== 'ok') break;"));
 });
 
+
+check('custom models folder (aiSetModelsDir) defaults to browser models folder and exposes Change/Reset buttons', () => {
+  const locSrc = fs.readFileSync(path.join(__dirname, '..', 'cpp', 'localai.cc'), 'utf8');
+  assert.ok(locSrc.includes('if (cmd == "aiSetModelsDir")'));
+  assert.ok(locSrc.includes('default_mdir = data_dir_ + "/local_ai/models"'));
+  assert.ok(locSrc.includes('models_dir'));
+  const panelSrc = fs.readFileSync(path.join(__dirname, '..', 'ui', 'assets', 'ai_panel.js'), 'utf8');
+  assert.ok(panelSrc.includes('Change folder'));
+  assert.ok(panelSrc.includes('Reset default'));
+  assert.ok(panelSrc.includes("w.sps.send('aiSetModelsDir'"));
+});
+
 console.log(`${passed} DOM/Vision checks passed`);
