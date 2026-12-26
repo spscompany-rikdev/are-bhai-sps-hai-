@@ -30,6 +30,10 @@ const std::vector<ModelInfo>& Catalog() {
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "SmolVLM2 2.2B GUI Eyes (mmproj)", "Required vision projector add-on so SmolVLM2 2.2B can see screenshots (~872 MB)", 880, {"vision_addon"}},
       {"Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5 4B Vision (Q4_K_M)", "Best smooth 16 GB RAM vision agent (~2.74 GB + ~676 MB eyes, ~3.4 GB total)", 3500, {"agent", "special", "do_live", "vision"}},
       {"mmproj-Qwen3.5-4B-BF16.gguf", "Qwen3.5 4B Eyes (mmproj)", "Required vision projector add-on so Qwen3.5 4B can see screenshots (~676 MB)", 700, {"vision_addon"}},
+      {"GLM-4.6V-Flash-Q4_K_M.gguf", "GLM-4.6V-Flash 9B Vision (Q4_K_M)", "High-RAM screenshot-to-tool agent (~6.17 GB + ~1.84 GB eyes, ~9.0 GB RAM total; 24+ GB RAM recommended)", 9000, {"agent", "special", "do_live", "vision"}},
+      {"mmproj-GLM-4.6V-Flash-BF16.gguf", "GLM-4.6V-Flash Eyes (mmproj)", "Required vision projector add-on so GLM-4.6V-Flash can see screenshots (~1.84 GB)", 1900, {"vision_addon"}},
+      {"gemma-4-E4B-it-Q4_K_M.gguf", "Gemma 4 E4B Multimodal (Q4_K_M)", "Laptop-friendly vision, text & audio model (~4.9 GB + ~990 MB eyes, ~6.6 GB RAM total)", 6600, {"agent", "special", "do_live", "vision"}},
+      {"mmproj-gemma-4-E4B-it-F16.gguf", "Gemma 4 E4B Eyes (mmproj)", "Required vision projector add-on so Gemma 4 E4B can see screenshots (~990 MB)", 1020, {"vision_addon"}},
       {"Qwen3.5-9B-Q4_K_M.gguf", "Qwen3.5 9B Vision (Q4_K_M)", "Highest-accuracy 16 GB RAM vision agent (~5.68 GB + ~922 MB eyes, slower on CPU)", 6600, {"agent", "special", "do_live", "vision"}},
       {"mmproj-Qwen3.5-9B-BF16.gguf", "Qwen3.5 9B Eyes (mmproj)", "Required vision projector add-on so Qwen3.5 9B can see screenshots (~922 MB)", 950, {"vision_addon"}},
       {"Qwen3VL-4B-Instruct-Q4_K_M.gguf", "Qwen3-VL 4B Instruct (Q4_K_M)", "Dedicated 4B GUI vision agent (~2.5 GB + F16 eyes, balanced CPU speed)", 3300, {"agent", "special", "do_live", "vision"}},
@@ -144,6 +148,8 @@ AutoPlan PlanAuto(int total_mb, int avail_mb, int cores, const std::string& mode
 }
 
 std::string ModelUrl(const std::string& file) {
+  if (file == "mmproj-GLM-4.6V-Flash-BF16.gguf") return "https://huggingface.co/unsloth/GLM-4.6V-Flash-GGUF/resolve/main/mmproj-BF16.gguf";
+  if (file == "mmproj-gemma-4-E4B-it-F16.gguf") return "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/mmproj-F16.gguf";
   if (file == "mmproj-Qwen3.5-4B-BF16.gguf") return "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-BF16.gguf";
   if (file == "mmproj-Qwen3.5-9B-BF16.gguf") return "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/mmproj-BF16.gguf";
   static const std::pair<const char*, const char*> repos[] = {
@@ -162,6 +168,8 @@ std::string ModelUrl(const std::string& file) {
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q4_K_M.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-Q8_0.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
       {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "ahmadw/SmolVLM2-2.2B-Agentic-GUI-GGUF"},
+      {"GLM-4.6V-Flash-Q4_K_M.gguf", "unsloth/GLM-4.6V-Flash-GGUF"},
+      {"gemma-4-E4B-it-Q4_K_M.gguf", "unsloth/gemma-4-E4B-it-GGUF"},
       {"Qwen3.5-4B-Q4_K_M.gguf", "unsloth/Qwen3.5-4B-GGUF"},
       {"Qwen3.5-9B-Q4_K_M.gguf", "unsloth/Qwen3.5-9B-GGUF"},
       {"Qwen3VL-4B-Instruct-Q4_K_M.gguf", "Qwen/Qwen3-VL-4B-Instruct-GGUF"},
@@ -180,7 +188,7 @@ std::string ModelUrl(const std::string& file) {
 std::vector<std::string> ModelRoles(const std::string& file) {
   const std::string f = Lower(file);
   if (Has(f, "deepseek") || Has(f, "r1-distill")) return {"think"};
-  if (Has(f, "qwen3vl") || Has(f, "qwen3-vl") || ((Has(f, "qwen3.5-4b") || Has(f, "qwen3.5-9b")) && !Has(f, "coder")) || Has(f, "smolvlm") || Has(f, "agentic-gui") || Has(f, "ui-tars")) return {"agent", "special", "do_live", "vision"};
+  if (Has(f, "qwen3vl") || Has(f, "qwen3-vl") || Has(f, "glm-4.6v") || Has(f, "gemma-4-e4b") || ((Has(f, "qwen3.5-4b") || Has(f, "qwen3.5-9b")) && !Has(f, "coder")) || Has(f, "smolvlm") || Has(f, "agentic-gui") || Has(f, "ui-tars")) return {"agent", "special", "do_live", "vision"};
   if (Has(f, "qwen2.5") || Has(f, "qwen2_5") || Has(f, "2.5b") || Has(f, "2_5b") || Has(f, "coder")) return {"agent", "special"};
   if (Has(f, "phi-3") || Has(f, "phi3") || Has(f, "phi-4") || Has(f, "phi")) return {"chat"};
   if (Has(f, "gemma")) return {"chat", "agent", "special"};

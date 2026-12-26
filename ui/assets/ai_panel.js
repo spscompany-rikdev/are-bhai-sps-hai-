@@ -466,6 +466,23 @@
   }
   function isLicenseAccepted(id) { return !!acceptedLicenses[id]; }
   var instTimer = null;
+  var oomTimer = null;
+  function startOomWatch() {
+    if (oomTimer) return;
+    oomTimer = setInterval(function () {
+      if (!state.info || !state.info.server || !state.info.server.running) { clearInterval(oomTimer); oomTimer = null; return; }
+      w.sps.send('aiModels').then(function (i) {
+        if (!i) return;
+        state.info = i;
+        if (i.oomStopped && i.oomMessage) {
+          S.toast(i.oomMessage);
+          logAct('OOM Watchdog: ' + i.oomMessage);
+          clearInterval(oomTimer); oomTimer = null;
+          drawHead(); if (state.view === 'models') drawPane();
+        }
+      }).catch(function () {});
+    }, 2500);
+  }
   function pollInst() {
     clearTimeout(instTimer);
     instTimer = setTimeout(function () {
@@ -548,7 +565,7 @@
     $('aimodes').querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var prevMode = state.mode; state.mode = b.dataset.m; if (prevMode !== state.mode) { state.userPicked = false; } if (state.mode !== 'do_live') { if (prevMode === 'do_live' || isVl37(String(state.sel || '').replace(/^L:/, ''))) state.sel = ''; if (w.sps) { try { w.sps.send('aiAuto', { mode: state.mode }).then(function (p) { if (p && !p.error && p.model && !state.userPicked) { state.plan = p; state.sel = 'L:' + p.model; } drawHead(); }); } catch (eA) {} } } drawHead(); saveChat(); }; });
     $('aidesc').textContent = mi[state.mode].desc;
     var isDoLive = (state.mode === 'do_live');
-    var isVl37 = function (file) { var s = String(file || ''); return /(qwen2\.5-vl|qwen3-?vl|qwen3\.5-(?:4|9)b(?!.*coder)|smolvlm|agentic-gui|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(s) && !/mmproj/i.test(s); };
+    var isVl37 = function (file) { var s = String(file || ''); return /(qwen2\.5-vl|qwen3-?vl|qwen3\.5-(?:4|9)b(?!.*coder)|glm-4\.6v|gemma-4-e4b|smolvlm|agentic-gui|llava|minicpm-v|ui-tars|vision|\bvl\b)/i.test(s) && !/mmproj/i.test(s); };
     var isDoLiveModel = function (file) { var s = String(file || ''); return !/mmproj/i.test(s) && (isVl37(s) || /(qwen2\.5-coder|qwen3\.5.*coder)/i.test(s)); };
     var optsHtml = '', want = state.sel;
     if (i) {
@@ -715,8 +732,10 @@
       (i.binary && i.binaryPath ? '<div class="mut" style="margin-top:4px;font-size:11px;word-break:break-all"><code>' + esc(i.binaryPath) + '</code></div>' : '') +
       (inst.active ? '<div class="mut" style="margin-top:4px;font-size:12px">' + esc(inst.log || 'Downloading…') + '</div>' : '') +
       (inst.error && !inst.active ? '<div style="color:#d33;margin-top:4px;font-size:12px">' + esc(inst.error) + '</div>' : '') + '</div>';
-    var safetyBox = '<div class="card" style="margin-bottom:8px;background:var(--acc-soft,var(--card));border-color:var(--line);color:var(--fg);font-size:12px">' +
-      '<b>Safe Do Live Guardrails</b> — All SPS AI models run locally with human confirmation for destructive actions, instant <b>Stop / Esc</b> emergency halt, and no unaudited OS wrappers. For full desktop control, use a non-Admin Windows account.</div>';
+    var ramTxt = (i.ramTotalMb > 0) ? (' · <b>RAM:</b> ' + (i.ramAvailMb / 1024).toFixed(1) + ' GB free / ' + (i.ramTotalMb / 1024).toFixed(1) + ' GB total (auto-stops AI below ' + ((i.oomFloorMb || 768) / 1024).toFixed(1) + ' GB free)') : '';
+    var oomBanner = (i.oomStopped && i.oomMessage) ? ('<div class="card" style="margin-bottom:8px;border-color:#d33;color:#d33;font-size:12px"><b>OOM Watchdog:</b> ' + esc(i.oomMessage) + '</div>') : '';
+    var safetyBox = oomBanner + '<div class="card" style="margin-bottom:8px;background:var(--acc-soft,var(--card));border-color:var(--line);color:var(--fg);font-size:12px">' +
+      '<b>Safe Do Live &amp; OOM Memory Guard</b> — Models run locally with human confirmation for destructive actions, instant <b>Stop / Esc</b> emergency halt, and an automatic watchdog that stops only the AI server before your PC runs out of RAM (keeping your browser tabs safe).' + ramTxt + '</div>';
     var installedByFile = {};
     (i.catalog || []).forEach(function (m) { installedByFile[String(m.file || '').toLowerCase()] = !!m.installed; });
     (i.found || []).forEach(function (m) { installedByFile[String(m.file || '').toLowerCase()] = true; });

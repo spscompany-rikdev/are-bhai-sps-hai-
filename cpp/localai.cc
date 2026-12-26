@@ -65,6 +65,32 @@ struct Server {
   }
 } g_server;
 
+int g_oom_low_ticks = 0;
+bool g_oom_stopped = false;
+std::string g_oom_msg;
+
+void CheckOomWatchdog() {
+  if (!g_server.Alive()) { g_oom_low_ticks = 0; return; }
+  const int total = platform::TotalRamMb();
+  const int avail = platform::AvailRamMb();
+  if (total <= 0 || avail <= 0) return;
+  const int floor_mb = std::max(768, total / 16);
+  if (avail < floor_mb) {
+    ++g_oom_low_ticks;
+    if (g_oom_low_ticks >= 2) {
+      const std::string stopped_file = g_server.file;
+      g_server.Stop();
+      g_oom_low_ticks = 0;
+      g_oom_stopped = true;
+      g_oom_msg = "Memory Guard stopped " + stopped_file + " because free RAM dropped to " +
+                  std::to_string(avail) + " MB (safe floor: " + std::to_string(floor_mb) +
+                  " MB). Your open browser tabs are safe.";
+    }
+  } else {
+    g_oom_low_ticks = 0;
+  }
+}
+
 struct InstallProc {
   long pid = 0; void* handle = nullptr; bool started = false; std::string error;
   bool Alive() {
@@ -683,7 +709,11 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       o << "]}"; first = false;
     }
     CefRefPtr<CefDictionaryValue> s = store_.Dict("settings");
+    CheckOomWatchdog();
     const bool up = g_server.Alive();
+    const int total_ram = platform::TotalRamMb();
+    const int avail_ram = platform::AvailRamMb();
+    const int oom_floor = std::max(768, total_ram / 16);
     const bool has_bin = platform::FileExists(bin);
     const bool inst_active = g_install.Alive();
     std::string inst_log, inst_err = g_install.error;
@@ -720,6 +750,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     }
     o << "],\"install\":{\"active\":" << Jb(inst_active)
       << ",\"done\":" << Jb(has_bin) << ",\"error\":" << JsonEscape(has_bin ? "" : inst_err) << ",\"log\":" << JsonEscape(inst_log) << "},\"x\":[";
+    o << "],\"ramTotalMb\":" << total_ram << ",\"ramAvailMb\":" << avail_ram << ",\"oomFloorMb\":" << oom_floor << ",\"oomStopped\":" << Jb(g_oom_stopped) << ",\"oomMessage\":" << JsonEscape(g_oom_msg);
     o << "],\"server\":{\"running\":" << Jb(up) << ",\"port\":" << (up ? g_server.port : 0) << ",\"key\":" << JsonEscape(up ? g_server.key : "") << ",\"file\":" << JsonEscape(up ? g_server.file : "")
       << "},\"url\":" << JsonEscape(s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1")
       << ",\"model\":" << JsonEscape(s->HasKey("ai_model") ? s->GetString("ai_model").ToString() : "") << "}";
@@ -958,6 +989,23 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     if (path.empty()) return err("model file not found in " + mdirs[0]);
     if (!platform::FileExists(bin)) return err("llama-server is not installed. Put it in " + bin + " (or use an Ollama / LM Studio address in Settings).");
     if (g_server.Alive() && g_server.file == file) return ok("{\"port\":" + std::to_string(g_server.port) + ",\"key\":" + JsonEscape(g_server.key) + ",\"already\":true}");
+    const bool force_ram = m->HasKey("forceRam") && m->GetType("forceRam") == VTYPE_BOOL && m->GetBool("forceRam");
+    if (!force_ram) {
+      const int total_ram = platform::TotalRamMb();
+      const int avail_ram = platform::AvailRamMb();
+      const int oom_floor = std::max(768, total_ram / 16);
+      int est_mb = 0;
+      for (auto& c : ai::Catalog()) if (c.file == file) { est_mb = c.ram_mb; break; }
+      if (est_mb <= 0) {
+        std::error_code ec_sz;
+        const auto sz = fs::file_size(path, ec_sz);
+        if (!ec_sz) est_mb = static_cast<int>(sz / (1024ull * 1024ull)) + 900;
+      }
+      if (total_ram > 0 && avail_ram > 0 && est_mb > 0 && (avail_ram - est_mb < oom_floor)) {
+        return ok("{\"error\":" + JsonEscape("Memory Guard blocked " + file + ": needs ~" + std::to_string(est_mb) + " MB, but only " + std::to_string(avail_ram) + " MB RAM is free (safe floor: " + std::to_string(oom_floor) + " MB). Close heavy apps or pick a smaller model.") + ",\"oomRisk\":true,\"needMb\":" + std::to_string(est_mb) + ",\"availMb\":" + std::to_string(avail_ram) + ",\"floorMb\":" + std::to_string(oom_floor) + "}");
+      }
+    }
+    g_oom_stopped = false; g_oom_msg.clear(); g_oom_low_ticks = 0;
     g_server.Stop();
     g_server.port = RandomPort(); g_server.key = RandomHex(24); g_server.file = file;
     std::vector<std::string> argv = {bin};
@@ -990,6 +1038,22 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
       static const char* kMmSmol[] = {"SmolVLM2-2.2B-Instruct-Agentic-GUI-mmproj-f16.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI.mmproj-f16.gguf", "SmolVLM2-2.2B-Instruct-Agentic-GUI.mmproj-Q8_0.gguf"};
       for (int mmi = 0; mmi < 3; ++mmi) {
         const char* mm = kMmSmol[mmi];
+        bool found_mm = false;
+        for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
+        if (found_mm) break;
+      }
+    } else if (file.find("GLM-4.6V") != std::string::npos || file.find("glm-4.6v") != std::string::npos) {
+      static const char* kMmGlm[] = {"mmproj-GLM-4.6V-Flash-BF16.gguf", "mmproj-BF16.gguf"};
+      for (int mmi = 0; mmi < 2; ++mmi) {
+        const char* mm = kMmGlm[mmi];
+        bool found_mm = false;
+        for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
+        if (found_mm) break;
+      }
+    } else if (file.find("gemma-4-E4B") != std::string::npos || file.find("gemma-4-e4b") != std::string::npos) {
+      static const char* kMmG4[] = {"mmproj-gemma-4-E4B-it-F16.gguf", "mmproj-F16.gguf"};
+      for (int mmi = 0; mmi < 2; ++mmi) {
+        const char* mm = kMmG4[mmi];
         bool found_mm = false;
         for (auto& d : mdirs) if (platform::FileExists(d + "/" + mm)) { argv.push_back("--mmproj"); argv.push_back(d + "/" + mm); found_mm = true; break; }
         if (found_mm) break;
