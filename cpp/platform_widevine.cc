@@ -44,7 +44,14 @@ bool FromRoot(const fs::path& root, std::string* lib_out, std::string* ver_out) 
     const fs::path lib = c / "_platform_specific" / kPlat / kLib;
     if (!fs::is_regular_file(lib, ec)) continue;
     std::string ver;
-    std::ifstream m(c / "manifest.json");
+    const fs::path root_canon = fs::weakly_canonical(root, ec);
+    const fs::path manifest = fs::weakly_canonical(c / "manifest.json", ec);
+    if (ec || manifest.string().rfind(root_canon.string(), 0) != 0 || !fs::is_regular_file(manifest, ec)) {
+      *lib_out = lib.string();
+      *ver_out = ver;
+      return true;
+    }
+    std::ifstream m(manifest);
     std::stringstream ss; ss << m.rdbuf();
     const std::string j = ss.str();
     const size_t k = j.find("\"version\"");

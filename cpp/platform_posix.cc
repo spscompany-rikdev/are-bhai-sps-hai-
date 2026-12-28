@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <poll.h>
+#include <pwd.h>
 #include <signal.h>
 #include <sys/stat.h>
 #if defined(__APPLE__)
@@ -117,14 +118,13 @@ int RunProcess(const std::vector<std::string>& argv, bool, std::string* output, 
 }
 
 bool OpenInOtherBrowser(const std::string& url) {
-  const char* names[] = {"google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "chromium", "chromium-browser", "firefox"};
-  const char* path = getenv("PATH");
-  std::vector<std::string> dirs;
-  std::string cur;
-  for (const char* c = path ? path : ""; ; ++c) { if (*c == ':' || *c == 0) { if (!cur.empty()) dirs.push_back(cur); cur.clear(); if (!*c) break; } else cur.push_back(*c); }
-  for (const char* n : names) for (const std::string& d : dirs) {
-    const std::string full = d + "/" + n;
-    if (access(full.c_str(), X_OK) != 0) continue;
+  if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) return false;
+  static const char* names[] = {"google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "chromium", "chromium-browser", "firefox"};
+  static const char* dirs[] = {"/usr/bin", "/usr/local/bin", "/snap/bin", "/bin"};
+  for (const char* n : names) for (const char* d : dirs) {
+    const std::string full = std::string(d) + "/" + n;
+    struct stat st;
+    if (stat(full.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || (st.st_mode & 0111) == 0 || (st.st_mode & 0022) != 0) continue;
     const pid_t pid = fork();
     if (pid == 0) {
       setsid();
@@ -306,7 +306,7 @@ bool SetAsDefaultBrowser(std::string* message, bool* needs_user_step) {
 }
 #else
 namespace {
-std::string HomeDir() { const char* h = getenv("HOME"); return h && *h ? h : "/tmp"; }
+std::string HomeDir() { struct passwd* pw = getpwuid(getuid()); if (pw && pw->pw_dir && *pw->pw_dir) return pw->pw_dir; return "/tmp"; }
 std::string SelfExe() {
   char buf[PATH_MAX] = {};
   const ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
@@ -403,10 +403,11 @@ std::string SafeFileName(const std::string& name) {
   std::string o;
   for (unsigned char c : name) o.push_back((c < 32 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') ? '_' : static_cast<char>(c));
   while (!o.empty() && (o.back() == ' ' || o.back() == '.')) o.pop_back();
+  while (!o.empty() && o.front() == '.') o.erase(o.begin());
   if (o.size() > 60) o.resize(60);
-  return o.empty() ? "App" : o;
+  return (o.empty() || o == "." || o == "..") ? "App" : o;
 }
-std::string HomeDirApp() { const char* h = getenv("HOME"); return h && *h ? h : "/tmp"; }
+std::string HomeDirApp() { struct passwd* pw = getpwuid(getuid()); if (pw && pw->pw_dir && *pw->pw_dir) return pw->pw_dir; return "/tmp"; }
 std::string AppId(const std::string& url) {
   unsigned long h = 5381;
   for (unsigned char c : url) h = h * 33 + c;

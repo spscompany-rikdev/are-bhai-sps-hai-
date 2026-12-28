@@ -29,21 +29,33 @@ const D = require(path.join(ui, 'assets/dino_core.js'));
   g = D.create(rnd); g.reset(); g.score = 100; g.step(); ok(Math.abs(g.speed - 6) < 1e-9, 'speed grows with score (4 + score/50)');
 })();
 
-const base = (extra) => `window.__log=[];window.cefQuery=function(o){var m=JSON.parse(o.request);window.__log.push(m);var r={};${extra || ''}setTimeout(function(){o.onSuccess(JSON.stringify(r))},1)};`;
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1100, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] });
-  const mk = async (script) => { const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && /icon:/.test(m.text())) p.errs.push(m.text()); }); await p.addInitScript(script); return p; };
+  const mk = async (replies) => {
+    const p = await ctx.newPage(); p.errs = [];
+    p.on('pageerror', e => p.errs.push(e.message));
+    p.on('console', m => { if (m.type() === 'error' && /icon:/.test(m.text())) p.errs.push(m.text()); });
+    await p.addInitScript((map) => {
+      window.__log = [];
+      window.cefQuery = function (o) {
+        var m = JSON.parse(o.request); window.__log.push(m);
+        var r = Object.prototype.hasOwnProperty.call(map, m.cmd) ? map[m.cmd] : {};
+        setTimeout(function () { o.onSuccess(JSON.stringify(r)); }, 1);
+      };
+    }, replies || {});
+    return p;
+  };
 
   // ---------- What's New
-  let p = await mk(base("if(m.cmd==='appVersion')r={version:'9.8.7'};"));
+  let p = await mk({ appVersion: { version: '9.8.7' } });
   await p.goto(root + 'pages/whats-new.html'); await p.waitForTimeout(150);
   const wn = await p.evaluate(() => ({ title: document.getElementById('ttl').textContent, cards: document.querySelectorAll('.card').length, svgs: document.querySelectorAll('.card h3 svg').length, groups: document.querySelectorAll('h2').length, support: document.querySelector('.cta a').getAttribute('href'), cmds: window.__log.map(x => x.cmd) }));
   ok(wn.title.includes('9.8.7'), "What's New shows the app version: " + wn.title); ok(wn.cards >= 10 && wn.svgs === wn.cards && wn.groups === 4, 'every card has an inline svg icon (' + wn.cards + ' cards)');
   ok(wn.support === 'sps://support', 'support link'); ok(wn.cmds.every(c => ['uiSettings', 'appVersion'].includes(c)), 'What\'s New asks only for uiSettings/appVersion: ' + wn.cmds); ok(p.errs.length === 0, 'no errors on What\'s New: ' + p.errs);
 
   // ---------- Support: 4 situations
-  const info = (o) => `if(m.cmd==='supportInfo')r=${JSON.stringify(Object.assign({ version: '1.2.3', os: 'Linux', engine: 'Chromium 140 (CEF 140.1)', errors: 'boom at line 5\nsecond error' }, o))};`;
-  const sup = async (o) => { const q = await mk(base(info(o))); await q.goto(root + 'pages/support.html'); await q.waitForTimeout(200); return q; };
+  const info = (o) => ({ supportInfo: Object.assign({ version: '1.2.3', os: 'Linux', engine: 'Chromium 140 (CEF 140.1)', errors: 'boom at line 5\nsecond error' }, o) });
+  const sup = async (o) => { const q = await mk(info(o)); await q.goto(root + 'pages/support.html'); await q.waitForTimeout(200); return q; };
   p = await sup({ form: 'https://docs.google.com/forms/d/e/AAA/viewform', embed: 'https://docs.google.com/forms/d/e/AAA/viewform?embedded=true' });
   let s = await p.evaluate(() => { const f = document.querySelector('iframe'); return { diag: document.getElementById('diag').textContent, src: f && f.src, sandbox: f && f.getAttribute('sandbox'), openShown: !document.getElementById('open').hidden, warn: !!document.querySelector('.warn') }; });
   ok(/SPS Browser 1\.2\.3/.test(s.diag) && /OS: Linux/.test(s.diag) && /Engine: Chromium 140/.test(s.diag) && /boom at line 5/.test(s.diag), 'diagnostics show version, OS, engine and errors');
@@ -57,11 +69,11 @@ const base = (extra) => `window.__log=[];window.cefQuery=function(o){var m=JSON.
   ok(!s.iframe && !s.open && s.warn, 'a foreign link is never framed or offered, even if the core sent it (second check in the page)');
   p = await sup({ form: '', embed: '', errors: '' }); s = await p.evaluate(() => ({ warn: document.querySelector('.warn') && document.querySelector('.warn').textContent, diag: document.getElementById('diag').textContent }));
   ok(/support_form\.txt/.test(s.warn) && /no recent errors/.test(s.diag), 'no form: clear instructions, and the diagnostics say there are no errors');
-  const ev = await mk(base(info({ errors: '<img src=x onerror=window.__xss=1>', form: '', embed: '' }))); await ev.goto(root + 'pages/support.html'); await ev.waitForTimeout(200);
+  const ev = await mk(info({ errors: '<img src=x onerror=window.__xss=1>', form: '', embed: '' })); await ev.goto(root + 'pages/support.html'); await ev.waitForTimeout(200);
   ok(!(await ev.evaluate(() => window.__xss)) && (await ev.evaluate(() => document.getElementById('diag').textContent)).includes('<img'), 'error text is shown as text, never as HTML');
 
   // ---------- Dino page
-  p = await mk(base("if(m.cmd==='uiSettings')r={};")); await p.goto(root + 'pages/dino.html'); await p.waitForTimeout(250);
+  p = await mk({ uiSettings: {} }); await p.goto(root + 'pages/dino.html'); await p.waitForTimeout(250);
   ok(await p.evaluate(() => !window.__dino.running), 'dino page waits for the player');
   const painted = () => p.evaluate(() => { const c = document.getElementById('c'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) k++; return k; });
   ok((await painted()) > 500, 'canvas is drawn'); await p.keyboard.press('Space'); await p.waitForTimeout(120); ok(await p.evaluate(() => window.__dino.running), 'Space starts the game');
@@ -72,6 +84,6 @@ const base = (extra) => `window.__log=[];window.cefQuery=function(o){var m=JSON.
   // ---------- every settings alias lands on its section (registry targets checked against the real page)
   const reg = fs.readFileSync(path.resolve(__dirname, '../cpp/internal_pages.cc'), 'utf8'); const targets = [...reg.matchAll(/Kind::kSettings, "([a-z]+)"/g)].map(m => m[1]).filter((v, i, a) => v && a.indexOf(v) === i);
   ok(targets.length >= 4, 'registry has settings targets: ' + targets);
-  for (const t of targets) { const q = await mk(base("if(m.cmd==='getSettings')r={};")); await q.goto(root + 'settings.html#' + t); await q.waitForTimeout(250); ok(await q.evaluate(x => !!document.querySelector('.nav-i.on[data-c="' + x + '"]'), t), 'sps:// settings alias opens section "' + t + '"'); }
+  for (const t of targets) { const q = await mk({ getSettings: {} }); await q.goto(root + 'settings.html#' + t); await q.waitForTimeout(250); ok(await q.evaluate(x => !!document.querySelector('.nav-i.on[data-c="' + x + '"]'), t), 'sps:// settings alias opens section "' + t + '"'); }
   await b.close(); console.log('internal pages ok (' + n + ' checks)');
 })().catch(e => { console.error('FAIL (exception): ' + e.message); process.exit(1); });

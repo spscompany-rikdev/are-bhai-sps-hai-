@@ -87,12 +87,13 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   await p.waitForSelector('.pwt-modal', { state: 'detached' });
   await p.click('#xp'); await p.waitForSelector('#xp1'); await p.check('[name=xf][value=csv]'); assert.strictEqual(await p.isVisible('#xp1'), false);
   const dl2 = p.waitForEvent('download'); await p.click('.pwt-modal [data-y]'); assert.strictEqual((await dl2).suggestedFilename(), 'sps_passwords.csv');
-  const fs = require('fs'), os = require('os'); const bf = path.join(os.tmpdir(), 'b.spspw'); fs.writeFileSync(bf, 'SPSPW1\nBLOB\n');
+  const fs = require('fs'), os = require('os'); const td = fs.mkdtempSync(path.join(os.tmpdir(), 'sps-pw-')); const bf = path.join(td, 'b.spspw'); fs.writeFileSync(bf, 'SPSPW1\nBLOB\n');
   await p.setInputFiles('#bfile', bf); await p.waitForSelector('.modal input, input[type=password]'); await p.fill('.card input[type=password]', 'bad'); await p.click('[data-y]');
   await p.waitForFunction(() => /Wrong passphrase/.test(document.body.innerText));
   await p.setInputFiles('#bfile', bf); await p.waitForSelector('.card input[type=password]'); await p.fill('.card input[type=password]', 'right-pass-1'); await p.click('[data-y]');
   await p.waitForFunction(() => /Imported 2 logins \(1 already saved\)/.test(document.body.innerText));
   // ---- animations off ----
   await p.evaluate(() => document.documentElement.setAttribute('data-anim', 'off'));
+  fs.rmSync(td, { recursive: true, force: true });
   assert.deepStrictEqual(errs, [], errs.join('\n')); await b.close(); console.log('pw_tools: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

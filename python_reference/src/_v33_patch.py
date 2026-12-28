@@ -713,7 +713,8 @@ def _check_password_breach(self):
             pw = pw_entry.get("password", "")
             if not pw: continue
             try:
-                sha1 = hashlib.sha1(pw.encode("utf-8")).hexdigest().upper()
+                # HIBP range k-anonymity API requires SHA-1; only the 5-char prefix leaves this device (never stored).
+                sha1 = hashlib.sha1(pw.encode("utf-8")).hexdigest().upper()  # codeql[py/weak-sensitive-data-hashing]
                 prefix = sha1[:5]; suffix = sha1[5:]
                 if requests is None: raise RuntimeError("requests not available")
                 resp = requests.get(f"https://api.pwnedpasswords.com/range/{prefix}", timeout=8,

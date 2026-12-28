@@ -319,7 +319,7 @@ class HookJsTests(unittest.TestCase):
         except Exception:
             self.skipTest("no playwright")
         m = _main()
-        mm = re.search(r"HOOK_JS =\s*((?:\s*\+?\s*\"(?:[^\"\\]|\\.)*\")+)\s*;", m)
+        mm = re.search(r'HOOK_JS\s*=\s*("(?:[^"\\]|\\.)*"(?:\s*\+\s*"(?:[^"\\]|\\.)*")*)\s*;', m)
         self.assertTrue(mm)
         js = "".join(bytes(p, "utf-8").decode("unicode_escape") for p in re.findall(r"\"((?:[^\"\\]|\\.)*)\"", mm.group(1)))
         with sync_playwright() as p:

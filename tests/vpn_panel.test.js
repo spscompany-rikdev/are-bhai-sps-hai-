@@ -79,7 +79,7 @@ const WG = `[Interface]\nPrivateKey = ${SECRET_KEY}\nAddress = 10.0.0.2/32\nDNS 
   await p.fill('#vf-host', 'bad host!'); await p.click('#vf-ok'); await p.waitForTimeout(80); assert.ok(/host must be a name/.test(await p.innerText('#vf-err')), 'host refused by the core: ' + await p.innerText('#vf-err'));
   await p.fill('#vf-host', 'proxy.example.com'); await p.fill('#vf-port', '70000'); await p.click('#vf-ok'); await p.waitForTimeout(80); assert.ok(/port must be a number/.test(await p.innerText('#vf-err')), 'port refused');
   await p.fill('#vf-port', '1081'); await p.fill('#vf-name', 'Office'); await p.fill('#vf-user', 'ann'); await p.fill('#vf-pass', SECRET_PW); await p.click('#vf-ok'); await p.waitForTimeout(150);
-  let rs = await rows(); assert.strictEqual(rs.length, 1, 'one row'); assert.ok(/Office/.test(rs[0]) && /SOCKS5/.test(rs[0]) && /proxy\.example\.com:1081/.test(rs[0]) && /user ann \+ password/.test(rs[0]), rs[0]);
+  let rs = await rows(); assert.strictEqual(rs.length, 1, 'one row'); assert.ok(/Office/.test(rs[0]) && /SOCKS5/.test(rs[0]) && rs[0].includes('proxy.example.com:1081') && /user ann \+ password/.test(rs[0]), rs[0]);
   assert.ok(!(await p.$('#vb-formbox')), 'the form closes after adding'); await noSecrets();
   const added = (await p.evaluate(() => window.__calls.filter(c => c.cmd === 'vpnbAdd').pop())); assert.strictEqual(added.kind, 'socks5'); assert.strictEqual(added.port, '1081');
   // 4. HTTP proxy default port, WireGuard paste (bad then good), WireGuard file, Tor (twice)
@@ -87,7 +87,7 @@ const WG = `[Interface]\nPrivateKey = ${SECRET_KEY}\nAddress = 10.0.0.2/32\nDNS 
   await p.click('#vb-addwgp'); await p.waitForSelector('#vf-conf'); await p.click('#vf-ok'); assert.ok(/Paste the config first/.test(await p.innerText('#vf-err')));
   await p.fill('#vf-conf', 'hello'); await p.click('#vf-ok'); await p.waitForTimeout(80); assert.ok(/no \[Interface\]/.test(await p.innerText('#vf-err')), 'bad config text is shown');
   await p.fill('#vf-conf', WG); await p.click('#vf-ok'); await p.waitForTimeout(150); await noSecrets();
-  rs = await rows(); assert.strictEqual(rs.length, 2); assert.ok(/WireGuard/.test(rs[1]) && /vpn\.example\.com:51820/.test(rs[1]), rs[1]);
+  rs = await rows(); assert.strictEqual(rs.length, 2); assert.ok(/WireGuard/.test(rs[1]) && rs[1].includes('vpn.example.com:51820'), rs[1]);
   await p.setInputFiles('#vb-file', { name: 'my-home.conf', mimeType: 'text/plain', buffer: Buffer.from(WG.replace('10.0.0.2', '10.0.0.9')) }); await p.waitForTimeout(200);
   rs = await rows(); assert.strictEqual(rs.length, 3); assert.ok(/my-home/.test(rs[2]), 'the file name becomes the server name: ' + rs[2]); await noSecrets();
   await p.click('#vb-addtor'); await p.waitForTimeout(150); rs = await rows(); assert.strictEqual(rs.length, 4); assert.ok(/Tor/.test(rs[3]) && /anonymity network/.test(rs[3]));

@@ -35,7 +35,7 @@ int main() {
   auto gone = ScrubEnvironment();
   CHECK(!std::getenv("MY_SECRET_TOKEN") && !std::getenv("AWS_ACCESS_KEY_ID") && std::getenv("HARMLESS") && gone.size() >= 2);
   // file monitor: only a NEW program file is reported
-  const fs::path root = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / "sps_sbx_test";
+  const fs::path root = fs::temp_directory_path() / "sps_sbx_test";
   fs::remove_all(root);
   fs::create_directories(root / "Downloads");
   Options mo = LoadOptions("{}", "/opt/sps", (root / "data").string(), (root / "Downloads").string(), (root / "home").string());

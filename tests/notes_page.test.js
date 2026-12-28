@@ -20,7 +20,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   await p.click('.n:has-text("Groceries")'); await p.click('#pin'); await p.waitForFunction(() => window.__db.some(n => n.pinned));
   assert.ok(/Groceries/.test(await p.innerText('.n:first-child')), 'pinned note first');
   const dl = p.waitForEvent('download'); await p.click('#exp'); assert.strictEqual((await dl).suggestedFilename(), 'Groceries.txt');
-  const dl2 = p.waitForEvent('download'); await p.click('#expall'); const d2 = await dl2; const f = path.join(os.tmpdir(), 'notes_out.json'); await d2.saveAs(f);
+  const dl2 = p.waitForEvent('download'); await p.click('#expall'); const d2 = await dl2; const td = fs.mkdtempSync(path.join(os.tmpdir(), 'sps-notes-')); const f = path.join(td, 'notes_out.json'); await d2.saveAs(f);
   const out = JSON.parse(fs.readFileSync(f, 'utf8')); assert.strictEqual(out.notes.length, 2);
   await p.click('#del'); await p.click('.modal [data-n]'); assert.strictEqual(await p.evaluate(() => window.__db.length), 2, 'cancel keeps it');
   await p.click('#del'); await p.click('.modal [data-y]'); await p.waitForFunction(() => window.__db.length === 1);
@@ -32,5 +32,6 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   p = await open('#quick'); assert.ok(await p.evaluate(() => document.body.classList.contains('quick'))); await p.click('#new2'); await p.waitForSelector('#quicklist .b'); assert.strictEqual(await p.isVisible('#side'), false); await p.close();
   // private tab: empty answer
   p = await open('', true); assert.ok(/not kept in private/.test(await p.innerText('#main'))); assert.strictEqual(await p.isDisabled('#new'), true); await p.close();
+  fs.rmSync(td, { recursive: true, force: true });
   assert.deepStrictEqual(errs, [], errs.join('\n')); await b.close(); console.log('notes_page: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

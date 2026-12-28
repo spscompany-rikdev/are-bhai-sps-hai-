@@ -17,7 +17,8 @@ COMMON = {"password", "123456", "12345678", "123456789", "qwerty", "abc123", "11
 
 
 def sha1_parts(password):
-    h = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()
+    # HIBP range k-anonymity API requires SHA-1; only the 5-char prefix leaves this device (never stored).
+    h = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()  # codeql[py/weak-sensitive-data-hashing]
     return h[:5], h[5:]
 
 

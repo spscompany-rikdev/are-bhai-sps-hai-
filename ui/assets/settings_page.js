@@ -7,7 +7,7 @@
   var ST = { live: ["Works now", "Applied immediately."], guard: ["Page guard", "Applied by the script that runs before every page (takes effect on the next page load)."], restart: ["Restart", "Applied the next time SPS Browser starts."], ui: ["Browser UI", "Changes how the browser itself behaves or looks."], saved: ["Saved only", "Stored, but not enforced by this engine yet. See SPS_ALL.txt."] };
   var LONG = { lockdown_whitelist: 1, emergency_block_domains: 1, custom_css: 1, vpn_conf: 1, trusted_download_domains: 1, popup_exceptions: 1, custom_error_pages_html: 1 };
   CAT.forEach(function (c) { c.items.forEach(function (it) { DEF[it.k] = it.d; ITEM[it.k] = it; }); });
-  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function toast(t) { var e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); e.style.pointerEvents = "none"; setTimeout(function () { e.remove(); }, 2600); }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function save(k, v, quiet) {
@@ -19,25 +19,26 @@
     }).catch(function (e) { toast("Not saved: " + (e && e.message || "refused")); return null; });
   }
   function ctl(it) {
-    var v = V[it.k], k = it.k;
+    var v = V[it.k], k = esc(it.k);
     if (it.t === "bool") return '<button class="sw ' + (v ? "on" : "") + '" role="switch" aria-checked="' + !!v + '" data-sw="' + k + '"></button>';
     if (it.o) return '<select data-k2="' + k + '">' + it.o.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(v) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>";
     if (it.t === "int" || it.t === "num") {
       var r = it.r, step = it.t === "int" ? 1 : 0.05;
-      var rng = r && r[1] - r[0] <= 400 ? '<input type="range" data-rg="' + k + '" min="' + r[0] + '" max="' + r[1] + '" step="' + step + '" value="' + v + '">' : "";
-      return rng + '<input type="number" style="width:90px" data-n="' + k + '" value="' + v + '"' + (r ? ' min="' + r[0] + '" max="' + r[1] + '"' : "") + ' step="' + step + '">';
+      var nv = esc(Number.isFinite(Number(v)) ? Number(v) : 0);
+      var rng = r && r[1] - r[0] <= 400 ? '<input type="range" data-rg="' + k + '" min="' + esc(r[0]) + '" max="' + esc(r[1]) + '" step="' + step + '" value="' + nv + '">' : "";
+      return rng + '<input type="number" style="width:90px" data-n="' + k + '" value="' + nv + '"' + (r ? ' min="' + esc(r[0]) + '" max="' + esc(r[1]) + '"' : "") + ' step="' + step + '">';
     }
     if (it.t === "dict" || it.t === "list") return '<textarea data-j="' + k + '" spellcheck="false">' + esc(JSON.stringify(v, null, 1)) + "</textarea>";
-    if (LONG[k] || String(v).indexOf("\n") >= 0) return '<textarea data-t="' + k + '" spellcheck="false" placeholder="one per line">' + esc(v) + "</textarea>";
+    if (LONG[it.k] || String(v).indexOf("\n") >= 0) return '<textarea data-t="' + k + '" spellcheck="false" placeholder="one per line">' + esc(v) + "</textarea>";
     return '<input type="text" style="width:300px;max-width:42vw" data-t="' + k + '" value="' + esc(v) + '">';
   }
   function row(it) {
     var wide = it.t === "dict" || it.t === "list" || LONG[it.k] || String(V[it.k]).indexOf("\n") >= 0;
-    var s = ST[it.s] || ST.saved;
-    return '<div class="set' + (wide ? " wide" : "") + (same(V[it.k], DEF[it.k]) ? "" : " chg") + '" data-k="' + it.k + '"><div class="l">' + esc(it.l || it.k) +
-      ' <span class="bd ' + it.s + '" title="' + esc(s[1]) + '">' + s[0] + '</span></div>' + (it.h ? '<div class="h">' + esc(it.h) + "</div>" : "") +
-      '<div class="k">' + it.k + (it.py && it.py !== it.k ? " · Python: " + it.py : "") + (it.v ? " · " + it.v : "") + '</div><div class="c">' + ctl(it) +
-      '<button class="btn-i reset" title="Reset to default" data-rs="' + it.k + '">' + icon("reset", 15) + '</button></div></div>';
+    var s = ST[it.s] || ST.saved, stKey = ST[it.s] ? it.s : "saved";
+    return '<div class="set' + (wide ? " wide" : "") + (same(V[it.k], DEF[it.k]) ? "" : " chg") + '" data-k="' + esc(it.k) + '"><div class="l">' + esc(it.l || it.k) +
+      ' <span class="bd ' + esc(stKey) + '" title="' + esc(s[1]) + '">' + esc(s[0]) + '</span></div>' + (it.h ? '<div class="h">' + esc(it.h) + "</div>" : "") +
+      '<div class="k">' + esc(it.k) + (it.py && it.py !== it.k ? " · Python: " + esc(it.py) : "") + (it.v ? " · " + esc(it.v) : "") + '</div><div class="c">' + ctl(it) +
+      '<button class="btn-i reset" title="Reset to default" data-rs="' + esc(it.k) + '">' + icon("reset", 15) + '</button></div></div>';
   }
   function vpnCtx() { return { icon: icon, toast: toast, save: save, sps: sps, V: function () { return V; } }; }
   /* ---------- special panels ---------- */
@@ -167,7 +168,7 @@
     $("nav").innerHTML = CAT.map(function (c) {
       var n = c.items.filter(function (it) { return matches(it, q, fs, ch); }).length;
       if ((q || fs || ch) && !n) return "";
-      return '<div class="nav-i' + (c.id === cur && !q ? " on" : "") + '" data-c="' + c.id + '"><span>' + esc(c.title) + "</span><small>" + n + "</small></div>";
+      return '<div class="nav-i' + (c.id === cur && !q ? " on" : "") + '" data-c="' + esc(c.id) + '"><span>' + esc(c.title) + "</span><small>" + esc(n) + "</small></div>";
     }).join("");
   }
   function render() {
@@ -185,7 +186,7 @@
       });
       if (open) h += "</div>";
     });
-    $("content").innerHTML = h || '<div class="empty">No setting matches.</div>';
+    var ct = $("content"); if (ct) ct.innerHTML = h || '<div class="empty">No setting matches.</div>';
     nav();
     if (!filtering) Object.keys(AFTER).forEach(function (ak) { if (ak === cur && typeof AFTER[ak] === "function") AFTER[ak](); });
   }

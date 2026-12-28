@@ -149,7 +149,7 @@ $("cust").innerHTML = icon("gear", 15) + "<span>Customize</span>";
 function host(u) { return SPSFav.hostOf(u); }
 function greeting() { var h = new Date().getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
 
-function go(text) { text = String(text || "").trim(); if (!text) return; sps.send("navigate", { text: text }).then(function (r) { if (r === null) location.href = /^https?:\/\//i.test(text) ? text : "https://www.google.com/search?q=" + encodeURIComponent(text); }); }
+function go(text) { text = String(text || "").trim(); if (!text) return; sps.send("navigate", { text: text }).then(function (r) { if (r !== null) return; var dest = "https://www.google.com/search?q=" + encodeURIComponent(text); try { var u = new URL(text); if (u.protocol === "http:" || u.protocol === "https:") dest = u.href; } catch (e) {} location.assign(dest); }); }
 
 function drawTiles() {
   var t = $("tiles");

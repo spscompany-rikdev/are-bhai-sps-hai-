@@ -76,7 +76,8 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             u = U.SpsUpdater("36.0.0", d, public_key_hex=PK)
             def fake(url=None, timeout=20):
-                if "sites.google.com" in url: raise OSError("page down")
+                from urllib.parse import urlsplit
+                if (urlsplit(url).hostname or "").lower() == "sites.google.com": raise OSError("page down")
                 self.assertTrue(url.endswith("/releases/latest/download/SPS_UPDATE.txt"))
                 return block()
             U.fetch_page = fake; U._session = lambda: Sess(DATA)

@@ -21,7 +21,8 @@ def fetch_range(prefix, timeout=10):
 def pwned_count(password, fetch=None):
     fetch = fetch or fetch_range
     """How many known leaks contain this password (0 = none known). Raises on network problems."""
-    h = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()
+    # HIBP range k-anonymity API requires SHA-1; only the 5-char prefix leaves this device (never stored).
+    h = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()  # codeql[py/weak-sensitive-data-hashing]
     pre, suf = h[:5], h[5:]
     for line in fetch(pre).splitlines():
         a, _, n = line.strip().partition(":")

@@ -34,7 +34,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   const noCode = async () => assert.ok(!/482913/.test(await p.evaluate(() => document.documentElement.outerHTML)), 'the one-time code must never be in the page');
 
   // 1. no lock: list shown at once, "Set a password" offered, no Lock button
-  await open(); let t = await text(); assert.ok(/No password is set/.test(t) && /Set a password/.test(t), t); assert.ok(!(await p.$('#lock')), 'no Lock button without a lock'); assert.ok(/a\.com/.test(t) && /bob/.test(t));
+  await open(); let t = await text(); assert.ok(/No password is set/.test(t) && /Set a password/.test(t), t); assert.ok(!(await p.$('#lock')), 'no Lock button without a lock'); assert.ok(t.includes('a.com') && t.includes('bob'));
   // 2. set a password: code first
   await p.click('#lset'); await p.waitForSelector('#csend'); await p.click('#csend'); await p.waitForSelector('#ccode'); assert.ok(/code was sent as a notification/.test(await text())); await noCode();
   await p.fill('#ccode', '000000'); await p.click('#cok'); await p.waitForTimeout(100); assert.ok(/not right/.test(await text()), 'wrong code message');
@@ -48,13 +48,13 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   for (let i = 0; i < 4; i++) { await p.fill('#m1', 'bad-bad'); await p.click('#un'); await p.waitForTimeout(80); assert.ok(/Wrong password\.$/.test(await p.innerText('#ue')), 'wrong ' + i + ': ' + await p.innerText('#ue')); }
   await p.fill('#m1', 'bad-bad'); await p.click('#un'); await p.waitForTimeout(80); assert.ok(/Too many wrong tries\. Wait 30 seconds\./.test(await p.innerText('#ue')), await p.innerText('#ue'));
   await p.fill('#m1', 'hunter22'); await p.click('#un'); await p.waitForTimeout(80); assert.ok(/Wait 30 seconds/.test(await p.innerText('#ue')), 'the right password is refused during the wait');
-  await S({ wait: 0 }); await p.fill('#m1', 'hunter22'); await p.click('#un'); await p.waitForSelector('#plist'); assert.ok(/a\.com/.test(await text()), 'unlocked');
+  await S({ wait: 0 }); await p.fill('#m1', 'hunter22'); await p.click('#un'); await p.waitForSelector('#plist'); assert.ok((await text()).includes('a.com'), 'unlocked');
   // 4. forgot password: code -> lock removed, passwords kept -> choose No
   await p.click('#lock'); await p.waitForSelector('#fg'); await p.click('#fg'); await p.waitForSelector('#csend'); await S({ noNotifier: true }); await p.click('#csend'); await p.waitForTimeout(100);
   assert.ok(/Notifications are turned off/.test(await text()), 'no notifier message'); assert.ok(!(await p.$('#ccode')), 'no code box when nothing was sent');
   await S({ noNotifier: false, otpWait: 12 }); await p.click('#csend'); await p.waitForTimeout(100); assert.ok(/wait 12 seconds/.test(await text()), 'resend wait message');
   await S({ otpWait: 0 }); await p.click('#csend'); await p.waitForSelector('#ccode'); await noCode(); await p.fill('#ccode', '482913'); await p.click('#cok'); await confirm(false); await p.waitForSelector('#plist');
-  assert.ok((await S({})).set === false, 'lock removed by the forgot flow'); assert.ok(/a\.com/.test(await text()) && /bob/.test(await text()), 'saved passwords are kept');
+  assert.ok((await S({})).set === false, 'lock removed by the forgot flow'); const kt = await text(); assert.ok(kt.includes('a.com') && kt.includes('bob'), 'saved passwords are kept');
   const seq = await calls(); const fi = seq.lastIndexOf('vaultCodeSend'); assert.deepStrictEqual(seq.slice(fi).filter(c => c.startsWith('vaultCode') || c === 'vaultRemoveLock').slice(0, 3), ['vaultCodeSend', 'vaultCodeCheck', 'vaultRemoveLock']);
   const rm = await p.evaluate(() => window.__calls.filter(c => c.cmd === 'vaultRemoveLock').pop()); assert.strictEqual(rm.password, '', 'forgot flow removes the lock with an empty password (the code is the proof)');
   // 5. change password and remove the lock with the current password

@@ -23,16 +23,14 @@ extern "C" void sandbox_free_error(char* errorbuf);
 namespace sps::sandbox {
 namespace fs = std::filesystem;
 namespace {
-std::string FindInPath(const char* name) {
-  const char* p = std::getenv("PATH");
-  std::string path = p ? p : "/usr/local/bin:/usr/bin:/bin";
-  size_t a = 0;
-  while (a <= path.size()) {
-    size_t e = path.find(':', a);
-    if (e == std::string::npos) e = path.size();
-    const std::string c = path.substr(a, e - a) + "/" + name;
-    if (!c.empty() && access(c.c_str(), X_OK) == 0) return c;
-    a = e + 1;
+std::string FindTrustedBinary(const char* name) {
+  static const char* kTrustedDirs[] = {"/usr/bin", "/bin", "/usr/local/bin"};
+  for (const char* dir : kTrustedDirs) {
+    const std::string c = std::string(dir) + "/" + name;
+    struct stat st;
+    if (stat(c.c_str(), &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & 0111) != 0 && (st.st_mode & 0022) == 0) {
+      return c;
+    }
   }
   return "";
 }
@@ -98,7 +96,7 @@ EnterResult Enter(const Options& o, int argc, char** argv) {
   }
   if (!o.bwrap) { r.notes.push_back("Container sandbox is off (Settings > Sandbox)."); return r; }
   if (EnvOr("SPS_NO_BWRAP") == "1") { r.notes.push_back("Container sandbox skipped (SPS_NO_BWRAP=1)."); return r; }
-  const std::string bwrap = FindInPath("bwrap");
+  const std::string bwrap = FindTrustedBinary("bwrap");
   if (bwrap.empty()) { r.notes.push_back("bubblewrap (bwrap) is not installed, so the Linux container sandbox is off. Install it: sudo apt install bubblewrap"); return r; }
   if (!BwrapWorks(bwrap)) { r.notes.push_back("bubblewrap cannot create namespaces here (user namespaces disabled?), so the container sandbox is off."); return r; }
 

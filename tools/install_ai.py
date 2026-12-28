@@ -10,7 +10,7 @@ github.com/ggml-org/llama.cpp and unpacks its programs into local_ai/bin.
 
 Needs internet only while it runs. Nothing is sent anywhere except the download requests.
 """
-import argparse, io, json, os, platform, stat, sys, tarfile, urllib.request, zipfile
+import argparse, io, json, os, platform, stat, sys, tarfile, urllib.parse, urllib.request, zipfile
 
 API = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
 MAX_BYTES = 600 * 1024 * 1024
@@ -19,7 +19,8 @@ MAX_BYTES = 600 * 1024 * 1024
 def fetch(url, limit=MAX_BYTES):
     headers = {"User-Agent": "SPS-Browser-installer"}
     tok = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
-    if tok and "api.github.com" in url:
+    parsed = urllib.parse.urlsplit(url)
+    if tok and parsed.scheme == "https" and (parsed.hostname or "").lower() == "api.github.com":
         headers["Authorization"] = "Bearer " + tok
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=60) as r:
