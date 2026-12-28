@@ -2,6 +2,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#ifndef _WIN32
+#include <pwd.h>
+#include <unistd.h>
+#endif
 
 #include "../sandbox.h"
 
@@ -35,7 +39,15 @@ int main() {
   auto gone = ScrubEnvironment();
   CHECK(!std::getenv("MY_SECRET_TOKEN") && !std::getenv("AWS_ACCESS_KEY_ID") && std::getenv("HARMLESS") && gone.size() >= 2);
   // file monitor: only a NEW program file is reported
-  const fs::path root = fs::temp_directory_path() / "sps_sbx_test";
+  // Must sit outside /tmp (and Windows TEMP), which safe_prefixes() ignores by design.
+  // Use passwd db on POSIX instead of getenv("HOME") to avoid path-injection taint.
+#ifdef _WIN32
+  const fs::path root = fs::current_path() / "sps_sbx_test";
+#else
+  struct passwd* pw = getpwuid(getuid());
+  const fs::path base = (pw && pw->pw_dir && *pw->pw_dir) ? fs::path(pw->pw_dir) : fs::current_path();
+  const fs::path root = base / "sps_sbx_test";
+#endif
   fs::remove_all(root);
   fs::create_directories(root / "Downloads");
   Options mo = LoadOptions("{}", "/opt/sps", (root / "data").string(), (root / "Downloads").string(), (root / "home").string());
