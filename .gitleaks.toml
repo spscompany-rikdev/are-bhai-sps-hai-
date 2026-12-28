@@ -1,0 +1,9 @@
+title = "SPS Browser Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "WireGuard documentation dummy key used in unit test tests/vpn_panel.test.js"
+commits = ["31f2b3ada1fc4b84651ae79d5cc43452466175c3"]
+paths = ['^tests/vpn_panel\.test\.js$']
