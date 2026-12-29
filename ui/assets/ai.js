@@ -279,6 +279,10 @@
       if (mu) return { name: 'open_url', args: { url: mu[1].trim() } };
       var mc = /\bai_click\s*\(\s*["']?([^"')]+)["']?\s*\)/i.exec(src);
       if (mc) return { name: 'ai_click', args: { target: mc[1].replace(/^#/, '').trim() } };
+      var xAlt = _parseXmlArgCall(src);
+      if (xAlt) return xAlt;
+      var fAlt = _parseFuncCall(src);
+      if (fAlt) return fAlt;
       return null;
     }
     try {
@@ -329,29 +333,160 @@
       else if (/^(press|key|press_key)$/i.test(tName)) tName = 'ai_press_key';
       else if (/^(final[\s_-]*answer|success|done|complete|completed|finish|finished)$/i.test(tName)) tName = 'finish_task';
     }
+    if (tName === 'write_file' || tName === 'read_file' || tName === 'append_file') {
+      if (!tArgs.path && (tArgs.filename || tArgs.file || tArgs.file_name || tArgs.name)) tArgs.path = tArgs.filename || tArgs.file || tArgs.file_name || tArgs.name;
+    }
+    if (tName === 'create_download') {
+      if (!tArgs.filename && (tArgs.path || tArgs.file || tArgs.file_name || tArgs.name)) tArgs.filename = tArgs.path || tArgs.file || tArgs.file_name || tArgs.name;
+    }
+    if (tName === 'write_file' || tName === 'create_download' || tName === 'append_file') {
+      if (tArgs.content === undefined && (tArgs.text !== undefined || tArgs.data !== undefined || tArgs.body !== undefined || tArgs.contents !== undefined)) {
+        tArgs.content = (tArgs.text !== undefined) ? tArgs.text : (tArgs.data !== undefined ? tArgs.data : (tArgs.body !== undefined ? tArgs.body : tArgs.contents));
+      }
+    }
     return { name: tName, args: tArgs };
+  }
+  function _unescapePyStr(s) {
+    return String(s || '')
+      .replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t')
+      .replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\\\/g, '\\');
+  }
+  function _sigParamNames(toolName) {
+    var sp = TOOLS[toolName];
+    if (!sp || !sp.sig) return [];
+    var pm = /\(([^)]*)\)/.exec(sp.sig);
+    if (!pm || !pm[1].trim()) return [];
+    return pm[1].split(',').map(function (p) { return p.replace(/[?\[\]]/g, '').trim().split(/\s+/)[0]; }).filter(Boolean);
+  }
+  function _isKnownOrAliasTool(name) {
+    if (!name) return false;
+    if (TOOLS[name]) return true;
+    return /^(type|fill|input|enter|search|search_bar|click|tap|select|open_video|open_link|right[\s_-]*click|context[\s_-]*(?:click|menu)|rclick|scroll|scroll[\s_-]*(?:down|up|top|bottom)|page[\s_-]*(?:down|up)|hover|press|key|press_key|final[\s_-]*answer|success|done|complete|completed|finish|finished)$/i.test(name);
+  }
+  function _parseFuncCall(raw) {
+    var s = String(raw || '').replace(/<\/?(?:tool_call|arg_key|arg_value|function|invoke)[^>]*>/gi, '').trim();
+    var m = /^([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([\s\S]*)\)\s*;?$/.exec(s);
+    if (!m) return null;
+    var fn = m[1].trim(), argStr = m[2];
+    if (!_isKnownOrAliasTool(fn)) return null;
+    var args = {}, posIdx = 0, sigNames = _sigParamNames(fn);
+    var i = 0, n = argStr.length;
+    function skipWs() { while (i < n && /[\s,]/.test(argStr[i])) i++; }
+    function readQuoted(q) {
+      var triple = (argStr.slice(i, i + 3) === q + q + q);
+      if (triple) {
+        i += 3;
+        var end = argStr.indexOf(q + q + q, i);
+        if (end === -1) { var r0 = argStr.slice(i); i = n; return _unescapePyStr(r0); }
+        var r1 = argStr.slice(i, end); i = end + 3; return _unescapePyStr(r1);
+      }
+      i += 1;
+      var buf = '';
+      while (i < n) {
+        var ch = argStr[i];
+        if (ch === '\\' && i + 1 < n) { buf += ch + argStr[i + 1]; i += 2; continue; }
+        if (ch === q) { i += 1; break; }
+        buf += ch; i += 1;
+      }
+      return _unescapePyStr(buf);
+    }
+    function readValue() {
+      skipWs();
+      if (i >= n) return undefined;
+      var ch = argStr[i];
+      if (ch === '"' || ch === "'") return readQuoted(ch);
+      var start = i;
+      while (i < n && argStr[i] !== ',') i++;
+      var tok = argStr.slice(start, i).trim();
+      if (/^(true|True)$/.test(tok)) return true;
+      if (/^(false|False)$/.test(tok)) return false;
+      if (/^(null|None)$/.test(tok)) return null;
+      if (/^-?\d+(?:\.\d+)?$/.test(tok)) return Number(tok);
+      return tok;
+    }
+    while (i < n) {
+      skipWs();
+      if (i >= n) break;
+      var km = /^([a-zA-Z_][a-zA-Z0-9_]*)\s*=/.exec(argStr.slice(i));
+      if (km) {
+        i += km[0].length;
+        args[km[1]] = readValue();
+      } else {
+        var val = readValue();
+        var pname = sigNames[posIdx] || ('arg' + posIdx);
+        args[pname] = val;
+        posIdx++;
+      }
+    }
+    return normalizeToolObj({ name: fn, args: args });
+  }
+  function _parseXmlArgCall(raw) {
+    var s = String(raw || '').trim();
+    var nm = /^([a-zA-Z_][a-zA-Z0-9_]*)/.exec(s);
+    if (!nm || !_isKnownOrAliasTool(nm[1])) return null;
+    var rxKv = /<arg_key>\s*([\s\S]*?)\s*<\/arg_key>\s*<arg_value>\s*([\s\S]*?)\s*<\/arg_value>/gi;
+    var args = {}, found = false, m;
+    while ((m = rxKv.exec(s)) !== null) {
+      found = true;
+      var k = m[1].trim(), v = m[2];
+      if (/^(true|false)$/i.test(v.trim())) v = v.trim().toLowerCase() === 'true';
+      else if (/^-?\d+(?:\.\d+)?$/.test(v.trim())) v = Number(v.trim());
+      args[k] = v;
+    }
+    return found ? normalizeToolObj({ name: nm[1], args: args }) : null;
+  }
+  function _parseToolPayload(body) {
+    var b = String(body || '').trim();
+    if (!b) return null;
+    try {
+      var parsed = JSON.parse(b);
+      return parsed;
+    } catch (e1) { }
+    var x = _parseXmlArgCall(b);
+    if (x) return x;
+    var fc = _parseFuncCall(b);
+    if (fc) return fc;
+    return null;
   }
   function parseToolCalls(text) {   /* -> [{name,args}, ...] (max 4 per turn) */
     var src = String(text || '');
     var out = [], m;
-    var rxXml = /<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi;
+    /* Match <tool_call>...</tool_call> first; only accept mismatched closing tags (e.g. Spark/GLM </arg_value>, </function>, or unclosed at EOF) when </tool_call> is absent */
+    var rxXml = /<\/tool_call>/i.test(src)
+      ? /<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi
+      : /<tool_call>\s*([\s\S]*?)(?:<\/arg_value>|<\/function>|<\/invoke>|$)/gi;
     while ((m = rxXml.exec(src)) !== null && out.length < 4) {
-      try {
-        var parsed = JSON.parse(m[1]);
-        if (Array.isArray(parsed)) { for (var pi = 0; pi < parsed.length && out.length < 4; pi++) out.push(normalizeToolObj(parsed[pi])); }
-        else out.push(normalizeToolObj(parsed));
-      } catch (e1) { out.push({ error: 'tool block is not valid JSON' }); }
+      var pl = _parseToolPayload(m[1]);
+      if (pl) {
+        if (Array.isArray(pl)) { for (var pi = 0; pi < pl.length && out.length < 4; pi++) out.push(normalizeToolObj(pl[pi])); }
+        else if (pl.name) out.push(pl.args ? pl : normalizeToolObj(pl));
+        else out.push(normalizeToolObj(pl));
+      } else {
+        out.push({ error: 'tool block is not valid JSON' });
+      }
     }
     if (out.length) return out;
-    var rxFence = /```(?:tool|json)?\s*\n?([\s\S]*?)\s*```/g;
+    var rxFence = /```(?:tool|json|python|py|js)?\s*\n?([\s\S]*?)\s*```/g;
     while ((m = rxFence.exec(src)) !== null && out.length < 4) {
       var body = String(m[1] || '').trim();
-      if (!body || (body[0] !== '{' && body[0] !== '[')) continue;
-      try {
-        var p2 = JSON.parse(body);
-        if (Array.isArray(p2)) { for (var j = 0; j < p2.length && out.length < 4; j++) out.push(normalizeToolObj(p2[j])); }
-        else out.push(normalizeToolObj(p2));
-      } catch (e2) { out.push({ error: 'tool block is not valid JSON' }); }
+      if (!body) continue;
+      if (body[0] === '{' || body[0] === '[') {
+        try {
+          var p2 = JSON.parse(body);
+          if (Array.isArray(p2)) { for (var j = 0; j < p2.length && out.length < 4; j++) out.push(normalizeToolObj(p2[j])); }
+          else out.push(normalizeToolObj(p2));
+        } catch (e2) { out.push({ error: 'tool block is not valid JSON' }); }
+      } else {
+        var f2 = _parseFuncCall(body);
+        if (f2) out.push(f2);
+      }
+    }
+    if (out.length) return out;
+    /* Bare function-call line anywhere in output (e.g. write_file(path="sps.txt", content="hi")) */
+    var lines = src.split(/\r?\n/);
+    for (var li = 0; li < lines.length && out.length < 4; li++) {
+      var fl = _parseFuncCall(lines[li]);
+      if (fl) out.push(fl);
     }
     if (out.length) return out;
     var single = parseToolCall(src);
@@ -431,7 +566,7 @@
   }
   function cleanModelText(s) {
     var t = String(s || '');
-    t = t.replace(/<\|(end|eot_id|im_end|im_start|endoftext|assistant|user|system)\|>/gi, '').replace(/<\/s>/g, '').trim();
+    t = t.replace(/<\|(end|eot_id|im_end|im_start|endoftext|assistant|user|system)\|>/gi, '').replace(/<\/s>/g, '').replace(/<\/?(?:tool_call|arg_key|arg_value|function|invoke)[^>]*>/gi, '').trim();
     var lines = t.split(/\n+/), out = [], prev = '';
     for (var i = 0; i < lines.length; i++) {
       var cur = lines[i].trim();
@@ -1528,7 +1663,7 @@
       var keepThink = (phase === 'think');
       var cleanAns = cleanModelText(sp.answer || '');
       var cleanThk = keepThink ? cleanModelText(sp.think || '') : '';
-      var calls = (phase === 'think' || phase === 'sp_think') ? [] : parseToolCalls(cleanAns || raw);
+      var calls = (phase === 'think' || phase === 'sp_think') ? [] : parseToolCalls(sp.answer || raw || cleanAns);
       if (!calls.length) {
         if (phase !== 'think' && phase !== 'sp_think' && toolsOk === 0 && nudges < 1 && (claimsActionDone(cleanAns) || wantsBrowserAct)) {
           nudges++;

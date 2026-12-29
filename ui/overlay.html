@@ -160,7 +160,8 @@ document.addEventListener("keydown",function(e){
     }
   }
 });
-$("dc").addEventListener("mousedown",function(e){if(dropKind==="omni"){e.preventDefault();return}var inp=e.target&&e.target.closest&&e.target.closest("input:not([type=checkbox]):not([type=range]),textarea");if(inp)setTimeout(function(){try{inp.focus({preventScroll:true})}catch(x){}},0)});
+$("dc").addEventListener("mousedown",function(e){if(dropKind==="omni"){e.preventDefault();return}var inp=e.target&&e.target.closest&&e.target.closest("input:not([type=checkbox]):not([type=range]),textarea,[contenteditable=true],select,iframe.xpf");if(inp){try{sps.send("focusOverlay")}catch(x){}setTimeout(function(){try{window.focus();inp.focus({preventScroll:true})}catch(x){}},0)}});
+$("dc").addEventListener("focusin",function(e){if(dropKind==="omni")return;var inp=e.target&&e.target.closest&&e.target.closest("input:not([type=checkbox]):not([type=range]),textarea,[contenteditable=true],select,iframe.xpf");if(inp)try{sps.send("focusOverlay")}catch(x){}});
 $("dc").addEventListener("dblclick",function(e){if(dropKind!=="dl")return;if(e.target.closest("button"))return;var card=e.target.closest(".dlcard");if(!card)return;var id=card.getAttribute("data-dlid"),st=card.getAttribute("data-dlstate");if(!id)return;var act=st==="done"?"dlOpen":(st==="progress"||st==="paused")?"dlAutoOpen":"";if(act)sps.send("overlayAction",{op:"click",kind:"dl",act:act,dataset:{id:id},extra:{},cls:""})});
 $("dc").addEventListener("click",function(e){
   var a=e.target.closest("[data-a]");

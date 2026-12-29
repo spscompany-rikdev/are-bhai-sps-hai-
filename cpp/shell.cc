@@ -1366,6 +1366,13 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
     ok();
   }
   else if (cmd == "closeOverlay") { HideOverlay(true); ok(); }
+  else if (cmd == "focusOverlay") {
+    if (overlay_open_ && overlay_view_) {
+      overlay_view_->RequestFocus();
+      if (auto ob = overlay_view_->GetBrowser()) if (auto oh = ob->GetHost()) oh->SetFocus(true);
+    }
+    ok();
+  }
   else if (cmd == "patchOverlay") {
     CefRefPtr<CefValue> mv = CefValue::Create();
     mv->SetDictionary(m->Copy(false));
@@ -1728,9 +1735,11 @@ void Shell::ShowOverlay(const std::string& kind, const std::string& html, int x,
   EmitTo(overlay_view_, "overlayOpen", "{\"kind\":" + JsonEscape(kind) + ",\"html\":" + JsonEscape(html) + ",\"cls\":" + JsonEscape(cls) + "}");
   if (focus) {
     overlay_view_->RequestFocus();
+    if (auto ob = overlay_view_->GetBrowser()) if (auto oh = ob->GetHost()) oh->SetFocus(true);
     auto focus_ov = [](CefRefPtr<Shell> s, std::string k) {
       if (!s || s->gone_ || !s->overlay_open_ || s->ov_kind_ != k || !s->overlay_view_) return;
       s->overlay_view_->RequestFocus();
+      if (auto ob = s->overlay_view_->GetBrowser()) if (auto oh = ob->GetHost()) oh->SetFocus(true);
     };
     CefPostTask(TID_UI, base::BindOnce(focus_ov, CefRefPtr<Shell>(this), kind));
     CefPostDelayedTask(TID_UI, base::BindOnce(focus_ov, CefRefPtr<Shell>(this), kind), 35);
