@@ -227,9 +227,133 @@
     var astop = $('aio_stop'); if (astop) astop.onclick = function () { w.sps.send('aiStop').then(function () { if (state.info) state.info.server = { running: false }; drawHead(); drawPane(); S.toast('Model stopped'); }); };
   }
   function revoke() { if (S.session) S.session.netOk = !!opts.netAuto; S.session = null; logAct('Permissions for this chat were revoked'); S.toast('Permissions for this chat were revoked'); }
+  var termsAccepted = false;
+  var termsChecked = false;
+  var termsAt = '';
+  function ensureOverlayStyles() {
+    if ($('ai-extra-style')) return;
+    var st = document.createElement('style');
+    st.id = 'ai-extra-style';
+    st.textContent =
+      '.ai-ov-mask{position:fixed;inset:0;z-index:9999;background:rgba(20,18,14,.58);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;backdrop-filter:blur(3px)}' +
+      '.ai-ov-card{width:100%;max-width:460px;max-height:92vh;overflow:auto;background:var(--card,#fff);color:var(--fg,#29261e);border:1px solid var(--line,#e6e2d6);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.32);padding:16px 18px;font-family:"Segoe UI",system-ui,sans-serif;line-height:1.45}' +
+      '.ai-ov-card h3{margin:0 0 6px;font-size:16px;font-weight:700}' +
+      '.ai-ov-card p,.ai-ov-card li{font-size:12.5px;color:var(--fg,#29261e);margin:6px 0}' +
+      '.ai-ov-card ul{margin:4px 0 8px 18px;padding:0}' +
+      '.ai-ov-mut{font-size:11.5px;color:var(--mut,#6f6b60)}' +
+      '.ai-ov-sec{background:var(--hover,#f4f2ec);border:1px solid var(--line,#e6e2d6);border-radius:10px;padding:8px 10px;margin:7px 0}' +
+      '.ai-ov-sec b{display:block;font-size:12.5px;margin-bottom:2px}' +
+      '.ai-ov-terms{max-height:46vh;overflow:auto;background:var(--hover,#faf9f5);border:1px solid var(--line,#e6e2d6);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:12px;line-height:1.5}' +
+      '.ai-ov-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}' +
+      '.ai-ov-btn{padding:8px 14px;border-radius:10px;border:1px solid var(--line,#d9d4c5);background:var(--card,#fff);color:var(--fg,#29261e);font:600 12.5px "Segoe UI",system-ui,sans-serif;cursor:pointer}' +
+      '.ai-ov-btn.pri{background:var(--acc,#c96442);border-color:var(--acc,#c96442);color:#fff}' +
+      '.ai-ov-btn:hover{filter:brightness(.96)}' +
+      '.ai-ov-warn{background:#fff3e0;color:#8a4300;border:1px solid #f0c28b;border-radius:9px;padding:8px 10px;font-size:12px;margin-top:8px}';
+    document.head.appendChild(st);
+  }
+  function showGuide16GB() {
+    ensureOverlayStyles();
+    var old = $('ai-guide-ov'); if (old) old.remove();
+    var ov = document.createElement('div');
+    ov.id = 'ai-guide-ov';
+    ov.className = 'ai-ov-mask';
+    ov.innerHTML =
+      '<div class="ai-ov-card" role="dialog" aria-label="Best AI models for 16 GB RAM">' +
+      '<h3>Best AI Models for 16 GB RAM</h3>' +
+      '<p class="ai-ov-mut">Recommended local models for each mode from Chat to Do Live on a 16 GB RAM computer:</p>' +
+      '<div class="ai-ov-sec"><b>Chat (Everyday Q&amp;A, writing, summaries)</b><p><b>Qwen3.5-9B (Q4_K_M)</b> for strongest answers, or <b>Gemma 4 E4B (Q4_K_M)</b> for faster replies with lighter memory use.</p></div>' +
+      '<div class="ai-ov-sec"><b>Agent (File creation, scripts, download cards, tools)</b><p><b>Qwen2.5-Coder 7B Instruct (Q4_K_M)</b> is the most reliable choice for creating files and calling tools cleanly. <b>Qwen3.5-9B-Coder (Q4_K_M)</b> is a strong upgrade for larger code tasks.</p></div>' +
+      '<div class="ai-ov-sec"><b>Think (Reasoning, math, step-by-step analysis)</b><p><b>Qwen3.5-9B (Q4_K_M)</b> gives balanced deep reasoning. <b>DeepSeek-R1-Distill-Qwen-1.5B (Q8_0)</b> is very fast for quick reasoning checks.</p></div>' +
+      '<div class="ai-ov-sec"><b>Special (Multi-step planning &amp; complex coding)</b><p><b>Qwen2.5-Coder 7B Instruct (Q4_K_M)</b> for reliable speed, or <b>Gemma 4 12B (Q4_K_M)</b> when you close heavy background apps and want maximum quality.</p></div>' +
+      '<div class="ai-ov-sec"><b>Do Live (Driving real websites &amp; visual clicking)</b><p><b>Qwen2.5-Coder 7B Instruct (Q4_K_M)</b> handles DOM clicks, typing, and web navigation best. For visual screenshots and canvas/popup targets, use <b>Qwen3-VL 4B (Q4_K_M)</b>, <b>SmolVLM2 2.2B</b>, or <b>UI-TARS 2B</b> (with matching mmproj file).</p></div>' +
+      '<p class="ai-ov-mut">Tip: 4B to 9B quantized (Q4_K_M) models run smoothly on 16 GB RAM with plenty of headroom for browser tabs. Keep 12B models for focused tasks with fewer open apps.</p>' +
+      '<div class="ai-ov-btns"><button type="button" class="ai-ov-btn pri" id="ai-guide-cls">Close</button></div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
+    $('ai-guide-cls').onclick = function () { ov.remove(); };
+  }
+  function setPanelLocked(locked) {
+    var inp = $('aiq'), send = $('aisend');
+    if (inp) inp.disabled = !!locked;
+    if (send) send.disabled = !!locked;
+  }
+  function showTermsGate(readOnly) {
+    ensureOverlayStyles();
+    var old = $('ai-terms-ov'); if (old) old.remove();
+    var ov = document.createElement('div');
+    ov.id = 'ai-terms-ov';
+    ov.className = 'ai-ov-mask';
+    var statusLine = readOnly && termsAccepted
+      ? '<p class="ai-ov-mut">Status: Accepted permanently' + (termsAt && /^\d+$/.test(String(termsAt)) ? ' on ' + esc(new Date(Number(termsAt) * 1000).toLocaleString()) : '') + '. This acceptance remains stored until SPS Browser is uninstalled.</p>'
+      : '<p class="ai-ov-mut">Please read and accept these terms once to unlock SPS AI. If you decline, SPS AI stays locked until you reopen the panel and accept.</p>';
+    var btns = readOnly && termsAccepted
+      ? '<div class="ai-ov-btns"><button type="button" class="ai-ov-btn pri" id="ai-terms-cls">Close</button></div>'
+      : '<div class="ai-ov-btns"><button type="button" class="ai-ov-btn" id="ai-terms-no">Decline</button><button type="button" class="ai-ov-btn pri" id="ai-terms-yes">Accept &amp; Continue</button></div>';
+    ov.innerHTML =
+      '<div class="ai-ov-card" role="dialog" aria-modal="true" aria-label="SPS AI License Terms and Conditions">' +
+      '<h3>SPS AI License Terms &amp; Conditions</h3>' +
+      statusLine +
+      '<div class="ai-ov-terms">' +
+      '<p><b>1. Local AI Processing &amp; Models</b><br>SPS AI runs local models on your device. Third-party open-weight models you download are governed by their respective licenses (such as Apache 2.0, MIT, Gemma, or Qwen model licenses). You are responsible for reviewing and complying with the license of any model you use.</p>' +
+      '<p><b>2. User Responsibility &amp; Accuracy</b><br>AI outputs can be incomplete, inaccurate, or unsuitable for critical tasks. Do not rely on SPS AI as professional legal, medical, financial, or safety advice. Always review generated code, commands, and web actions before relying on them.</p>' +
+      '<p><b>3. File &amp; Browser Safety</b><br>SPS AI is restricted from deleting files on your computer and delivers generated files through download cards. When using Agent or Do Live modes on websites, you remain responsible for the actions performed in your browser session.</p>' +
+      '<p><b>4. Acceptable Use</b><br>You agree not to use SPS AI for illegal activity, malware creation, unauthorized access, harassment, or harm to others or their systems.</p>' +
+      '<p><b>5. Permanent One-Time Acceptance</b><br>Once you click Accept, your acceptance is permanently recorded in your SPS Browser profile and cannot be erased or revoked from the AI panel, chat history, or browsing data cleanup. It remains recorded until SPS Browser and its user data are completely uninstalled. You can re-read these terms anytime from the 3-dot menu.</p>' +
+      '<p><b>6. Warranty Disclaimer</b><br>SPS AI is provided "as is" without warranties of any kind. To the maximum extent permitted by law, SPS Browser and its developers are not liable for any loss or damage resulting from the use of AI features or downloaded models.</p>' +
+      '</div>' +
+      '<div id="ai-terms-msg"></div>' +
+      btns +
+      '</div>';
+    document.body.appendChild(ov);
+    if (readOnly && termsAccepted) {
+      ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
+      $('ai-terms-cls').onclick = function () { ov.remove(); };
+      return;
+    }
+    setPanelLocked(true);
+    $('ai-terms-yes').onclick = function () {
+      var btn = $('ai-terms-yes'); btn.disabled = true; btn.textContent = 'Saving...';
+      w.sps.send('aiTerms', { op: 'accept' }).then(function (r) {
+        if (r && r.accepted) {
+          termsAccepted = true; termsChecked = true; termsAt = r.at || '';
+          setPanelLocked(false);
+          ov.remove();
+          S.toast('AI License Terms accepted');
+        } else {
+          btn.disabled = false; btn.textContent = 'Accept & Continue';
+          var msg = $('ai-terms-msg');
+          if (msg) msg.innerHTML = '<div class="ai-ov-warn">Could not save acceptance. Please try again.</div>';
+        }
+      }, function () {
+        btn.disabled = false; btn.textContent = 'Accept & Continue';
+        var msg = $('ai-terms-msg');
+        if (msg) msg.innerHTML = '<div class="ai-ov-warn">Could not save acceptance. Please try again.</div>';
+      });
+    };
+    $('ai-terms-no').onclick = function () {
+      termsAccepted = false; termsChecked = true;
+      setPanelLocked(true);
+      var msg = $('ai-terms-msg');
+      if (msg) msg.innerHTML = '<div class="ai-ov-warn">You declined the AI License Terms &amp; Conditions. SPS AI is locked and cannot be used until you accept. Close and reopen the AI panel anytime to review again.</div>';
+    };
+  }
+  function checkTerms() {
+    if (!w.sps || !w.sps.send) return;
+    w.sps.send('aiTerms', { op: 'status' }).then(function (r) {
+      termsChecked = true;
+      termsAccepted = !!(r && r.accepted);
+      termsAt = (r && r.at) || '';
+      if (!termsAccepted) showTermsGate(false);
+      else setPanelLocked(false);
+    }, function () {
+      termsChecked = true;
+      if (!termsAccepted) showTermsGate(false);
+    });
+  }
   function showMenu() {
     var M = [['✚ New chat', newChat], ['☰ Chat history', function () { state.view = 'history'; applyView(); }], ['⤓ Export this chat', function () { exportChat(); }], null,
-      ['⬇ Download a model', function () { state.view = 'models'; applyView(); }], ['⚙ AI settings', function () { state.view = 'settings'; applyView(); }], ['📜 Activity log', function () { state.view = 'activity'; applyView(); }], ['🧠 Memory', function () { state.view = 'memory'; applyView(); }], ['🔒 Revoke permissions', revoke], null,
+      ['⬇ Download a model', function () { state.view = 'models'; applyView(); }], ['📘 16 GB RAM AI Guide', showGuide16GB], ['⚙ AI settings', function () { state.view = 'settings'; applyView(); }], ['📜 Activity log', function () { state.view = 'activity'; applyView(); }], ['🧠 Memory', function () { state.view = 'memory'; applyView(); }], ['📄 License & Terms', function () { showTermsGate(true); }], ['🔒 Revoke permissions', revoke], null,
       ['📂 Models folder', function () { w.sps.send('aiOpenModelsFolder').then(function (r) { S.toast(r && r.path ? 'Opened ' + r.path : 'Could not open the folder'); }); }]];
     var m = $('aimenu'); if (m.style.display !== 'none') { m.style.display = 'none'; return; }
     m.innerHTML = M.map(function (x, i) { return x ? '<button class="aimi" data-i="' + i + '">' + esc(x[0]) + '</button>' : '<hr>'; }).join(''); m.style.display = '';
@@ -918,6 +1042,7 @@
   }
 
   function ask(text) {
+    if (!termsAccepted) { showTermsGate(false); return; }
     var atts = state.attached.slice();
     if ((!text && !atts.length) || state.busy) return;
     if (!text) text = 'Please analyze the attached file(s) and summarize or help with them.';
@@ -1310,6 +1435,7 @@
     }
 
     drawHead(); draw(); drawBar(); syncBusyUi();
+    checkTerms();
   }
   w.SPSAIPanel = { mount: mount, _state: state };
 })(window);

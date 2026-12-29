@@ -1177,6 +1177,51 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     }
     return ok(o.str() + "]}");
   }
+  if (cmd == "aiTerms") {   // permanent one-time AI License Terms & Conditions acceptance (cannot be revoked/deleted until uninstall)
+    const std::string op = Str(m, "op");
+    const std::string lock_path = data_dir_ + "/.sps_ai_terms.lock";
+    const std::string magic = "SPS-AI-TERMS-V1|ACCEPTED";
+    CefRefPtr<CefDictionaryValue> d = store_.Dict("ai");
+    bool store_ok = d->HasKey("terms_accepted_v1") && d->GetBool("terms_accepted_v1");
+    std::string accepted_at = d->HasKey("terms_accepted_at") ? d->GetString("terms_accepted_at").ToString() : "";
+    bool file_ok = false;
+    {
+      std::ifstream lf(lock_path, std::ios::binary);
+      if (lf) {
+        std::string line;
+        std::getline(lf, line);
+        if (line.find(magic) == 0) {
+          file_ok = true;
+          if (accepted_at.empty() && line.size() > magic.size() + 1 && line[magic.size()] == '|') {
+            accepted_at = TrimAscii(line.substr(magic.size() + 1));
+          }
+        }
+      }
+    }
+    auto persist_both = [&](const std::string& ts) {
+      d->SetBool("terms_accepted_v1", true);
+      d->SetString("terms_accepted_at", ts);
+      store_.Save();
+      std::error_code ec_t;
+      fs::create_directories(data_dir_, ec_t);
+      std::ofstream of(lock_path, std::ios::binary | std::ios::trunc);
+      if (of) { of << magic << "|" << ts << "\n"; of.flush(); }
+    };
+    if (store_ok || file_ok) {
+      // Self-heal if one copy was removed; never allow revoking or deleting acceptance
+      if (accepted_at.empty()) accepted_at = "recorded";
+      if (!store_ok || !file_ok) persist_both(accepted_at);
+      return ok("{\"accepted\":true,\"at\":" + JsonEscape(accepted_at) + "}");
+    }
+    if (op == "accept") {
+      long long secs = (long long)std::chrono::duration_cast<std::chrono::seconds>(
+          std::chrono::system_clock::now().time_since_epoch()).count();
+      accepted_at = std::to_string(secs);
+      persist_both(accepted_at);
+      return ok("{\"accepted\":true,\"at\":" + JsonEscape(accepted_at) + "}");
+    }
+    return ok("{\"accepted\":false}");
+  }
   if (cmd == "aiOpenModelsFolder") {   // the folder where downloaded models live (created when missing)
     std::error_code ec2; fs::create_directories(mdirs[1], ec2);
     platform::OpenPath(mdirs[1]);
