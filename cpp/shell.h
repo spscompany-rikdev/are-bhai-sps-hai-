@@ -316,8 +316,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
  private:
   int cdp_port_;
   CefRefPtr<CefWindow> window_;
-  CefRefPtr<CefPanel> root_, body_, content_, devtools_panel_;
-  CefRefPtr<CefBrowserView> chrome_view_, overlay_view_, panel_view_, wp_view_, side_view_, side_fly_view_, status_view_, devtools_view_;
+  CefRefPtr<CefPanel> root_, body_, content_, devtools_panel_, wp_panel_;
+  CefRefPtr<CefBrowserView> chrome_view_, overlay_view_, panel_view_, wp_bar_view_, wp_view_, side_view_, side_fly_view_, status_view_, devtools_view_;
   bool wp_open_ = false;
   std::string wp_url_;
   int devtools_tab_id_ = 0;

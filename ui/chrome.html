@@ -232,7 +232,7 @@ function openExtPop(x,page){send("extPopup",{id:x.id,page:page||""}).then(functi
   openDrop("extpop","<span class=xph>"+esc(r.name||x.name||"")+"</span><div class=xpw><iframe id=xpf class=xpf src=\""+esc(r.url)+"\"></iframe></div><div class=xpm style=\"display:flex;gap:8px;justify-content:flex-end\"><button class=xmb data-a=xget>Get more extensions</button><button class=xmb data-a=xmore data-id=\""+esc(x.id)+"\">Manage</button></div>",{cls:"xp",align:"right",w:410,h:600,focus:true})})}
 /* full internal pages (settings, themes, help, ...) open in a real tab instead of a dropdown */
 sps.on("dropPage",function(r){if(!r||!r.url)return;
-  if(r.tab){closeDrop();send("openInternal",{url:r.tab});return}
+  if(r.tab){closeDrop();send("openInTab",{url:r.tab});return}
   openDrop("page","<span class=xph>"+esc(r.title||"")+"</span><div class=xpw><iframe class=xpf src=\""+esc(r.url)+"\"></iframe></div><div class=xpm><button class=xmb data-a=pgtab data-u=\""+esc(r.tab||"")+"\">Open in a tab</button><button class=xmb data-a=pgx>Close</button></div>",{cls:"xp",align:"center",w:900,h:680,focus:true})});
 window.addEventListener("message",function(e){if(e.data&&e.data.spsmenu==="close"&&dropKind==="menu"){closeDrop();return}
   var f=$("xpf"),d=e.data;if(!f||e.source!==f.contentWindow||!d||d.sps!==1)return;
@@ -1093,6 +1093,7 @@ sps.on("overlayAction",function(msg){
   ];
   var wpBtn=$("b-wpan");
   function toggleWebPanel(url,title){
+    if(dropKind==="webpanel"){closeDrop();return}
     url=url||WP_PRESETS[0].url; title=title||WP_PRESETS[0].title;
     send("webPanel",{op:"open",url:url});
     var h='<div style="display:flex;flex-direction:column" data-wp-cur="'+esc(url)+'">'+
@@ -1108,18 +1109,10 @@ sps.on("overlayAction",function(msg){
   }
   if(wpBtn)wpBtn.onclick=function(){toggleWebPanel(WP_PRESETS[0].url,WP_PRESETS[0].title);};
 
-  // 5. Peek / Little Arc Ephemeral Preview Modal
+  // 5. Peek / Little Arc Preview (opens in the closable Web Panel sidebar instead of clipped chrome bar)
   window.spsPeekUrl=function(url){
-    var ex=$("sps-peek-ov"); if(ex)ex.remove();
-    var m=document.createElement("div"); m.id="sps-peek-ov";
-    m.style.cssText="position:fixed;inset:36px;z-index:999;background:var(--bar);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden";
-    m.innerHTML='<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)">'+
-      '<b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px">Peek: '+esc(url)+'</b>'+
-      '<button class="dlbtn" id="pk-tab">Open in Tab</button><button class="dlbtn" id="pk-cls">Close</button></div>'+
-      '<iframe src="'+esc(url)+'" style="flex:1;border:0;width:100%;background:#fff"></iframe>';
-    document.body.appendChild(m);
-    m.querySelector("#pk-tab").onclick=function(){send("openInTab",{url:url});m.remove();};
-    m.querySelector("#pk-cls").onclick=function(){m.remove();};
+    if(!url)return;
+    send("webPanel",{op:"open",url:url});
   };
 })();
 

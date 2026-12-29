@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Web Panel Bar</title>
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:36px;overflow:hidden;background:var(--bar,#f5f4f0);color:var(--fg,#1f2328);font:12.5px var(--font,"Segoe UI",system-ui,sans-serif);user-select:none}
+.wpb{height:36px;display:flex;align-items:center;gap:4px;padding:0 6px 0 10px;border-bottom:1px solid var(--line,#d8dce3);border-left:1px solid var(--line,#d8dce3);background:var(--bar,#f5f4f0)}
+.wpt{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wpbtn{height:26px;min-width:26px;padding:0 7px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--fg,#1f2328);font:600 12px var(--font,"Segoe UI",system-ui,sans-serif);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.wpbtn:hover{background:var(--hover,#e6e9ef);border-color:var(--line,#d8dce3)}
+.wpbtn.cls:hover{background:#ef4444;border-color:#dc2626;color:#fff}
+</style>
+</head><body>
+<div class="wpb">
+  <span class="wpt" id="t">Web Panel</span>
+  <button type="button" class="wpbtn" id="bk" title="Back" aria-label="Back">&larr;</button>
+  <button type="button" class="wpbtn" id="rl" title="Reload" aria-label="Reload">&#8635;</button>
+  <button type="button" class="wpbtn" id="tb" title="Open in full tab" aria-label="Open in tab">&#8599;</button>
+  <button type="button" class="wpbtn cls" id="cl" title="Close Web Panel" aria-label="Close Web Panel">&times;</button>
+</div>
+<script src="assets/bridge.js"></script>
+<script>
+(function(){
+  var t=document.getElementById("t");
+  function niceTitle(u,given){
+    if(given)return given;
+    if(!u)return "Web Panel";
+    try{
+      var h=new URL(u).hostname.replace(/^www\./,"");
+      var map={"chatgpt.com":"ChatGPT","web.whatsapp.com":"WhatsApp Web","web.telegram.org":"Telegram Web","discord.com":"Discord","open.spotify.com":"Spotify","twitch.tv":"Twitch"};
+      return map[h]||h;
+    }catch(e){return "Web Panel";}
+  }
+  sps.on("wpInfo",function(d){if(!d)return;t.textContent=niceTitle(d.url||"",d.title||"");});
+  document.getElementById("bk").onclick=function(){sps.send("webPanel",{op:"back"});};
+  document.getElementById("rl").onclick=function(){sps.send("webPanel",{op:"reload"});};
+  document.getElementById("tb").onclick=function(){sps.send("webPanel",{op:"openTab"});};
+  document.getElementById("cl").onclick=function(){sps.send("webPanel",{op:"close"});};
+})();
+</script>
+</body></html>
