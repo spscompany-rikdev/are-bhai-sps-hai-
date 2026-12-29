@@ -511,7 +511,7 @@ function vPower(){
             '</div>';
         }).join("") + '</div>';
       $("col-add").onclick = function(){ var n = $("col-n").value.trim(); if (!n) return; cols.push({ name: n, items: [] }); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); };
-      $("pw-body").querySelectorAll("[data-csave]").forEach(function(b){ b.onclick = function(){ var i = +b.dataset.csave; cols[i].items.push({ title: STATE.title || STATE.url || "Saved page", url: STATE.url || "sps://newtab" }); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); toast("Saved to " + cols[i].name); }; });
+      $("pw-body").querySelectorAll("[data-csave]").forEach(function(b){ b.onclick = function(){ var i = +b.dataset.csave; cols[i].items.push({ title: STATE.title || STATE.url || "Saved page", url: STATE.url || "about:newtab" }); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); toast("Saved to " + cols[i].name); }; });
       $("pw-body").querySelectorAll("[data-cexp]").forEach(function(b){ b.onclick = function(){ var c = cols[+b.dataset.cexp]; var md = "# " + c.name + "\n\n" + c.items.map(function(it){ return "- [" + (it.title || it.url) + "](" + it.url + ")"; }).join("\n"); navigator.clipboard && navigator.clipboard.writeText(md); toast("Markdown copied!"); }; });
       $("pw-body").querySelectorAll("[data-co]").forEach(function(a){ a.onclick = function(e){ e.preventDefault(); send("openUrl", { url: a.dataset.co }); }; });
       $("pw-body").querySelectorAll("[data-cdel]").forEach(function(b){ b.onclick = function(){ var p = b.dataset.cdel.split(":"); cols[+p[0]].items.splice(+p[1], 1); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); }; });

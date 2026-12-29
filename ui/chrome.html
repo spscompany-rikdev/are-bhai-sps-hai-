@@ -1069,8 +1069,9 @@ sps.on("overlayAction",function(msg){
       panicSavedUrl=S.address||"";
       if(S.tabs)S.tabs.forEach(function(t){if(t.audible&&!t.muted)send("tabMute",{id:t.id});});
       $("tabs").style.visibility="hidden";
-      send("navigate",{text:"sps://newtab"});
-      send("notice",{text:"Panic mode active (press F12 again to restore)",tip:"",bad:false});
+      var _phk=((window.SPS_UI||{}).panic_button_hotkey||"F9").toUpperCase();
+      send("navigate",{text:"about:newtab"});
+      send("notice",{text:"Panic mode active (press "+_phk+" again to restore)",tip:"",bad:false});
     }else{
       $("tabs").style.visibility="";
       if(panicSavedUrl)send("navigate",{text:panicSavedUrl});
