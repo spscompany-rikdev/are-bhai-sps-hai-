@@ -60,6 +60,13 @@ h2{font-size:17px;margin:30px 0 4px}
     }).join("") + "</div>";
   }).join("");
   fillIcons();
+document.addEventListener("click", function (e) {
+  var a = e.target && e.target.closest ? e.target.closest('a[href^="sps://"]') : null;
+  if (!a || !window.sps) return;
+  e.preventDefault();
+  var nm = a.getAttribute("href").replace(/^sps:\/\//i, "");
+  if (nm) sps.send("openPage", { name: nm });
+});
   if (window.sps) sps.send("appVersion").then(function (v) { if (v && v.version) document.getElementById("ttl").textContent = "What's New in SPS Browser " + v.version; }).catch(function () {});
 })();
 </script></body></html>

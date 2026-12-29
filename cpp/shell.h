@@ -374,6 +374,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   bool FastDlResume(uint32_t id);
   bool FastDlCancel(uint32_t id);
   bool IsFastDlActive(uint32_t id);
+  void RemovePartialDownloadFiles(const std::string& path, const std::string& why);
   void UpdateWindowTitle();
   std::vector<std::string> SettingList(const std::string& key);
   bool TrustedDownloadHost(const std::string& host);
@@ -392,6 +393,8 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void RequestCloseTab(int id, bool force = false);
   double ZoomFor(const std::string& host, bool priv);
   double DefaultZoomLevel();
+  void PollZoom();
+  int last_zoom_tab_id_ = -1;
   bool HandleUiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb);
   // forms (shell_omni.cc)
   void FormSeen(Tab* t, const std::string& json);

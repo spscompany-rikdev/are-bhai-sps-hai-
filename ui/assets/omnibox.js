@@ -192,7 +192,7 @@
   // cfg: {input, box, send(cmd, args) -> Promise, opts() -> build options, ui() -> {web, weather: bool}, engine: "DuckDuckGo", onPick(row)}
   // Local rows (answers, keywords, bookmarks, history) appear at once; web suggestions and the weather answer arrive a moment later.
   function attach(cfg) {
-    var list = [], sel = -1, seq = 0, timer = 0, webRows = [], wxRow = null, doc = root.document;
+    var list = [], sel = -1, seq = 0, timer = 0, wxTimer = 0, webRows = [], wxRow = null, doc = root.document;
     function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
     function looksLikeAddress(t) { return /^https?:\/\/\S+$/i.test(t) || /^[^\s\/?#@]+\.[a-z]{2,}(?:[\/?#]\S*)?$/i.test(t) || /^localhost(?::\d+)?(?:\/\S*)?$/i.test(t); }
     function rows(t) {
@@ -224,8 +224,8 @@
       refresh(t);
       var u = cfg.ui ? cfg.ui() : {};
       var city = u.answers !== false && u.web ? weatherCity(t) : null;
-      if (city) timer = setTimeout(function () { cfg.send("weather", { city: city, omni: true }).then(function (w) { var r = weatherRow(w); if (my === seq && r) { wxRow = r; refresh(cfg.input.value); } }).catch(function () {}); }, 350);
-      if (u.web && t.trim().length >= 2 && !/^[a-z]+:\/\//i.test(t) && !/^[=:?\/]/.test(t.trim()) && !looksLikeAddress(t.trim()))
+      if (city) { clearTimeout(wxTimer); wxTimer = setTimeout(function () { cfg.send("weather", { city: city, omni: true }).then(function (w) { var r = weatherRow(w); if (my === seq && r) { wxRow = r; refresh(cfg.input.value); } }).catch(function () {}); }, 350); }
+      if (u.web && t.trim().length >= 1 && !/^[a-z]+:\/\//i.test(t.trim()) && !/^[=:?\/]/.test(t.trim()) && !looksLikeAddress(t.trim()))
         cfg.send("suggest", { q: t.trim() }).then(function (r) { if (my !== seq || !r || !r.s || !r.s.length) return; webRows = r.s; refresh(cfg.input.value); }).catch(function () {});
     }
     function pick(n) {
@@ -235,7 +235,7 @@
       close(); cfg.onPick(x);
     }
     cfg.input.setAttribute("role", "combobox"); cfg.input.setAttribute("aria-autocomplete", "list"); cfg.input.setAttribute("aria-expanded", "false"); cfg.box.setAttribute("role", "listbox");
-    cfg.input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(update, 90); });
+    cfg.input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(update, 50); });
     cfg.input.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { if (list.length) { e.preventDefault(); close(); } return; }
       if (!list.length) return;

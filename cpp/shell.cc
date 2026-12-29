@@ -544,7 +544,18 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRefPtr<CefRequest> req, bool user_gesture, bool is_redirect) override {
     if (auto r = shell_->router()) r->OnBeforeBrowse(b, f);
-    if (!f->IsMain()) { const std::string su = req->GetURL(); return IsWeb(su) && shell_->NavigationPolicy(b, f, su, user_gesture, is_redirect, std::find(allowed_.begin(), allowed_.end(), HostOf(su)) != allowed_.end()); }
+    if (!f->IsMain()) {
+      const std::string su = req->GetURL();
+      if (internal::IsSpsUrl(su)) {
+        const std::string fu = f->GetURL().ToString();
+        const std::string up = shell_->ui_prefix();
+        if (!up.empty() && fu.rfind(up, 0) == 0 && (shell_->IsTrusted(b) || (shell_->ByBrowser(b) && !shell_->ByBrowser(b)->internal.empty()))) {
+          CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, std::string u) { s->OpenInternal(u); }, CefRefPtr<Shell>(shell_), su));
+        }
+        return true;
+      }
+      return IsWeb(su) && shell_->NavigationPolicy(b, f, su, user_gesture, is_redirect, std::find(allowed_.begin(), allowed_.end(), HostOf(su)) != allowed_.end());
+    }
     Shell::Tab* t = shell_->ByBrowser(b);
     if (!t) return false;
     const std::string url = req->GetURL();
@@ -899,6 +910,29 @@ void Shell::Start() {
   }, CefRefPtr<Shell>(this)), 60000);
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->CheckUpdates(); }, CefRefPtr<Shell>(this)), 25000);
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->Sleepers(); }, CefRefPtr<Shell>(this)), 60000);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->PollZoom(); }, CefRefPtr<Shell>(this)), 400);
+}
+
+void Shell::PollZoom() {
+  if (gone_) return;
+  if (Tab* t = Active()) {
+    if (auto b = BrowserOf(t)) {
+      if (auto host = b->GetHost()) {
+        const double cur = host->GetZoomLevel();
+        if (last_zoom_tab_id_ != t->id) {
+          last_zoom_tab_id_ = t->id;
+          t->zoom = cur;
+        } else if (std::fabs(cur - t->zoom) > 0.005) {
+          t->zoom = cur;
+          CefRefPtr<CefDictionaryValue> zd = store_.Dict("zoom");
+          if (!t->priv) { if (std::fabs(cur - DefaultZoomLevel()) < 0.01) zd->Remove(HostOf(t->url)); else zd->SetDouble(HostOf(t->url), cur); store_.Save(); }
+          const int zpct = static_cast<int>(100.0 * std::pow(1.2, cur) + 0.5);
+          if (chrome_view_) EmitTo(chrome_view_, "zoomChanged", "{\"pct\":" + std::to_string(zpct) + "}");
+        }
+      }
+    }
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s) { s->PollZoom(); }, CefRefPtr<Shell>(this)), 200);
 }
 
 bool Shell::Setting(const std::string& key, bool dflt) {

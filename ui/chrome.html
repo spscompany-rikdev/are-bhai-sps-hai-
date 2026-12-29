@@ -452,11 +452,12 @@ function omniUpdate(){
   if(!t.trim()){omniList=[];omniDraw();return}
   omniList=SPSOmni.build(t,omniOpts());omniDraw();
   var u=window.SPS_UI||{};
-  var city=u.instant!==false&&u.web!==false&&!(S.tabs.some(function(x){return x.active&&x.priv}))?SPSOmni.weatherCity(t):null;
-  if(city)setTimeout(function(){if(seq!==omniSeq)return;send("weather",{city:city,omni:true}).then(function(w){var r=SPSOmni.weatherRow(w);if(seq!==omniSeq||!r)return;omniWx=r;omniList=SPSOmni.build(t,omniOpts());omniDraw()}).catch(function(){})},300);
+  var _isPriv=!!(S.priv||(S.tabs&&S.tabs.some(function(x){return x.active&&x.priv})));
+  var city=u.instant!==false&&u.web!==false&&!_isPriv?SPSOmni.weatherCity(t):null;
+  if(city)setTimeout(function(){if(seq!==omniSeq)return;send("weather",{city:city,omni:true}).then(function(w){var r=SPSOmni.weatherRow(w);if(seq!==omniSeq||!r)return;omniWx=r;omniList=SPSOmni.build(t,omniOpts());if(document.activeElement===$("url")||dropKind==="omni")omniDraw()}).catch(function(){})},300);
   var _tq=t.trim();
-  if(u.web!==false&&!S.priv&&_tq.length>=1&&!/^[a-z]+:\/\//i.test(_tq)&&!/^[=:?\/]/.test(_tq)&&!(/^\S+\.\S{2,}$/.test(_tq)))
-    send("suggest",{q:_tq}).then(function(r){if(seq!==omniSeq)return;var ws=(r&&Array.isArray(r.s))?r.s:[];if(!ws.length)return;omniList=SPSOmni.build(t,Object.assign(omniOpts(),{web:ws}));if(document.activeElement===$("url"))omniDraw()}).catch(function(){});
+  if(u.web!==false&&!_isPriv&&_tq.length>=1&&!/^[a-z]+:\/\//i.test(_tq)&&!/^[=:?\/]/.test(_tq)&&!(/^\S+\.\S{2,}$/.test(_tq)))
+    send("suggest",{q:_tq}).then(function(r){if(seq!==omniSeq)return;var ws=(r&&Array.isArray(r.s))?r.s:[];if(!ws.length)return;omniList=SPSOmni.build(t,Object.assign(omniOpts(),{web:ws}));if(document.activeElement===$("url")||dropKind==="omni")omniDraw()}).catch(function(){});
 }
 function omniClose(){omniSeq++;omniList=[];omniSel=-1;if(dropKind==="omni")closeDrop()}
 function omniPick(n){
@@ -921,12 +922,30 @@ sps.on("overlayAction",function(msg){
       if(act==="dlFolder"){send("dlOpenFolder");return}
       if(act==="dlClear"){var ch=Promise.resolve();dlLastList.filter(function(d){return d.state!=="progress"&&d.state!=="paused"}).forEach(function(d){ch=ch.then(function(){return send("dlRemove",{id:d.id})})});ch.then(function(){return send("dlList")}).then(function(L){dlLastList=L||[];dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");patchDrop("#dc",dlHtml(dlLastList))});return}
       if(act==="dlOpen"){send("dlOpen",{id:+ds.id});return}
-      if(act==="dlRemove"||act==="dlDelete"){dlLastList=dlLastList.filter(function(x){return x.id!==+ds.id});patchDrop("#dc",dlHtml(dlLastList))}
+      if(act==="dlRemove"||act==="dlDelete"){
+        var _rid=+ds.id;
+        dlLastList=dlLastList.filter(function(x){return x.id!==_rid});
+        dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");
+        send(act,{id:_rid}).then(function(){return send("dlList")}).then(function(L){dlLastList=L||[];dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",")});
+        setTimeout(function(){if(dropKind==="dl")patchDrop("#dc",dlHtml(dlLastList))},160);
+        return;
+      }
+      if(act==="dlCancel"){
+        dlLastList.forEach(function(x){if(x.id===+ds.id){x.state="canceled";x.speedBps=0;x.etaSec=-1}});
+        patchDrop("#dc",dlHtml(dlLastList));
+      }
       send(act,{id:+ds.id}).then(function(){return send("dlList")}).then(function(L){
         dlLastList=L||[];
         dlDropSig=dlLastList.map(function(d){return d.id+"|"+d.state+"|"+(d.scan||"")+"|"+(d.queued?1:0)+"|"+(d.autoOpen?1:0)}).join(",");
         if(dropKind==="dl")patchDrop("#dc",dlHtml(dlLastList));
       });
+      return;
+    }
+    if(k==="zoom"){
+      if(act==="zout")send("cmdId",{id:20});
+      else if(act==="zin")send("cmdId",{id:19});
+      else if(act==="zrst")send("cmdId",{id:21});
+      if(window.__spsShowZoom)window.__spsShowZoom();
       return;
     }
     if(k==="omni"){omniPick(+ds.n);return}
@@ -1106,17 +1125,33 @@ sps.on("overlayAction",function(msg){
 send("uiReady").then(function(r){if(r&&r.overlay)HAS_OVERLAY=true});
 window.addEventListener("load",reportHeight);
 
-/* ---- auto-hiding zoom popup (5s) ---- */
+/* ---- auto-hiding zoom dropdown (floating overlay + toolbar fallback) ---- */
 (function(){
-  var zp=$("zoom-pop"),zpPct=$("zp-pct"),zt=0;
-  function showZoom(pct){
-    if(!zp)return;
-    if(zpPct&&typeof pct==="number")zpPct.textContent=Math.round(pct)+"%";
-    zp.classList.add("on");
-    clearTimeout(zt);
-    zt=setTimeout(function(){zp.classList.remove("on")},5000);
+  var zp=$("zoom-pop"),zpPct=$("zp-pct"),zt=0,lastPct=100;
+  function zoomHtml(pct){
+    return '<div class="zp-row"><span class="zp-pct">'+Math.round(pct)+'%</span>'
+      +'<button type="button" data-a="zout" title="Zoom out (Ctrl -)" aria-label="Zoom out">&minus;</button>'
+      +'<button type="button" data-a="zin" title="Zoom in (Ctrl +)" aria-label="Zoom in">+</button>'
+      +'<button type="button" data-a="zrst" class="zp-rst" title="Reset zoom (Ctrl 0)">Reset</button></div>';
   }
-  sps.on("zoomChanged",function(d){showZoom(d&&typeof d.pct==="number"?d.pct:100)});
+  function showZoom(pct){
+    if(typeof pct==="number"&&isFinite(pct))lastPct=Math.round(pct);
+    if(zpPct)zpPct.textContent=lastPct+"%";
+    clearTimeout(zt);
+    if(HAS_OVERLAY&&(!dropKind||dropKind==="zoom")){
+      if(zp)zp.classList.remove("on");
+      var html=zoomHtml(lastPct);
+      if(dropKind==="zoom")patchDrop("#dc",html);
+      else openDrop("zoom",html,{cls:"zp-drop",align:"right",w:236,h:48,focus:false});
+      zt=setTimeout(function(){if(dropKind==="zoom")closeDrop()},4000);
+      return;
+    }
+    if(!zp)return;
+    zp.classList.add("on");
+    zt=setTimeout(function(){zp.classList.remove("on")},4000);
+  }
+  window.__spsShowZoom=showZoom;
+  sps.on("zoomChanged",function(d){showZoom(d&&typeof d.pct==="number"?d.pct:lastPct)});
   if($("zp-out"))$("zp-out").onclick=function(){send("cmdId",{id:20});showZoom()};
   if($("zp-in"))$("zp-in").onclick=function(){send("cmdId",{id:19});showZoom()};
   if($("zp-rst"))$("zp-rst").onclick=function(){send("cmdId",{id:21});showZoom()};

@@ -45,7 +45,7 @@ iframe{width:100%;height:1150px;border:1px solid var(--line);border-radius:12px;
     var box = $("form"); box.textContent = "";
     if (embed) {
       var f = document.createElement("iframe"); f.title = "SPS Browser support form"; f.referrerPolicy = "no-referrer";
-      f.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups"); f.src = embed; box.appendChild(f);
+      f.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups"); f.style.pointerEvents = "auto"; f.style.userSelect = "text"; f.src = embed; box.appendChild(f);
     } else if (!form) {
       box.innerHTML = "<div class=\"warn\"><b>The support form is not connected yet.</b><br>Create a Google Form, press <i>Send, then Link</i>, paste the link into a file called <code>support_form.txt</code> next to the browser program, and restart the browser.</div>";
     }
@@ -58,6 +58,13 @@ iframe{width:100%;height:1150px;border:1px solid var(--line);border-radius:12px;
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast("Copied. Paste it into the form."); }, fallback); else fallback();
   });
   fillIcons();
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href^="sps://"]') : null;
+    if (!a || !window.sps) return;
+    e.preventDefault();
+    var nm = a.getAttribute("href").replace(/^sps:\/\//i, "");
+    if (nm) sps.send("openPage", { name: nm });
+  });
   if (window.sps) sps.send("supportInfo").then(function (i) { render(i || {}); }).catch(function () { render({}); }); else render({});
 })();
 </script></body></html>

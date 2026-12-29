@@ -1023,12 +1023,18 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
       EmitDownloads();
     }
     else if (cmd == "dlCancel") {
+      const bool was_done = (it->state == "done");
+      const std::string cpath = it->path, cwhy = it->why;
       it->user_paused = false; it->held = false; it->queued = false;
       it->want_state.clear(); it->op_until_ms = 0;
       it->state = "canceled"; it->speed_bps = 0; it->eta_sec = -1;
       auto ccb = it->cb; it->cb = nullptr;
       if (ccb) ccb->Cancel();
       FastDlCancel(id);
+      if (!was_done) {
+        RemovePartialDownloadFiles(cpath, cwhy);
+        CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, std::string p, std::string w) { if (s && !s->gone_) s->RemovePartialDownloadFiles(p, w); }, CefRefPtr<Shell>(this), cpath, cwhy), 500);
+      }
       ResumeQueued();
       EmitDownloads();
     }
@@ -1038,7 +1044,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
       platform::OpenPath(it->path);
     }
     else if (cmd == "dlShow" && !it->path.empty()) platform::ShowInFolder(it->path);
-    else if (cmd == "dlRemove") { FastDlCancel(id); downloads_.erase(it); ResumeQueued(); EmitDownloads(); }
+    else if (cmd == "dlRemove") { FastDlCancel(id); if (it->state != "done") RemovePartialDownloadFiles(it->path, it->why); downloads_.erase(it); ResumeQueued(); EmitDownloads(); }
     else if (cmd == "dlDelete") { FastDlCancel(id); if (!it->path.empty()) std::remove(it->path.c_str()); downloads_.erase(it); ResumeQueued(); EmitDownloads(); }
     else if (cmd == "dlAutoOpen") {
       if (it->state == "progress" || it->state == "paused") {

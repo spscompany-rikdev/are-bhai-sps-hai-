@@ -88,7 +88,10 @@ std::vector<std::string> Shell::SplitMultiSearch(const std::string& text) {
 // Web suggestions from the search engine you chose (only the first word list is read).  Sends what you type to that engine: the setting
 // search_suggestions controls it.  Private tabs never ask.
 bool Shell::OmniSuggest(const std::string& q, bool priv, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) {
-  if (!SettingBool("search_suggestions") || priv || q.empty() || q.size() > 120 || q.find("://") != std::string::npos) { cb->Success("{\"s\":[]}"); return true; }
+  std::string tq = q;
+  while (!tq.empty() && std::isspace(static_cast<unsigned char>(tq.front()))) tq.erase(tq.begin());
+  while (!tq.empty() && std::isspace(static_cast<unsigned char>(tq.back()))) tq.pop_back();
+  if (!SettingBool("search_suggestions") || priv || tq.empty() || tq.size() > 120 || tq.find("://") != std::string::npos) { cb->Success("{\"s\":[]}"); return true; }
   std::string eng = Lower(SettingStr("search_engine"));
   if (eng.empty()) eng = "https://www.google.com/search?q=";
   std::string url;
@@ -98,10 +101,12 @@ bool Shell::OmniSuggest(const std::string& q, bool priv, CefRefPtr<CefMessageRou
   else if (eng.find("brave.") != std::string::npos) url = "https://search.brave.com/api/suggest?q=";
   else if (eng.find("ecosia.") != std::string::npos) url = "https://ac.ecosia.org/autocomplete?type=list&q=";
   if (url.empty()) { cb->Success("{\"s\":[]}"); return true; }
-  FetchText(url + PctEncode(q), 64 * 1024, [cb](bool good, const std::string& body) {
+  FetchText(url + PctEncode(tq), 64 * 1024, [cb](bool good, const std::string& body) {
     std::string out = "[";
     if (good) {
-      CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);   // OpenSearch: ["query",["a","b",...]]
+      std::string clean = body;
+      if (clean.size() >= 3 && static_cast<unsigned char>(clean[0]) == 0xEF && static_cast<unsigned char>(clean[1]) == 0xBB && static_cast<unsigned char>(clean[2]) == 0xBF) clean.erase(0, 3);
+      CefRefPtr<CefValue> v = CefParseJSON(clean, JSON_PARSER_RFC);   // OpenSearch: ["query",["a","b",...]]
       if (v && v->GetType() == VTYPE_LIST && v->GetList()->GetSize() >= 2 && v->GetList()->GetType(1) == VTYPE_LIST) {
         auto l = v->GetList()->GetList(1);
         int n = 0;

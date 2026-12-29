@@ -64,6 +64,7 @@ void FetchText(const std::string& url, size_t max_bytes, std::function<void(bool
   req->SetURL(url);
   req->SetMethod("GET");
   req->SetFlags(UR_FLAG_SKIP_CACHE);
+  req->SetHeaderByName("Accept", "application/json,text/plain,*/*", true);
   CefURLRequest::Create(req, new TextFetch(max_bytes, std::move(done)), nullptr);
 }
 }  // namespace sps

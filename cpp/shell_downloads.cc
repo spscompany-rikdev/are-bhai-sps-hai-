@@ -634,6 +634,21 @@ bool Shell::FastDlCancel(uint32_t id) {
   return true;
 }
 
+void Shell::RemovePartialDownloadFiles(const std::string& path, const std::string& why) {
+  auto try_remove = [](const std::string& p) {
+    if (p.empty()) return;
+    std::error_code ec;
+    fs::remove(p, ec);
+    fs::remove(p + ".crdownload", ec);
+    fs::remove(p + ".tmp", ec);
+  };
+  try_remove(path);
+  if (why.rfind("saving to ", 0) == 0) {
+    const std::string target = why.substr(10);
+    if (target != path) try_remove(target);
+  }
+}
+
 bool Shell::IsFastDlActive(uint32_t id) {
   std::lock_guard<std::mutex> lk(g_fast_dls_mu);
   auto it = g_fast_dls.find(id);
@@ -832,6 +847,11 @@ void Shell::OnDownloadChanged(CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDown
     }
     if (d.queued && !d.held && !d.user_paused && d.state == "progress") { d.held = true; cb->Pause(); }   // over the limit: wait for a free slot
     if (d.held && (d.state == "paused" || d.state == "progress")) d.state = "paused";
+    if (d.state == "canceled") {
+      const std::string cpath = d.path, cwhy = d.why;
+      RemovePartialDownloadFiles(cpath, cwhy);
+      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, std::string p, std::string w) { if (s && !s->gone_) s->RemovePartialDownloadFiles(p, w); }, CefRefPtr<Shell>(this), cpath, cwhy), 500);
+    }
     if (d.state != "progress" && d.state != "paused") { d.cb = nullptr; if (d.held) d.held = false; d.user_paused = false; ended = true; }
     if (d.state == "done" && d.scan.empty() && !d.path.empty()) {
       if (SettingBool("scan_downloads") && !d.trusted) { d.scan = "scanning"; ScanDownload(d.id, d.path); }

@@ -685,11 +685,19 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
   if (cmd == "aiModels" || cmd == "aiStatus") {
     std::ostringstream o;
     std::vector<std::pair<std::string, long long>> found;
-    for (auto& d : mdirs) {
+    auto has_found = [&](const std::string& f) {
+      return std::any_of(found.begin(), found.end(), [&](const auto& p) { return p.first == f; });
+    };
+    auto is_gguf_ext = [](std::string ext) {
+      for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      return ext == ".gguf";
+    };
+    for (int di = static_cast<int>(mdirs.size()) - 1; di >= 0; --di) {
       std::error_code ec;
-      for (auto& e : fs::directory_iterator(d, ec)) {
+      for (auto& e : fs::directory_iterator(mdirs[di], ec)) {
         const auto fn = e.path().filename().string();
-        if (e.is_regular_file(ec) && (e.path().extension() == ".gguf" || fn == "ggml-base.bin") && e.file_size(ec) > 50ull * 1024 * 1024) found.push_back({fn, static_cast<long long>(e.file_size(ec))});
+        if (!has_found(fn) && e.is_regular_file(ec) && (is_gguf_ext(e.path().extension().string()) || fn == "ggml-base.bin") && e.file_size(ec) > 50ull * 1024 * 1024)
+          found.push_back({fn, static_cast<long long>(e.file_size(ec))});
       }
     }
     auto have = [&](const std::string& f) { return std::any_of(found.begin(), found.end(), [&](auto& p) { return p.first == f; }); };
@@ -751,7 +759,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     o << "],\"install\":{\"active\":" << Jb(inst_active)
       << ",\"done\":" << Jb(has_bin) << ",\"error\":" << JsonEscape(has_bin ? "" : inst_err) << ",\"log\":" << JsonEscape(inst_log) << "},\"x\":[";
     o << "],\"ramTotalMb\":" << total_ram << ",\"ramAvailMb\":" << avail_ram << ",\"oomFloorMb\":" << oom_floor << ",\"oomStopped\":" << Jb(g_oom_stopped) << ",\"oomMessage\":" << JsonEscape(g_oom_msg);
-    o << "],\"server\":{\"running\":" << Jb(up) << ",\"port\":" << (up ? g_server.port : 0) << ",\"key\":" << JsonEscape(up ? g_server.key : "") << ",\"file\":" << JsonEscape(up ? g_server.file : "")
+    o << ",\"server\":{\"running\":" << Jb(up) << ",\"port\":" << (up ? g_server.port : 0) << ",\"key\":" << JsonEscape(up ? g_server.key : "") << ",\"file\":" << JsonEscape(up ? g_server.file : "")
       << "},\"url\":" << JsonEscape(s->HasKey("ai_url") ? s->GetString("ai_url").ToString() : "http://127.0.0.1:11434/v1")
       << ",\"model\":" << JsonEscape(s->HasKey("ai_model") ? s->GetString("ai_model").ToString() : "") << "}";
     return ok(o.str());
@@ -982,11 +990,13 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
   }
   if (cmd == "aiStart") {
     const std::string file = Str(m, "file");
-    if (file.empty() || file.find_first_of("/\\") != std::string::npos || file.size() < 6 || file.substr(file.size() - 5) != ".gguf") return err("bad model name");
+    std::string file_ext = file.size() >= 5 ? file.substr(file.size() - 5) : "";
+    for (char& c : file_ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (file.empty() || file.find_first_of("/\\") != std::string::npos || file.size() < 6 || file_ext != ".gguf") return err("bad model name");
     if (file.find("mmproj") != std::string::npos) return err("This is a vision projector (eyes) add-on. Start its matching Vision model instead — it loads automatically.");
     std::string path;
-    for (auto& d : mdirs) if (platform::FileExists(d + "/" + file)) { path = d + "/" + file; break; }
-    if (path.empty()) return err("model file not found in " + mdirs[0]);
+    for (int di = static_cast<int>(mdirs.size()) - 1; di >= 0; --di) { if (platform::FileExists(mdirs[di] + "/" + file)) { path = mdirs[di] + "/" + file; break; } }
+    if (path.empty()) return err("model file not found in " + active_mdir);
     if (!platform::FileExists(bin)) return err("llama-server is not installed. Put it in " + bin + " (or use an Ollama / LM Studio address in Settings).");
     if (g_server.Alive() && g_server.file == file) return ok("{\"port\":" + std::to_string(g_server.port) + ",\"key\":" + JsonEscape(g_server.key) + ",\"already\":true}");
     const bool force_ram = m->HasKey("forceRam") && m->GetType("forceRam") == VTYPE_BOOL && m->GetBool("forceRam");
