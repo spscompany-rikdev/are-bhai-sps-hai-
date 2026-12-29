@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const path = require('path');
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 392, height: 700 } }); const errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('console:' + m.text()); });
   await p.addInitScript(() => { const st = {}; window.cefQuery = ({ request, onSuccess }) => { const m = JSON.parse(request); const R = {
-    aiModels: { binary: true, binaryPath: 'x', dirs: ['/m', '/m'], catalog: [], found: [], server: { running: false }, url: 'http://127.0.0.1:1/v1', model: 'm' }, aiMemory: { facts: ['likes tea'] }, pageText: {}, getSettings: {},
+    aiModels: { binary: true, binaryPath: 'x', dirs: ['/m', '/m'], catalog: [], found: [], server: { running: false }, url: 'http://127.0.0.1:1/v1', model: 'm' }, aiTerms: { accepted: true }, aiMemory: { facts: ['likes tea'] }, pageText: {}, getSettings: {},
     storeGet: { value: st[m.key] }, storeSet: (st[m.key] = m.value, {}) }; onSuccess(JSON.stringify(R[m.cmd] || {})); }; window.confirm = () => true; });
   await p.goto('file://' + path.join(__dirname, '..', 'ui', 'panel.html')); await p.waitForTimeout(300);
   await p.evaluate(() => show('ai')); await p.waitForSelector('.aimode');
