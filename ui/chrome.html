@@ -31,8 +31,8 @@ body.fl.vert #bar,body.fl.tabbot #bar{-webkit-app-region:drag}body.fl #bar>*{-we
 #chip[hidden]{display:none}
 #url{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:var(--fg);font:14px var(--font);user-select:text}
 #url::placeholder{color:var(--mut)}
-#omni{position:relative}#uv{position:absolute;left:0;right:0;pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:14px var(--font);line-height:34px;color:var(--mut);display:none;z-index:1}#uv b{color:var(--fg);font-weight:650}#uv .d{color:var(--fg)}
-#omni.etld #uv{display:none}#omni.etld:not(:focus-within):not(.editing) #uv{display:block}#omni.etld:not(:focus-within):not(.editing) #url{color:transparent}
+#omni{position:relative}#uv{position:absolute;top:0;bottom:0;left:0;right:0;pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;line-height:normal;display:none;align-items:center;color:var(--mut);z-index:2;box-sizing:border-box}#uv b{color:var(--fg);font-weight:650}#uv .d{color:var(--fg)}
+#omni.etld #uv{display:none}#omni.etld:not(:focus-within):not(.editing) #uv{display:flex}#omni.etld:not(:focus-within):not(.editing) #url{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}
 #progress{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--acc);transition:width .25s}
 .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
 
@@ -505,7 +505,7 @@ function drawEtld(){
   if(i<0){o.classList.remove("etld");return}
   var rest=m[3].length>60?m[3].slice(0,60)+"\u2026":m[3];
   uv.innerHTML=esc(m[1])+esc(host.slice(0,i))+"<b>"+esc(host.slice(i))+"</b>"+esc(rest);
-  var inp=$("url"),r=inp.getBoundingClientRect(),or=o.getBoundingClientRect();uv.style.left=(r.left-or.left)+"px";uv.style.right=(or.right-r.right)+"px";uv.hidden=false;o.classList.add("etld");
+  var inp=$("url"),r=inp.getBoundingClientRect(),or=o.getBoundingClientRect(),cs=getComputedStyle(inp);uv.style.left=(r.left-or.left)+"px";uv.style.right=(or.right-r.right)+"px";uv.style.paddingLeft=cs.paddingLeft;uv.style.paddingRight=cs.paddingRight;uv.style.font=cs.font;uv.hidden=false;o.classList.add("etld");
 }
 window.addEventListener("spsui",drawEtld);window.addEventListener("resize",function(){requestAnimationFrame(drawEtld)});if(typeof ResizeObserver==="function"){try{new ResizeObserver(function(){requestAnimationFrame(drawEtld)}).observe($("omni"))}catch(eRo){}}
 /* ---- layout flags: vertical tabs, tab strip position, bookmarks bar, extension buttons, toolbar customizer ---- */

@@ -107,7 +107,7 @@ check('page_snapshot tags generic HTML/ARIA landmarks ([SIDEBAR], [MAIN], [HEADE
 check('autonomous agentSys includes web_search and landmark counting guidance', () => {
   assert.ok(aiSrc.includes('- web_search(query):'));
   assert.ok(aiSrc.includes('region tags [SIDEBAR], [MAIN], [HEADER], and [NAV]'));
-  assert.ok(aiSrc.includes('stepI < 8'));
+  assert.ok(aiSrc.includes('stepI < 20'));
 });
 
 
