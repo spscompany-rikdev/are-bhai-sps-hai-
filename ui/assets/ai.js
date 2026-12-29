@@ -73,7 +73,6 @@
     read_file: { kind: 'os_read', sig: 'read_file(path)', desc: 'read a text file from your sandbox folder' },
     write_file: { kind: 'os_write', sig: 'write_file(path, content)', desc: 'create a text file in your sandbox folder (the user gets it as a download card)' },
     make_dir: { kind: 'os_write', sig: 'make_dir(path)', desc: 'create a folder in your sandbox' },
-    delete_file: { kind: 'os_write', sig: 'delete_file(path)', desc: 'delete a file in your sandbox', ask: true },
     find_files: { kind: 'os_read', sig: 'find_files(query)', desc: 'find files in your sandbox folder by part of the name' },
     copy_file: { kind: 'os_write', sig: 'copy_file(from, to)', desc: 'copy a file inside your sandbox', ask: true },
     move_file: { kind: 'os_write', sig: 'move_file(from, to)', desc: 'move or rename a file inside your sandbox', ask: true },
@@ -231,7 +230,7 @@
     if (p === 'think') s += '\nThink step by step before answering. Put all your reasoning inside <think>...</think>, then give the final answer after it.';
     if (p === 'sp_think') s += '\nYou are ONLY planning. Output a short numbered action plan (1., 2., 3.) with concrete tool calls for the Agent. Do NOT output <think> tags, do NOT write long essays, and do NOT call tools.';
     if (p === 'do_live') s += '\nYou are in DO LIVE autonomous multi-AI mode inside SPS Browser. Break tasks into clear, safe steps, use tools directly, NEVER perform destructive or unauthorized actions, ask_user when ambiguous, and NEVER claim an action succeeded unless a tool returned [ok].';
-    if (p === 'agent' || p === 'sp_work') s += '\nDo NOT output <think> reasoning tags. You are a browser operator inside SPS Browser working with user permission. Act directly with tools and NEVER claim you opened a tab, switched tabs, searched, clicked, or saved something unless a tool returned [ok]. When a request is ambiguous or needs the user to choose, call ask_user(question, options, allow_other, multi) so they can pick a choice or type their own answer. When asked to write code or create a file for download, write the FULL complete working code (never placeholders) and call create_download(filename, content) so the user gets a real download card in chat. When asked to open a tab and search, use open_and_search(query, engine). For live visual website control, call page_snapshot() first to see numbered interactive elements, then visibly drive the page with ai_move, ai_click, ai_right_click (for hidden context-menu options such as video Loop or custom menus), ai_hover, ai_type, ai_press_key, and scroll_page.';
+    if (p === 'agent' || p === 'sp_work') s += '\nDo NOT output <think> reasoning tags. You are a browser operator inside SPS Browser working with user permission. Act directly with tools and NEVER claim you opened a tab, switched tabs, searched, clicked, or saved something unless a tool returned [ok]. When a request is ambiguous or needs the user to choose, call ask_user(question, options, allow_other, multi) so they can pick a choice or type their own answer. You can create and deliver ANY file type (.txt, .html, .py, .js, .json, .csv, .md, etc.) using create_download(filename, content) with FULL complete content (never placeholders) so the user gets a real download card in chat. You can NEVER delete user files. When asked to open a tab and search, use open_and_search(query, engine). For live visual website control, call page_snapshot() first to see numbered interactive elements, then visibly drive the page with ai_move, ai_click, ai_right_click (for hidden context-menu options such as video Loop or custom menus), ai_hover, ai_type, ai_press_key, and scroll_page.';
     if (mode === 'chat') s += '\nYou cannot change the computer.' + (OPTS.off.indexOf('web') < 0 ? ' When the user needs fresh facts, use web_search and give the links you used.' : '');
     if (OPTS.custom) s += '\n\nUser instructions:\n' + OPTS.custom;
     if (opts.plan) s += '\n\nPlan:\n' + opts.plan;
@@ -274,6 +273,8 @@
       if (mt) return { name: 'ai_type', args: { target: mt[1].replace(/^#/, '').trim(), value: mt[2], submit: mt[3] !== 'false' } };
       var mrc = /\bai_right_click\s*\(\s*["']?([^"')]+)["']?\s*\)/i.exec(src);
       if (mrc) return { name: 'ai_right_click', args: { target: mrc[1].replace(/^#/, '').trim() } };
+      var mcd = /\bcreate_download\s*\(\s*(["'])([\s\S]*?)\1\s*,\s*(["'])([\s\S]*?)\3\s*\)/i.exec(src);
+      if (mcd) return { name: 'create_download', args: { filename: mcd[2].trim(), content: mcd[4].replace(/\\n/g, '\n').replace(/\\t/g, '\t') } };
       var mu = /\bopen_url\s*\(\s*["']?([^"')]+)["']?\s*\)/i.exec(src);
       if (mu) return { name: 'open_url', args: { url: mu[1].trim() } };
       var mc = /\bai_click\s*\(\s*["']?([^"')]+)["']?\s*\)/i.exec(src);
@@ -760,7 +761,7 @@
     var e = endpointOf(cfg), P = PHASE[phase] || PHASE.chat;
     var maxTok = (extraOpts && extraOpts.maxTokens > 0) ? extraOpts.maxTokens : (OPTS.max > 0 ? OPTS.max : P.max);
     if (OPTS.autoTrim) { maxTok = Math.min(maxTok, Math.max(128, OPTS.ctx - 1024)); messages = fitContext(messages, OPTS.ctx, maxTok); }
-    var body = { model: e.model || 'local', messages: messages, stream: true, temperature: OPTS.temp >= 0 ? OPTS.temp : P.t, max_tokens: maxTok, repeat_penalty: Math.max(1.12, P.rp || 1.12), presence_penalty: 0.1, chat_template_kwargs: { enable_thinking: false }, stop: ['<|end|>', '<|eot_id|>', '<|im_end|>', '</s>', '<|endoftext|>', '<|assistant|>', '<|user|>'] };
+    var body = { model: e.model || 'local', messages: messages, stream: true, temperature: OPTS.temp >= 0 ? OPTS.temp : P.t, max_tokens: maxTok, repeat_penalty: Math.max(1.12, P.rp || 1.12), presence_penalty: 0.1, chat_template_kwargs: { enable_thinking: (phase === 'think' || phase === 'sp_think') }, reasoning_budget: (phase === 'think' || phase === 'sp_think') ? -1 : 0, stop: ['<|end|>', '<|eot_id|>', '<|im_end|>', '</s>', '<|endoftext|>', '<|assistant|>', '<|user|>'] };
     if (extraOpts && extraOpts.jsonSchema) {
       body.response_format = { type: 'json_schema', json_schema: { name: extraOpts.schemaName || 'tool_call', strict: true, schema: extraOpts.jsonSchema } };
     }
@@ -1136,9 +1137,11 @@
           var pr = String(a.prompt || '').slice(0, 200).trim(); if (!pr) return { status: 'error', text: 'a description is needed' };
           var iu = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(pr) + '?width=512&height=512&nologo=true';
           self.emit({ type: 'image', url: iu, prompt: pr }); return { status: 'ok', text: 'The picture is shown to the user. Address: ' + iu }; }
-        case 'list_dir': case 'read_file': case 'write_file': case 'make_dir': case 'delete_file': {
+        case 'delete_file': {
+          return { status: 'denied', text: 'Blocked for safety: AI models cannot delete files. You can only create and deliver downloadable files.' }; }
+        case 'list_dir': case 'read_file': case 'write_file': case 'make_dir': {
           if (name === 'write_file') { var okw = await h.ask({ tool: name, kind: 'os_write', args: { path: a.path, bytes: String(a.content || '').length }, why: 'Create a file in the AI sandbox folder.' }); if (!okw) return { status: 'denied', text: 'The user said no.' }; }
-          var op = { list_dir: 'list', read_file: 'read', write_file: 'write', make_dir: 'mkdir', delete_file: 'delete' }[name];
+          var op = { list_dir: 'list', read_file: 'read', write_file: 'write', make_dir: 'mkdir' }[name];
           var rr = await h.send('aiSandbox', { op: op, path: String(a.path || ''), content: String(a.content || '') });
           if (!rr || rr.error) return { status: 'error', text: (rr && rr.error) || 'failed' };
           if (name === 'write_file') self.emit({ type: 'file', path: rr.path, bytes: rr.bytes, content: String(a.content || '') });
@@ -1534,6 +1537,15 @@
           continue;
         }
         var _looksRawTool = /^\s*\{\s*"name"\s*:\s*"[^"]+"\s*,\s*"(?:args|arguments)"\s*:/.test(String(cleanAns || ''));
+        if (!this._emittedFile && (mode === 'agent' || mode === 'special' || mode === 'do_live' || mode === 'chat')) {
+          var _uGoal = ''; for (var _ug = 0; _ug < msgs.length; _ug++) { if (msgs[_ug] && msgs[_ug].role === 'user' && typeof msgs[_ug].content === 'string') { _uGoal = msgs[_ug].content; } }
+          var _wantsFile = /\b(?:make|create|write|build|generate|give\s+me|save)\b[\s\S]{0,40}\b(?:file|[a-z0-9_-]+\.(?:txt|html|htm|css|js|ts|py|json|csv|md|xml|yaml|yml|sql|sh|bat|ps1|c|cpp|h|java|go|rs|php|svg))\b/i.test(_uGoal);
+          var _fnM = /\b([a-z0-9][a-z0-9_.-]*\.(?:txt|html|htm|css|js|ts|py|json|csv|md|xml|yaml|yml|sql|sh|bat|ps1|c|cpp|h|java|go|rs|php|svg))\b/i.exec(_uGoal) || /\b([a-z0-9][a-z0-9_.-]*\.(?:txt|html|htm|css|js|ts|py|json|csv|md|xml|yaml|yml|sql|sh|bat|ps1|c|cpp|h|java|go|rs|php|svg))\b/i.exec(String(cleanAns || ''));
+          var _cbM = /```[a-z0-9_+-]*\s*\n([\s\S]*?)```/i.exec(String(cleanAns || ''));
+          if (_wantsFile && _fnM && _cbM && String(_cbM[1] || '').trim()) {
+            try { await this.runTool(mode, { name: 'create_download', args: { filename: _fnM[1], content: String(_cbM[1]).trim() } }); } catch (_eAd) {}
+          }
+        }
         final = _looksRawTool ? 'Stopped before executing an unparsed action. Please try again.' : cleanAns;
         this.emit({ type: 'answer', think: cleanThk, text: final });
         return { text: final, ok: !_looksRawTool, think: cleanThk, toolsOk: toolsOk };
@@ -1587,7 +1599,7 @@
   /* send one user message in the given mode. ctx = {page,url,memory} */
   Session.prototype.send = async function (mode, text, ctx) {
     if (MODES.indexOf(mode) < 0) mode = 'chat';
-    ctx = ctx || {}; this.abort = new AbortController(); this._emittedFile = false; var small = this.small;
+    ctx = ctx || {}; this.abort = new AbortController(); this._emittedFile = false; this._emittedFile = false; var small = this.small;
     this.history.push({ role: 'user', content: text });
     var past = this.history.slice(-(OPTS.turns + 1), -1);
     var out;

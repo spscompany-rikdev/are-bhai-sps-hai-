@@ -1024,7 +1024,7 @@ bool Shell::HandleAiCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue
     int model_mb = 0;
     for (auto& c : ai::Catalog()) if (c.file == file) model_mb = c.ram_mb;
     const int avail_now = platform::AvailRamMb();
-    const bool is_vl_model = (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos);
+    const bool is_vl_model = (file.find("VL") != std::string::npos || file.find("vl") != std::string::npos || file.find("gemma-4") != std::string::npos || file.find("Gemma-4") != std::string::npos || file.find("GLM-4.6V") != std::string::npos || file.find("glm-4.6v") != std::string::npos || file.find("SmolVLM") != std::string::npos || file.find("smolvlm") != std::string::npos || file.find("UI-TARS") != std::string::npos || file.find("ui-tars") != std::string::npos);
     // Downscaled vision screenshots (~1024px) need fewer tokens: keep 4096 on tight RAM, 5120 when plenty is free.
     if (is_vl_model) {
       const int vl_floor = (avail_now > 0 && avail_now < 7500) ? 4096 : 5120;

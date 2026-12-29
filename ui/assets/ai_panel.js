@@ -341,7 +341,9 @@
     c.querySelectorAll('[data-save]').forEach(function (b) {
       b.onclick = function () {
         var mm = state.msgs[+b.dataset.mi], ff = (mm && mm.files && mm.files[+b.dataset.fi]) || null;
-        w.sps.send('aiSandbox', { op: 'export', path: b.dataset.save }).then(function (r) {
+        var _expPath = b.dataset.save;
+        w.sps.send('aiSandbox', { op: 'export', path: _expPath }).then(function (r) {
+          if (r && !r.error && _expPath) { try { w.sps.send('aiSandbox', { op: 'delete', path: _expPath }); } catch (_eAe) {} }
           if (r && !r.error) { S.toast('Saved ' + b.dataset.save + ' to Downloads'); return; }
           if (ff && ff.content != null) { triggerBlobDownload(ff.path, ff.content); return; }
           S.toast((r && r.error) || 'Could not save file');
