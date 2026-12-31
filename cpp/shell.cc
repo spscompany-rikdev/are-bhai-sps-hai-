@@ -459,8 +459,7 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
       // End of input stream: strip YouTube ad keys once, then drain output buffer.
       if (!processed_) {
         processed_ = true;
-        if (!buf_.empty() && (buf_[0] == '{' || buf_[0] == '[' || buf_[0] == ' ' || buf_[0] == '
-' || buf_[0] == '	')) {
+        if (!buf_.empty() && (buf_[0] == '{' || buf_[0] == '[' || buf_[0] == ' ' || buf_[0] == '\n' || buf_[0] == '\t')) {
           out_ = sps::yt::StripYoutubeAdJson(buf_);
         } else {
           out_ = std::move(buf_);
