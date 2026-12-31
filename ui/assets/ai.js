@@ -1156,17 +1156,8 @@
           return { status: 'ok', text: nlArr.slice(0, 20).map(function (x) { return '- ' + (x.title || 'Untitled') + ': ' + String(x.text || '').slice(0, 80); }).join('\n') || '(no notes)' };
         }
         case 'clear_downloads': {
-          var dlL = await h.send('dlList');
-          var arr = Array.isArray(dlL) ? dlL : [];
-          var cnt = 0;
-          for (var di = 0; di < arr.length; di++) {
-            var it = arr[di];
-            if (it && it.state !== 'progress' && it.state !== 'paused') {
-              await h.send('dlRemove', { id: it.id });
-              cnt++;
-            }
-          }
-          return { status: 'ok', text: 'Cleared ' + cnt + ' completed download(s).' };
+          await h.send('dlClear');
+          return { status: 'ok', text: 'Cleared completed downloads.' };
         }
         case 'write_task_file': {
           var rawT = Array.isArray(a.tasks) ? a.tasks : String(a.tasks || '').split(/\n+/).filter(Boolean);

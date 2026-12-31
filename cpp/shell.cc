@@ -747,18 +747,8 @@ void Shell::Create() {
   overlay_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "overlay.html", bs, nullptr, ov_ctx, new UiViewDel(this, 400, 400));
   overlay_view_->SetVisible(false);
   panel_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "panel.html", bs, nullptr, nullptr, new UiViewDel(this, 392, 100));
-  wp_bar_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "wpbar.html", bs, nullptr, nullptr, new UiViewDel(this, 420, 36));
   wp_view_ = CefBrowserView::CreateBrowserView(client_, "about:blank", bs, nullptr, nullptr, new UiViewDel(this, 420, 100));
-  wp_panel_ = CefPanel::CreatePanel(nullptr);
-  {
-    CefBoxLayoutSettings wplay;
-    wplay.horizontal = false;
-    auto wl = wp_panel_->SetToBoxLayout(wplay);
-    wp_panel_->AddChildView(wp_bar_view_);
-    wp_panel_->AddChildView(wp_view_);
-    wl->SetFlexForView(wp_view_, 1);
-  }
-  wp_panel_->SetVisible(false);
+  wp_view_->SetVisible(false);
   side_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "side.html", bs, nullptr, nullptr, new UiViewDel(this, -1, 100));
   side_fly_view_ = CefBrowserView::CreateBrowserView(client_, ui_prefix_ + "side.html#fly", bs, nullptr, nullptr, new UiViewDel(this, 230, 100));
   side_fly_view_->SetVisible(false);
@@ -784,7 +774,7 @@ void Shell::Create() {
   body_->AddChildView(content_);
   body_->AddChildView(devtools_panel_);
   body_->AddChildView(panel_view_);
-  body_->AddChildView(wp_panel_);
+  body_->AddChildView(wp_view_);
   row_layout->SetFlexForView(content_, 1);
   panel_view_->SetVisible(false);
   side_view_->SetVisible(!app_mode_ && !picker_ && SettingBool("sidebar_visible") && SettingBool("vertical_tabs"));
@@ -1001,7 +991,7 @@ Shell::Tab* Shell::ByBrowser(CefRefPtr<CefBrowser> b) {
   return nullptr;
 }
 bool Shell::IsTrusted(CefRefPtr<CefBrowser> b) {
-  for (auto v : {chrome_view_, overlay_view_, panel_view_, wp_bar_view_, side_view_, side_fly_view_, status_view_}) { auto ub = v ? v->GetBrowser() : nullptr; if (ub && b && ub->IsSame(b)) return true; }
+  for (auto v : {chrome_view_, overlay_view_, panel_view_, side_view_, side_fly_view_, status_view_}) { auto ub = v ? v->GetBrowser() : nullptr; if (ub && b && ub->IsSame(b)) return true; }
   return false;
 }
 
@@ -1364,11 +1354,7 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   else if (cmd == "webPanel") {
     const std::string op = Str(m, "op");
     if (op == "close") ShowWebPanel("");
-    else if (op == "back") {
-      if (wp_view_) if (auto b = wp_view_->GetBrowser()) if (b->CanGoBack()) b->GoBack();
-    } else if (op == "reload") {
-      if (wp_view_) if (auto b = wp_view_->GetBrowser()) b->Reload();
-    } else if (op == "openTab") {
+    else if (op == "openTab") {
       const std::string u = Str(m, "url");
       const std::string go = u.empty() ? wp_url_ : u;
       ShowWebPanel("");
@@ -1624,7 +1610,7 @@ void Shell::OnWindowGone() {
   tabs_.clear();
   retired_views_.clear();
   dev_pending_.clear();
-  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; overlay_view_ = nullptr; overlay_ctrl_ = nullptr; panel_view_ = nullptr; wp_panel_ = nullptr; wp_bar_view_ = nullptr; wp_view_ = nullptr; side_view_ = nullptr; side_fly_view_ = nullptr; side_fly_ctrl_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
+  window_ = nullptr; root_ = nullptr; body_ = nullptr; content_ = nullptr; chrome_view_ = nullptr; overlay_view_ = nullptr; overlay_ctrl_ = nullptr; panel_view_ = nullptr; wp_view_ = nullptr; side_view_ = nullptr; side_fly_view_ = nullptr; side_fly_ctrl_ = nullptr; status_view_ = nullptr; content_layout_ = nullptr; client_ = nullptr; router_ = nullptr;
   if (last) { sync_pass_.assign(sync_pass_.size(), '\0'); CefQuitMessageLoop(); }
   else if (sibling_) CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> self) { g_keep.erase(std::remove(g_keep.begin(), g_keep.end(), self), g_keep.end()); }, CefRefPtr<Shell>(this)));
 }
@@ -1967,8 +1953,7 @@ void Shell::ShowWebPanel(const std::string& url) {
   if (!wp_view_ || gone_) return;
   if (url.empty()) {
     wp_open_ = false;
-    if (wp_panel_) wp_panel_->SetVisible(false);
-    else wp_view_->SetVisible(false);
+    wp_view_->SetVisible(false);
     ApplyLayout();
     return;
   }
@@ -1977,12 +1962,6 @@ void Shell::ShowWebPanel(const std::string& url) {
   if (wp_url_ != url) {
     wp_url_ = url;
     if (auto b = wp_view_->GetBrowser()) b->GetMainFrame()->LoadURL(url);
-  }
-  if (wp_bar_view_) {
-    EmitTo(wp_bar_view_, "wpInfo", "{\"url\":" + JsonEscape(wp_url_) + "}");
-    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, std::string u) {
-      if (s && !s->gone_ && s->wp_open_ && s->wp_bar_view_) s->EmitTo(s->wp_bar_view_, "wpInfo", "{\"url\":" + JsonEscape(u) + "}");
-    }, CefRefPtr<Shell>(this), wp_url_), 250);
   }
   ApplyLayout();
   wp_view_->RequestFocus();

@@ -17,7 +17,7 @@
   };
   /* C++ calls sps.emit('state', {...}) through ExecuteJavaScript */
   w.store = {
-    get: function (k, d) { return w.sps.send('storeGet', { key: k }).then(function (v) { return v == null || v.value === undefined ? d : v.value; }); },
+    get: function (k, d) { return w.sps.send('storeGet', { key: k }).then(function (v) { return v == null || v.value === undefined || v.value === null ? d : v.value; }); },
     set: function (k, v) { return w.sps.send('storeSet', { key: k, value: v }); }
   };
 })(window);

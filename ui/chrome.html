@@ -664,6 +664,7 @@ $("drop").addEventListener("keydown",function(e){
 /* tab search (the number at the end of the tab strip) */
 $("tabs").addEventListener("click",function(e){
   var c=e.target.closest("#tcount");if(!c)return;e.stopPropagation();
+  if(dropKind==="tcount"){closeDrop();return}
   openDrop("tcount",S.tabs.map(function(t){return'<div class="it'+(t.active?' sel':'')+'" data-a="tgo" data-id="'+t.id+'">'+icon(t.internal?"shield":"globe",16)+'<span>'+esc(t.title||"New tab")+'</span><small>'+esc((t.url||"").replace(/^https?:\/\//,"").slice(0,40))+'</small></div>'}).join(""));
 });
 /* hover preview of a tab */
@@ -748,8 +749,8 @@ function showSiteInfo(){
     window.__siteRulesDraw("");
   });
 }
-$("sitebtn").addEventListener("click",function(e){e.stopPropagation();showSiteInfo()});
-$("lockpill").addEventListener("click",function(e){e.stopPropagation();openDrop("lock",'<div class="note"><b>Lockdown is on</b><br>'+esc(S.lockReason||"Risky actions are blocked until you turn it off.")+'</div><div class="row"><a href="#" data-a="lockoff">Turn off lockdown</a></div>')});
+$("sitebtn").addEventListener("click",function(e){e.stopPropagation();if(dropKind==="site"){closeDrop();return}showSiteInfo()});
+$("lockpill").addEventListener("click",function(e){e.stopPropagation();if(dropKind==="lock"){closeDrop();return}openDrop("lock",'<div class="note"><b>Lockdown is on</b><br>'+esc(S.lockReason||"Risky actions are blocked until you turn it off.")+'</div><div class="row"><a href="#" data-a="lockoff">Turn off lockdown</a></div>')});
 sps.on("state",(function(prev){return function(s){if(prev)prev(s);var web=/^https?:/i.test(S.address||"");$("sitebtn").hidden=!web;$("lockpill").hidden=!S.lockdown}})(sps.handlers.state));
 // AI Hub: the local sidebar plus the well-known chat sites in a new tab.
 
@@ -862,7 +863,7 @@ function showProfiles(){
     h+='<div class="row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-a="pwork"'+(st.is_work_profile?" checked":"")+"> This is a work profile</label></div>";
     openDrop("prof",h)});
 }
-$("p-prof").addEventListener("click",function(e){e.stopPropagation();showProfiles()});
+$("p-prof").addEventListener("click",function(e){e.stopPropagation();if(dropKind==="prof"){closeDrop();return}showProfiles()});
 paintProf();
 store.get("toolbar_hidden",[]).then(function(v){HID=Array.isArray(v)?v:[];applyFlags()}).catch(function(){});
 loadBm();loadExt();
@@ -1051,6 +1052,7 @@ sps.on("overlayAction",function(msg){
   // 2. Fire Button (DuckDuckGo-style animated data wipe)
   var fb=$("b-fire");
   if(fb)fb.onclick=function(){
+    if(dropKind==="fire"){closeDrop();return}
     var html='<div style="padding:14px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="color:#ff5722;display:grid;place-items:center">'+icon("flame",20)+'</span><b>Fire Button — Instant Burn</b></div>'+
       '<div style="font-size:12.5px;opacity:.8;margin-bottom:12px">Clear cookies, cache, storage and browsing traces in one click:</div>'+
       '<div style="display:flex;flex-direction:column;gap:8px">'+
@@ -1069,9 +1071,8 @@ sps.on("overlayAction",function(msg){
       panicSavedUrl=S.address||"";
       if(S.tabs)S.tabs.forEach(function(t){if(t.audible&&!t.muted)send("tabMute",{id:t.id});});
       $("tabs").style.visibility="hidden";
-      var _phk=((window.SPS_UI||{}).panic_button_hotkey||"F9").toUpperCase();
-      send("navigate",{text:"about:newtab"});
-      send("notice",{text:"Panic mode active (press "+_phk+" again to restore)",tip:"",bad:false});
+      send("navigate",{text:"sps://newtab"});
+      send("notice",{text:"Panic mode active (press F12 again to restore)",tip:"",bad:false});
     }else{
       $("tabs").style.visibility="";
       if(panicSavedUrl)send("navigate",{text:panicSavedUrl});
@@ -1094,7 +1095,6 @@ sps.on("overlayAction",function(msg){
   ];
   var wpBtn=$("b-wpan");
   function toggleWebPanel(url,title){
-    if(dropKind==="webpanel"){closeDrop();return}
     url=url||WP_PRESETS[0].url; title=title||WP_PRESETS[0].title;
     send("webPanel",{op:"open",url:url});
     var h='<div style="display:flex;flex-direction:column" data-wp-cur="'+esc(url)+'">'+
@@ -1108,12 +1108,20 @@ sps.on("overlayAction",function(msg){
       '<div id="wp-add-row" style="display:none;gap:6px;padding:6px 8px;border-top:1px solid var(--line);flex:none"><input id="wp-url-in" placeholder="https://example.com" style="margin:0;flex:1"><button class="dlbtn" data-a="wp-add">Go</button></div></div>';
     openDrop("webpanel",h,{w:420,h:96,align:"right"});
   }
-  if(wpBtn)wpBtn.onclick=function(){toggleWebPanel(WP_PRESETS[0].url,WP_PRESETS[0].title);};
+  if(wpBtn)wpBtn.onclick=function(){if(dropKind==="webpanel"){closeDrop();return}toggleWebPanel(WP_PRESETS[0].url,WP_PRESETS[0].title);};
 
-  // 5. Peek / Little Arc Preview (opens in the closable Web Panel sidebar instead of clipped chrome bar)
+  // 5. Peek / Little Arc Ephemeral Preview Modal
   window.spsPeekUrl=function(url){
-    if(!url)return;
-    send("webPanel",{op:"open",url:url});
+    var ex=$("sps-peek-ov"); if(ex)ex.remove();
+    var m=document.createElement("div"); m.id="sps-peek-ov";
+    m.style.cssText="position:fixed;inset:36px;z-index:999;background:var(--bar);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden";
+    m.innerHTML='<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)">'+
+      '<b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px">Peek: '+esc(url)+'</b>'+
+      '<button class="dlbtn" id="pk-tab">Open in Tab</button><button class="dlbtn" id="pk-cls">Close</button></div>'+
+      '<iframe src="'+esc(url)+'" style="flex:1;border:0;width:100%;background:#fff"></iframe>';
+    document.body.appendChild(m);
+    m.querySelector("#pk-tab").onclick=function(){send("openInTab",{url:url});m.remove();};
+    m.querySelector("#pk-cls").onclick=function(){m.remove();};
   };
 })();
 

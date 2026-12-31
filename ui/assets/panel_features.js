@@ -222,8 +222,9 @@ function vPriv(){
 function vReading(){
   store.get("reading",[]).then(function(L){
     var h='<div style="display:flex;gap:6px;margin-bottom:8px"><button class="primary" id="radd">Add this page</button>'+(L.length?'<button class="ghost" id="rclr">Clear</button>':'')+'</div>';
-    h+=L.length?L.slice().reverse().map(function(x,i){return'<div class="row" data-id="'+esc(x.url)+'">'+icon("book",16)+'<span class="t">'+esc(x.title||x.url)+'</span><small>'+esc(x.url.split("/")[2]||"")+'</small></div>'}).join(""):'<div class="mut">Save pages to read later. They are kept only on this computer.</div>';
-    $("main").innerHTML=h.replace('<div class="row"','<div id="rl"></div><div class="row"').replace(/(<div id="rl"><\/div>)(.*)$/,function(_,a,b){return'<div id="rl">'+b+'</div>'});
+    h+=L.length?'':'<div class="mut">Save pages to read later. They are kept only on this computer.</div>';
+    h+='<div id="rl">'+(L.length?L.slice().reverse().map(function(x,i){return'<div class="row" data-id="'+esc(x.url)+'">'+icon("book",16)+'<span class="t">'+esc(x.title||x.url)+'</span><small>'+esc(x.url.split("/")[2]||"")+'</small></div>'}).join(""):"")+'</div>';
+    $("main").innerHTML=h;
     SPSMulti.attach($("rl"),{onOpen:function(u){send("openUrl",{url:u})},actions:[
       {id:"del",label:"Delete",run:function(ids){var m={};ids.forEach(function(i){m[i]=1});store.set("reading",L.filter(function(x){return!m[x.url]})).then(vReading)}},
       {id:"open",label:"Open all",run:function(ids){ids.forEach(function(u){send("openUrl",{url:u,background:true})})}},
@@ -350,7 +351,7 @@ function vMore(){
    '<h2>Video and reading</h2>'+pa("pip","pip","Picture-in-picture","Floating video window")+pa("videoFullscreen","focus","Fullscreen video","Toggle fullscreen on active video")+pa("js:loop","refresh","Loop video","")+pa("js:speed","zap","Change video speed","1× → 1.25× → 1.5× → 2× …")+pa("js:reader","book","Reader mode","Clean, distraction-free text")+pa("js:unlockcopy","copy","Unlock copy and select","For pages that block copying")+pa("js:nocolor","eye","Greyscale","")+pa("js:top","up","Scroll to top","")+pa("js:bottom","down2","Scroll to bottom","")+pa("js:wordcount","file","Word count & read time","Estimate reading time and link count")+pa("js:links","external","Extract all links","Collect every URL on this page")+pa("js:opendys","text","High-legibility font","Wider spacing for easier reading")+pa("js:muteall","mute","Mute / unmute page","Toggle audio & video sound")+
    '<h2>Workspaces</h2><div id="ws"></div><h2>Notes</h2><textarea id="notes" placeholder="Quick notes (kept only on this computer)…"></textarea><div class="mut" id="nsave" style="margin-top:4px"></div>'+
    '<h2>Keyboard shortcuts</h2><div class="card">'+KEYS.map(function(k){return'<div style="display:flex;gap:10px;padding:3px 0"><code style="min-width:150px">'+esc(k[0])+'</code><span>'+esc(k[1])+'</span></div>'}).join("")+'</div>';
-  refreshRecUi();drawWorkspaces();store.get("notes","").then(function(t){$("notes").value=t||""});var tm;$("notes").oninput=function(){clearTimeout(tm);var v=this.value;tm=setTimeout(function(){store.set("notes",v).then(function(){$("nsave").textContent="Saved"})},500)};
+  refreshRecUi();drawWorkspaces();store.get("notes","").then(function(t){$("notes").value=t||""});var tm;$("notes").oninput=function(){clearTimeout(tm);var v=this.value;tm=setTimeout(function(){store.set("notes",v).then(function(){var ns=$("nsave");if(ns)ns.textContent="Saved"})},500)};
   $("main").querySelectorAll("[data-act]").forEach(function(e){e.onclick=function(){var a=e.dataset.act;
     if(a.indexOf("js:")===0){send("runJs",{code:PAGE_JS[a.slice(3)]}).then(function(r){toast((r&&(r.value||r.error))||"Done")});return}
     if(a==="screenshotFull"){send("screenshot",{full:true}).then(function(r){toast(r&&r.error?r.error:r&&r.path?"Saved: "+r.path:"Done")});return}
@@ -511,7 +512,7 @@ function vPower(){
             '</div>';
         }).join("") + '</div>';
       $("col-add").onclick = function(){ var n = $("col-n").value.trim(); if (!n) return; cols.push({ name: n, items: [] }); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); };
-      $("pw-body").querySelectorAll("[data-csave]").forEach(function(b){ b.onclick = function(){ var i = +b.dataset.csave; cols[i].items.push({ title: STATE.title || STATE.url || "Saved page", url: STATE.url || "about:newtab" }); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); toast("Saved to " + cols[i].name); }; });
+      $("pw-body").querySelectorAll("[data-csave]").forEach(function(b){ b.onclick = function(){ var i = +b.dataset.csave; cols[i].items.push({ title: STATE.title || STATE.url || "Saved page", url: STATE.url || "sps://newtab" }); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); toast("Saved to " + cols[i].name); }; });
       $("pw-body").querySelectorAll("[data-cexp]").forEach(function(b){ b.onclick = function(){ var c = cols[+b.dataset.cexp]; var md = "# " + c.name + "\n\n" + c.items.map(function(it){ return "- [" + (it.title || it.url) + "](" + it.url + ")"; }).join("\n"); navigator.clipboard && navigator.clipboard.writeText(md); toast("Markdown copied!"); }; });
       $("pw-body").querySelectorAll("[data-co]").forEach(function(a){ a.onclick = function(e){ e.preventDefault(); send("openUrl", { url: a.dataset.co }); }; });
       $("pw-body").querySelectorAll("[data-cdel]").forEach(function(b){ b.onclick = function(){ var p = b.dataset.cdel.split(":"); cols[+p[0]].items.splice(+p[1], 1); localStorage.setItem("sps_collections", JSON.stringify(cols)); draw(); }; });
