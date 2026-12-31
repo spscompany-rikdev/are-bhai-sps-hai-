@@ -683,7 +683,7 @@ bool Shell::HandleExtrasCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
     gs.Set("profiles", ListVal(keep));
     CefRefPtr<CefValue> ev = gs.Get("profile_emails");
     if (ev && ev->GetType() == VTYPE_DICTIONARY) {
-      CefRefPtr<CefDictionaryValue> ed = ev->GetDictionary()->Copy();
+      CefRefPtr<CefDictionaryValue> ed = ev->GetDictionary()->Copy(false);
       ed->Remove(name);
       CefRefPtr<CefValue> nev = CefValue::Create();
       nev->SetDictionary(ed);

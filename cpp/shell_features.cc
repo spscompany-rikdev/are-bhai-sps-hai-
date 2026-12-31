@@ -1243,7 +1243,7 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     gs.Set("profiles", nv);
     if (!email.empty()) {
       CefRefPtr<CefValue> ev = gs.Get("profile_emails");
-      CefRefPtr<CefDictionaryValue> ed = ev && ev->GetType() == VTYPE_DICTIONARY ? ev->GetDictionary()->Copy() : CefDictionaryValue::Create();
+      CefRefPtr<CefDictionaryValue> ed = ev && ev->GetType() == VTYPE_DICTIONARY ? ev->GetDictionary()->Copy(false) : CefDictionaryValue::Create();
       ed->SetString(n, email);
       CefRefPtr<CefValue> nev = CefValue::Create();
       nev->SetDictionary(ed);
