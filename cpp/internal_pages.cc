@@ -7,8 +7,8 @@ namespace sps::internal {
 namespace {
 const std::vector<Entry>& Table() {
   static const std::vector<Entry> t = {
-      {"whats-new", Kind::kPage, "whats-new", "What's New", "uiSettings|appVersion"},
-      {"support", Kind::kPage, "support", "Support", "uiSettings|supportInfo|openUrl"},
+      {"whats-new", Kind::kPage, "whats-new", "What's New", "uiSettings|appVersion|openPage"},
+      {"support", Kind::kPage, "support", "Support", "uiSettings|supportInfo|openUrl|openPage"},
       {"notes", Kind::kPage, "notes", "Notes", "uiSettings|notesGet|notesSave"},
       {"security-log", Kind::kPage, "security_log", "Security log", "uiSettings|secLogGet|secLogClear"},
       {"dino", Kind::kPage, "dino", "Dino game", "uiSettings"},
@@ -42,9 +42,9 @@ const std::vector<Entry>& Table() {
       {"toolspack", Kind::kPage, "toolspack", "Tools pack", "uiSettings|taskList|tabsBulk|closeDuplicates|closeBlank|reloadAll|tabsStop|tabsZoomReset|sortTabsBy|tabsReverse|tabMove|tabGroup|openMulti|newWindow|reopenWindow|snapshotSave|snapshotRestore|pageScroll|notesGet|notesSave|getSettings|setSetting|openPage"},
       {"organizer", Kind::kPage, "toolspack", "Tab organizer", "uiSettings|taskList|tabsBulk|closeDuplicates|closeBlank|reloadAll|tabsStop|tabsZoomReset|sortTabsBy|tabsReverse|tabMove|tabGroup|openMulti|newWindow|reopenWindow|snapshotSave|snapshotRestore|pageScroll|notesGet|notesSave|getSettings|setSetting|openPage"},
       {"privacy-guide", Kind::kPage, "privacy_guide", "Privacy guide", "uiSettings|getSettings|setSetting|openPage"},
-      {"bookmark-manager", Kind::kPage, "bookmarks", "Bookmarks", "uiSettings|storeGet|storeSet|taskList|openUrl|openMulti|bmImport"},
-      {"recently-closed", Kind::kPage, "recent", "Recently closed", "uiSettings|closedList|closedOpen|reopenWindow|snapshotSave|snapshotRestore|snapshotInfo"},
-      {"sync-manager", Kind::kPage, "sync", "Profile sync", "uiSettings|getSettings|setSetting|syncUpload|syncDownload"},
+      {"bookmark-manager", Kind::kPage, "bookmarks", "Bookmarks", "uiSettings|storeGet|storeSet|taskList|openUrl|openMulti|bmImport|openPage"},
+      {"recently-closed", Kind::kPage, "recent", "Recently closed", "uiSettings|closedList|closedOpen|reopenWindow|snapshotSave|snapshotRestore|snapshotInfo|openPage"},
+      {"sync-manager", Kind::kPage, "sync", "Profile sync", "uiSettings|getSettings|setSetting|syncUpload|syncDownload|openPage"},
       {"controls", Kind::kPage, "controls", "Controls", "uiSettings|getSettings|setSetting|lockdownOn|lockdownOff|lockdownCheck|clearData|sandboxStatus|quitBrowser|drmStatus|scanFileDialog|scanLast|openPage"},
       {"themes", Kind::kPage, "controls", "Theme store", "uiSettings|getSettings|setSetting|lockdownOn|lockdownOff|lockdownCheck|clearData|sandboxStatus|quitBrowser|drmStatus|scanFileDialog|scanLast|openPage"},
       {"zoom-levels", Kind::kPage, "controls", "Per-site zoom", "uiSettings|getSettings|setSetting|lockdownOn|lockdownOff|lockdownCheck|clearData|sandboxStatus|quitBrowser|drmStatus|scanFileDialog|scanLast|openPage"},
