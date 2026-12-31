@@ -11,15 +11,20 @@ h1{font-size:30px;letter-spacing:-.02em;margin:16px 0 4px}.sub{color:var(--mut);
 .card{position:relative;border:1px solid var(--line);background:var(--card);border-radius:20px;padding:22px 14px 16px;cursor:pointer;text-align:center;box-shadow:var(--shadow);font:inherit;color:inherit}
 .card:hover{border-color:var(--acc)}.card.busy{opacity:.45;cursor:not-allowed;filter:grayscale(.8)}.card.busy:hover{border-color:var(--line);transform:none!important}.card.act{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft),var(--shadow)}
 .av{width:68px;height:68px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;font-size:28px;font-weight:700;color:#fff}
-.nm{font-weight:650;font-size:15px;word-break:break-word}.tag{font-size:12px;color:var(--mut);margin-top:2px}
+.nm{font-weight:650;font-size:15px;word-break:break-word}.em{font-size:11.5px;color:var(--mut);margin-top:2px;word-break:break-all}.tag{font-size:12px;color:var(--mut);margin-top:3px}
 .x{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;border:0;background:transparent;color:var(--mut);cursor:pointer;display:grid;place-items:center}
 .x:hover{background:var(--hover);color:var(--bad)}
 .add{border-style:dashed;display:grid;place-content:center;gap:8px;min-height:160px;color:var(--mut)}
 .add .av{background:var(--acc-soft)!important;color:var(--acc)}
-.row{display:flex;gap:8px;justify-content:center;margin-top:12px}
-input{height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;padding:0 12px;font:inherit;min-width:200px}
+.creator{max-width:440px;margin:22px auto 0;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow);text-align:left}
+.creator h2{font-size:16px;margin:0 0 10px;text-align:center}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+input{height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:inherit;padding:0 12px;font:inherit;flex:1;min-width:190px;box-sizing:border-box}
 .btn{height:38px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:var(--acc);color:var(--acc-fg);font-weight:600;cursor:pointer}
+.btn-g{height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.btn-g:hover{border-color:var(--acc);background:var(--hover)}
 .msg{margin-top:14px;color:var(--mut);min-height:20px}.msg.bad{color:var(--bad)}
+.hint{font-size:12px;color:var(--mut);margin:8px 0 0;text-align:center}
 html:not([data-anim=off]) .card{transition:transform .16s,border-color .16s,box-shadow .16s;animation:up .45s cubic-bezier(.2,.8,.2,1) both}
 html:not([data-anim=off]) .card:hover{transform:translateY(-4px)}
 html:not([data-anim=off]) .card:active{transform:scale(.97)}
@@ -31,7 +36,16 @@ html[data-anim=off] *{animation:none!important;transition:none!important}
 <img class="l" src="../assets/logo.png" alt="SPS Browser">
 <h1>Who is browsing?</h1><p class="sub">Each profile keeps its own logins, cookies and cache. Choose one to open or focus its window.</p>
 <div class="grid" id="grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
-<div class="row" id="addrow" hidden><input id="nn" maxlength="24" placeholder="Profile name, for example Work" aria-label="New profile name"><button class="btn" id="mk">Add profile</button></div>
+<div class="creator" id="addrow" hidden>
+  <h2>Set up a new profile</h2>
+  <div class="row"><input id="nn" maxlength="24" placeholder="Profile name (e.g. Work)" aria-label="New profile name"></div>
+  <div class="row"><input id="ne" type="email" maxlength="120" placeholder="Google / Gmail or email (optional)" aria-label="Email address"></div>
+  <div class="row">
+    <button class="btn" id="mk">Add profile</button>
+    <button class="btn-g" id="mkg" type="button">Continue with Google</button>
+  </div>
+  <p class="hint">Create a local profile, or add your Gmail/email to sign in inside its own isolated profile.</p>
+</div>
 <div class="msg" id="msg"></div>
 </main>
 <script src="../assets/icons.js"></script><script src="../assets/bridge.js"></script><script src="../assets/anim.js"></script>
@@ -42,9 +56,9 @@ var COL=["#1a73e8","#e8453c","#0f9d58","#f29900","#9334e6","#12a4af","#d93f87","
 function colorOf(n){var h=0;for(var i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))>>>0;return COL[h%COL.length]}
 function say(t,bad){var m=$("msg");m.textContent=t||"";m.className="msg"+(bad?" bad":"")}
 function draw(r){
-  var act=r.active||"Default",op=r.open||[],pk=!!r.picker;
-  var h=(r.profiles||["Default"]).map(function(n,i){var isOpen=op.indexOf(n)>=0;var here=!pk&&n===act;
-    return'<div class="card'+(here||isOpen?" act":"")+'" role="button" tabindex="0" data-n="'+esc(n)+'" style="animation-delay:'+(i*50)+'ms"><div class="av" style="background:'+colorOf(n)+'">'+esc(n.charAt(0).toUpperCase())+'</div><div class="nm">'+esc(n)+'</div><div class="tag">'+(here?"In use":isOpen?"Open · click to focus":"Open")+'</div>'+(isOpen?'<button class="ghost" data-nw="'+esc(n)+'" style="margin-top:8px;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);font-size:12px">New window</button>':'')+(n==="Default"||isOpen?"":'<button class="x" data-d="'+esc(n)+'" title="Remove profile" aria-label="Remove profile '+esc(n)+'">'+icon("trash",15)+'</button>')+'</div>'}).join("");
+  var act=r.active||"Default",op=r.open||[],pk=!!r.picker,emails=r.emails||{};
+  var h=(r.profiles||["Default"]).map(function(n,i){var isOpen=op.indexOf(n)>=0;var here=!pk&&n===act;var em=emails[n]||"";
+    return'<div class="card'+(here||isOpen?" act":"")+'" role="button" tabindex="0" data-n="'+esc(n)+'" style="animation-delay:'+(i*50)+'ms"><div class="av" style="background:'+colorOf(n)+'">'+esc(n.charAt(0).toUpperCase())+'</div><div class="nm">'+esc(n)+'</div>'+(em?'<div class="em">'+esc(em)+'</div>':'')+'<div class="tag">'+(here?"In use":isOpen?"Open · click to focus":"Open")+'</div>'+(isOpen?'<button class="ghost" data-nw="'+esc(n)+'" style="margin-top:8px;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);font-size:12px">New window</button>':'')+(n==="Default"||isOpen?"":'<button class="x" data-d="'+esc(n)+'" title="Remove profile" aria-label="Remove profile '+esc(n)+'">'+icon("trash",15)+'</button>')+'</div>'}).join("");
   h+='<div class="card add" role="button" tabindex="0" id="addc"><div class="av">'+icon("plus",30)+'</div><div class="nm">Add profile</div></div>';
   $("grid").innerHTML=h;
 }
@@ -58,7 +72,22 @@ $("grid").addEventListener("click",function(e){
   if(e.target.closest("#addc")){$("addrow").hidden=false;$("nn").focus();return}
   var c=e.target.closest(".card[data-n]");if(c)pick(c.dataset.n,false)});
 $("grid").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){var t=e.target;if(t.id==="addc"){$("addrow").hidden=false;$("nn").focus()}else if(t.dataset&&t.dataset.n){e.preventDefault();pick(t.dataset.n)}}});
-function make(){var n=$("nn").value.trim();if(!n)return;sps.send("profileCreate",{name:n}).then(function(r){if(r&&r.error){say("Use letters, numbers, space, - or _ (up to 24). A name that exists is refused.",true);return}$("nn").value="";$("addrow").hidden=true;say("Profile \u201c"+n+"\u201d added.");load()}).catch(function(){say("Use letters, numbers, space, - or _ (up to 24). A name that exists is refused.",true)})}
-$("mk").onclick=make;$("nn").addEventListener("keydown",function(e){if(e.key==="Enter")make()});
+function validEmail(em){return !em||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)}
+function make(signIn){
+  var n=$("nn").value.trim(),em=$("ne").value.trim();
+  if(!n&&!em&&!signIn){say("Enter a profile name or an email address.",true);$("nn").focus();return}
+  if(!validEmail(em)){say("Enter a valid email address (for example name@gmail.com).",true);$("ne").focus();return}
+  sps.send("profileCreate",{name:n,email:em,signIn:!!signIn}).then(function(r){
+    if(r&&r.error){say(r.error==="exists"?"A profile with that name already exists.":"Use letters, numbers, space, - or _ (up to 24) and a valid email.",true);return}
+    var made=(r&&r.name)||n||em||"Google";
+    $("nn").value="";$("ne").value="";$("addrow").hidden=true;
+    say(signIn?"Profile \u201c"+made+"\u201d created — opening Google Sign-In\u2026":"Profile \u201c"+made+"\u201d added.");
+    load();
+  }).catch(function(){say("Could not create profile. Use letters, numbers, space, - or _ (up to 24) and a valid email.",true)});
+}
+$("mk").onclick=function(){make(false)};
+$("mkg").onclick=function(){make(true)};
+$("nn").addEventListener("keydown",function(e){if(e.key==="Enter")make(false)});
+$("ne").addEventListener("keydown",function(e){if(e.key==="Enter")make(true)});
 load();
 </script></body></html>

@@ -158,6 +158,7 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   static void OpenInNewestWindow(const std::string& url);
   static std::vector<Shell*> ShellsOpen();
   void OpenFromOs(const std::string& target);   // a link or file handed over by the OS ("Open with", default browser): new tab + window to the front
+  void OpenFromOsInLastProfile(const std::string& target);   // routes OS-opened links/files to the last opened profile window
   void DefaultBrowserPrompt();       // first start: slim bar "SPS Browser is not your default browser" (shell_extras.cc)
   void DefaultBrowserSeen();
   bool DefaultBrowserWasSeen();
@@ -209,12 +210,13 @@ class Shell : public CefBaseRefCounted, public CefMessageRouterBrowserSide::Hand
   void StartPickerThen(std::function<void(const std::string&)> go);
   void SetProfile(const std::string& p) { profile_ = p == "Default" ? "" : p; profile_set_ = true; }
   std::string ProfileName();                             // "Default" or the profile of this window
+  std::string LastProfileName();                         // last opened/switched profile stored globally
   std::string ProfileDataDir();                          // root data_dir_ for Default, data_dir_/profiles/<name> for others
   static std::map<std::string, std::shared_ptr<Store>>& GlobalProfileStores();
   std::shared_ptr<Store> StoreForProfile(const std::string& profile);
   Store& GlobalStore();                                  // root store.json (shared profile list, last-active profile)
   static std::vector<std::string> OpenProfiles();        // profiles that already have a window
-  void OpenProfileWindow(const std::string& name, bool force_new = false);       // that profile in its own window (forward when already open)
+  void OpenProfileWindow(const std::string& name, bool force_new = false, const std::string& start_url = "");       // that profile in its own window (forward when already open)
   bool ProfilesLeftToOpen();                             // more than one profile exists and one of them has no window
   bool HasMultipleProfiles();                            // more than one profile exists
   CefRefPtr<CefBrowserView> overlay_view() { return overlay_view_; }

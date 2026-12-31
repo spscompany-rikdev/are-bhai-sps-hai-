@@ -22,7 +22,10 @@
 #include "internal_pages.h"
 #include "pages.h"
 #include "platform.h"
+#include "include/cef_response_filter.h"
+#include "include/wrapper/cef_stream_resource_handler.h"
 #include "update_check.h"
+#include "yt_json_filter.h"
 
 namespace sps {
 namespace fs = std::filesystem;
@@ -424,6 +427,69 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   void OnGotFocus(CefRefPtr<CefBrowser> b) override { if (shell_->OverlayOpen() && shell_->ByBrowser(b)) shell_->HideOverlay(true); }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
 
+  // ---- native YouTube JSON response filter (strips adPlacements / playerAds / adSlots before renderer sees them) ----
+  class YoutubeJsonResponseFilter : public CefResponseFilter {
+   public:
+    bool InitFilter() override { return true; }
+    FilterStatus Filter(void* data_in, size_t data_in_size, size_t& data_in_read,
+                        void* data_out, size_t data_out_size, size_t& data_out_written) override {
+      data_in_read = 0;
+      data_out_written = 0;
+      if (!data_out || data_out_size == 0) return RESPONSE_FILTER_NEED_MORE_DATA;
+
+      if (data_in && data_in_size > 0) {
+        // Buffer incoming JSON up to 16 MB. If exceeded, flush without buffering more.
+        if (buf_.size() + data_in_size <= kMaxBufBytes) {
+          buf_.append(static_cast<const char*>(data_in), data_in_size);
+          data_in_read = data_in_size;
+          return RESPONSE_FILTER_NEED_MORE_DATA;
+        }
+        // Oversized response: pass through remaining data unchanged.
+        if (!processed_) {
+          processed_ = true;
+          out_ = std::move(buf_);
+        }
+        const size_t n = std::min(data_in_size, data_out_size);
+        std::copy_n(static_cast<const char*>(data_in), n, static_cast<char*>(data_out));
+        data_in_read = n;
+        data_out_written = n;
+        return RESPONSE_FILTER_NEED_MORE_DATA;
+      }
+
+      // End of input stream: strip YouTube ad keys once, then drain output buffer.
+      if (!processed_) {
+        processed_ = true;
+        if (!buf_.empty() && (buf_[0] == '{' || buf_[0] == '[' || buf_[0] == ' ' || buf_[0] == '
+' || buf_[0] == '	')) {
+          out_ = sps::yt::StripYoutubeAdJson(buf_);
+        } else {
+          out_ = std::move(buf_);
+        }
+        buf_.clear();
+      }
+      if (out_pos_ < out_.size()) {
+        const size_t rem = out_.size() - out_pos_;
+        const size_t n = std::min(rem, data_out_size);
+        std::copy_n(out_.data() + out_pos_, n, static_cast<char*>(data_out));
+        out_pos_ += n;
+        data_out_written = n;
+        return out_pos_ < out_.size() ? RESPONSE_FILTER_NEED_MORE_DATA : RESPONSE_FILTER_DONE;
+      }
+      return RESPONSE_FILTER_DONE;
+    }
+
+   private:
+    static constexpr size_t kMaxBufBytes = 4u * 1024u * 1024u;
+    std::string buf_, out_;
+    size_t out_pos_ = 0;
+    bool processed_ = false;
+    IMPLEMENT_REFCOUNTING(YoutubeJsonResponseFilter);
+  };
+
+  bool YoutubeShieldActive(CefRefPtr<CefBrowser> b, const std::string& top) const {
+    return b && shell_->Setting("youtube_shield", true) && shell_->AdBlockEnabledFor(top) && shell_->SiteMode(top, "adblock") != "off" && sps::yt::IsYoutubeHost(top);
+  }
+
   // ---- ad / tracker blocking (sub-resources only; the page itself is never blocked here) ----
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool, bool, const CefString&, bool&) override { return this; }
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> fr, CefRefPtr<CefRequest> req, CefRefPtr<CefCallback>) override {
@@ -442,6 +508,11 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
     if (!t || !t->internal.empty()) return RV_CONTINUE;
     if (!IsWeb(url) && url.rfind("ws", 0) != 0) return RV_CONTINUE;
     const std::string top = HostOf(t->url);
+    // Core YouTube video/audio chunks (googlevideo.com/videoplayback) must always pass through.
+    if (sps::yt::IsYoutubeHost(top) && sps::yt::IsYoutubeVideoChunkUrl(url)) return RV_CONTINUE;
+    // Ad-status / ad-bait endpoints on YouTube are answered with a clean 200 OK stub in GetResourceHandler
+    // instead of a hard RV_CANCEL network error (which triggers YouTube's anti-adblock onerror check).
+    if (YoutubeShieldActive(b, top) && sps::yt::IsYoutubeAdStubUrl(url, nullptr, nullptr)) return RV_CONTINUE;
     if ((req->GetResourceType() == RT_PING || req->GetResourceType() == RT_CSP_REPORT) && shell_->AdBlockEnabledFor(top) && shell_->SiteMode(top, "adblock") != "off") {
       shell_->CountBlocked(b, url);
       return RV_CANCEL;
@@ -452,6 +523,39 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
     // plain host lists (hosts files)
     if (IsWeb(url) && shell_->AdBlockEnabledFor(top) && shell_->SiteMode(top, "adblock") != "off" && ShouldBlock(url, top)) { shell_->CountBlocked(b, url); return RV_CANCEL; }
     return RV_CONTINUE;
+  }
+
+  CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> req) override {
+    Shell::Tab* t = shell_->ByBrowser(b);
+    if (!t || !t->internal.empty() || req->GetResourceType() == RT_MAIN_FRAME) return nullptr;
+    const std::string top = HostOf(t->url);
+    if (!YoutubeShieldActive(b, top)) return nullptr;
+    const std::string url = req->GetURL();
+    std::string mime, body;
+    if (sps::yt::IsYoutubeAdStubUrl(url, &mime, &body)) {
+      shell_->CountBlocked(b, url);
+      CefResponse::HeaderMap headers;
+      headers.emplace("Cache-Control", "no-store");
+      headers.emplace("Content-Length", std::to_string(body.size()));
+      CefRefPtr<CefStreamReader> stream = CefStreamReader::CreateForData(const_cast<char*>(body.data()), body.size());
+      return new CefStreamResourceHandler(200, "OK", mime, headers, stream);
+    }
+    return nullptr;
+  }
+
+  CefRefPtr<CefResponseFilter> GetResourceResponseFilter(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> req, CefRefPtr<CefResponse> resp) override {
+    Shell::Tab* t = shell_->ByBrowser(b);
+    if (!t || !t->internal.empty() || req->GetResourceType() == RT_MAIN_FRAME) return nullptr;
+    const std::string top = HostOf(t->url);
+    if (!YoutubeShieldActive(b, top)) return nullptr;
+    // Only filter JSON API responses so binary, media, script, or HTML streams never buffer or lag.
+    if (resp) {
+      const std::string mime = sps::yt::Lower(resp->GetMimeType().ToString());
+      if (!mime.empty() && mime.find("json") == std::string::npos) return nullptr;
+    }
+    const std::string url = req->GetURL();
+    if (sps::yt::IsYoutubeAdApiUrl(url)) return new YoutubeJsonResponseFilter();
+    return nullptr;
   }
 
   bool OnResourceResponse(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> req, CefRefPtr<CefResponse> resp) override {
@@ -1661,11 +1765,14 @@ void Shell::StartPickerThen(std::function<void(const std::string&)> go) {
   g_keep.push_back(s);
   s->Create();
 }
-std::string Shell::ProfileName() {
-  if (profile_set_) return profile_.empty() ? "Default" : profile_;
+std::string Shell::LastProfileName() {
   Store& gs = GlobalStore();
   std::string p = gs.Dict("settings")->HasKey("profile") ? gs.Dict("settings")->GetString("profile").ToString() : std::string();
   return p.empty() ? "Default" : p;
+}
+std::string Shell::ProfileName() {
+  if (profile_set_) return profile_.empty() ? "Default" : profile_;
+  return LastProfileName();
 }
 std::vector<std::string> Shell::OpenProfiles() {
   std::vector<std::string> out;
@@ -1679,16 +1786,40 @@ bool Shell::FocusProfileWindow(const std::string& name) {
   for (Shell* x : g_shells) if (!x->picker_ && !x->app_mode_ && x->window_ && x->ProfileName() == name) { x->window_->Show(); x->window_->Activate(); return true; }
   return false;
 }
-void Shell::OpenProfileWindow(const std::string& n, bool force_new) {
+void Shell::OpenProfileWindow(const std::string& n, bool force_new, const std::string& start_url) {
   for (Shell* x : g_shells) if (!x->picker_ && !x->profile_set_) x->SetProfile(x->ProfileName());
   Store& gs = GlobalStore();
   gs.Dict("settings")->SetString("profile", n == "Default" ? "" : n);
   gs.Save();
-  if (!force_new && FocusProfileWindow(n)) return;
-  CefRefPtr<Shell> s = new Shell(std::string(), app_version_, exe_dir_, data_dir_, 0, StoreForProfile(n));
+  if (!force_new) {
+    for (Shell* x : g_shells) if (!x->picker_ && !x->app_mode_ && x->window_ && x->ProfileName() == n) {
+      if (!start_url.empty()) x->OpenTab(start_url, true, false);
+      x->window_->Show();
+      x->window_->Activate();
+      return;
+    }
+  }
+  CefRefPtr<Shell> s = new Shell(start_url, app_version_, exe_dir_, data_dir_, 0, StoreForProfile(n));
   s->SetProfile(n);
   g_keep.push_back(s);
   s->Create();
+}
+void Shell::OpenFromOsInLastProfile(const std::string& target) {
+  const std::string last = LastProfileName();
+  // Prefer an already-open window of the last opened profile.
+  for (Shell* x : g_shells) {
+    if (!x->picker_ && !x->app_mode_ && x->window_ && x->ProfileName() == last) {
+      x->OpenFromOs(target);
+      return;
+    }
+  }
+  // If that profile's window is closed, open the file/link directly in that last profile.
+  const std::string url = target.empty() ? std::string() : NormalizeOsTarget(target);
+  if (!target.empty() && url.empty()) {
+    OpenFromOs(target);
+    return;
+  }
+  OpenProfileWindow(last, true, url);
 }
 bool Shell::HasMultipleProfiles() {
   CefRefPtr<CefValue> pv = GlobalStore().Get("profiles");

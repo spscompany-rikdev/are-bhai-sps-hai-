@@ -15,6 +15,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "pages.h"
 #include "platform.h"
+#include "yt_json_filter.h"
 
 namespace sps {
 
@@ -161,6 +162,12 @@ void App::OnContextInitialized() {
   const std::string app_url = NormalizeOsTarget(cl->GetSwitchValue("app-url").ToString());
   shell_ = new Shell(!app_url.empty() ? app_url : (targets.empty() ? std::string() : targets[0]), version_, platform::ExeDir(), data_dir_, cdp_port_);
   if (!app_url.empty()) { shell_->SetAppMode(cl->GetSwitchValue("app-name").ToString(), false); targets.clear(); }
+  if (app_url.empty() && !targets.empty()) {
+    // Opened as default browser for a file or link: always use the last opened profile.
+    const std::string last = shell_->LastProfileName();
+    shell_ = new Shell(targets[0], version_, platform::ExeDir(), data_dir_, cdp_port_, shell_->StoreForProfile(last));
+    shell_->SetProfile(last);
+  }
   if (app_url.empty() && targets.empty() && shell_->PreparePicker()) {   // several profiles: a small picker window first, like Chrome
     CefRefPtr<Shell> main = shell_;
     shell_->StartPickerThen([main](const std::string& p) { main->SetProfile(p); main->Create(); });
@@ -168,7 +175,7 @@ void App::OnContextInitialized() {
   }
   shell_->Create();
   for (size_t i = 1; i < targets.size(); ++i)
-    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, std::string t) { s->OpenFromOs(t); }, shell_, targets[i]), 600);
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<Shell> s, std::string t) { s->OpenFromOsInLastProfile(t); }, shell_, targets[i]), 600);
 }
 
 // A second start ("Open with", a link clicked in another program) while SPS Browser runs: CEF hands the command line to the first process.
@@ -180,8 +187,8 @@ bool App::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> cl, const CefStr
   const std::string app_url = NormalizeOsTarget(cl->GetSwitchValue("app-url").ToString());
   if (!app_url.empty()) { shell_->NewAppWindow(app_url, cl->GetSwitchValue("app-name").ToString(), false); return true; }
   const std::string sw = cl->GetSwitchValue("url").ToString();
-  if (!sw.empty()) { shell_->OpenFromOs(sw); any = true; }
-  for (const CefString& a : args) { shell_->OpenFromOs(a.ToString()); any = true; }
+  if (!sw.empty()) { shell_->OpenFromOsInLastProfile(sw); any = true; }
+  for (const CefString& a : args) { shell_->OpenFromOsInLastProfile(a.ToString()); any = true; }
   if (!any) {
     // plain second start: with several profiles show the profile picker window (like Chrome); otherwise bring the window forward
     if (shell_->HasMultipleProfiles() || shell_->ProfilesLeftToOpen()) shell_->OpenProfilePicker();
@@ -307,6 +314,25 @@ void App::OnContextCreated(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRe
       const size_t at = src.rfind(ph);
       if (at != std::string::npos) src.replace(at, ph.size(), it->second);
       f->ExecuteJavaScript(src, "sps://guard.js", 0);
+    }
+    // Early YouTube anti-adblock shield: runs BEFORE YouTube's inline ytInitialPlayerResponse and base.js execute
+    // (also covers youtube.com/embed and youtube-nocookie.com iframes).
+    if ((u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0) && sps::yt::IsYoutubeHost(sps::yt::HostOfUrl(u))) {
+      bool yt_on = true;
+      if (it != guard_cfg_.end()) {
+        const std::string& cfg = it->second;
+        if (cfg.find("\"youtube_shield\":false") != std::string::npos || cfg.find("\"adblock\":false") != std::string::npos) yt_on = false;
+      }
+      if (yt_on) {
+        if (!yt_shield_loaded_) {
+          std::ifstream yf(platform::ExeDir() + "/ui/assets/yt_shield.js", std::ios::binary);
+          std::stringstream ys;
+          ys << yf.rdbuf();
+          yt_shield_src_ = ys.str();
+          yt_shield_loaded_ = true;
+        }
+        if (!yt_shield_src_.empty()) f->ExecuteJavaScript(yt_shield_src_, "sps://yt_shield.js", 0);
+      }
     }
   }
 }

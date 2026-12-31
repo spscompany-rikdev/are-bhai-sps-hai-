@@ -681,6 +681,14 @@ bool Shell::HandleExtrasCommand(const std::string& cmd, CefRefPtr<CefDictionaryV
     CefRefPtr<CefListValue> l = ListOf(gs.Get("profiles")), keep = CefListValue::Create();
     for (size_t i = 0; i < l->GetSize(); ++i) if (l->GetType(i) == VTYPE_STRING && l->GetString(i).ToString() != name) keep->SetString(keep->GetSize(), l->GetString(i));
     gs.Set("profiles", ListVal(keep));
+    CefRefPtr<CefValue> ev = gs.Get("profile_emails");
+    if (ev && ev->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> ed = ev->GetDictionary()->Copy();
+      ed->Remove(name);
+      CefRefPtr<CefValue> nev = CefValue::Create();
+      nev->SetDictionary(ed);
+      gs.Set("profile_emails", nev);
+    }
     gs.Save();
     auto open = Shell::OpenProfiles();
     if (std::find(open.begin(), open.end(), name) == open.end()) GlobalProfileStores().erase(name);

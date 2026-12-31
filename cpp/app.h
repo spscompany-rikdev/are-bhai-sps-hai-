@@ -31,6 +31,8 @@ class App : public CefApp, public CefBrowserProcessHandler, public CefRenderProc
   std::map<int, std::string> guard_cfg_;   // renderer side: browser id -> JSON settings for guard.js
   std::string guard_src_;                  // guard.js text (read once)
   bool guard_loaded_ = false;
+  std::string yt_shield_src_;              // yt_shield.js text (read once, injected at document-start before YouTube base.js)
+  bool yt_shield_loaded_ = false;
   IMPLEMENT_REFCOUNTING(App);
 };
 

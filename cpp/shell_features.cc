@@ -196,6 +196,8 @@ void Shell::RefreshLists(bool force) {
       {"filters-ublock", "filters", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt"},
       {"filters-ublock-privacy", "filters", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt"},
       {"filters-ublock-unbreak", "filters", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt"},
+      {"filters-ublock-quick-fixes", "filters", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt"},
+      {"filters-ublock-badware", "filters", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt"},
       {"filters-annoyances-cookies", "filters", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"}};
   const int kListCount = static_cast<int>(sizeof(lists) / sizeof(lists[0]));
   std::error_code ec;
@@ -207,7 +209,7 @@ void Shell::RefreshLists(bool force) {
   CefRefPtr<CefValue> ts = store_.Get("lists_ts");
   const double last = ts && ts->GetType() == VTYPE_DOUBLE ? ts->GetDouble() : 0.0;
   const double now = static_cast<double>(NowMs()) / 1000.0;
-  if (!force && (!Setting("filter_auto_update", true) || now - last < 3 * 24 * 3600)) return;   // automatic refresh every 3 days unless switched off
+  if (!force && (!Setting("filter_auto_update", true) || now - last < 12 * 3600)) return;   // automatic refresh every 12 hours so YouTube quick-fixes stay fresh
   if (lists_loading_) return;
   lists_loading_ = true;
   auto pending = std::make_shared<int>(kListCount);
@@ -1170,22 +1172,96 @@ bool Shell::HandleFeatureCommand(const std::string& cmd, CefRefPtr<CefDictionary
     CefRefPtr<CefValue> v = gs.Get("profiles");
     std::string o = "[\"Default\"";
     if (v && v->GetType() == VTYPE_LIST) for (size_t i = 0; i < v->GetList()->GetSize(); ++i) o += "," + JsonEscape(v->GetList()->GetString(i));
+    std::string em = "{";
+    CefRefPtr<CefValue> ev = gs.Get("profile_emails");
+    if (ev && ev->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> ed = ev->GetDictionary();
+      CefDictionaryValue::KeyList keys;
+      ed->GetKeys(keys);
+      bool first = true;
+      for (const auto& k : keys) {
+        if (ed->GetType(k) == VTYPE_STRING) {
+          em += (first ? "" : ",") + JsonEscape(k.ToString()) + ":" + JsonEscape(ed->GetString(k).ToString());
+          first = false;
+        }
+      }
+    }
+    em += "}";
     auto OpenList = []() { std::string r = "["; bool f = true; for (const std::string& n : Shell::OpenProfiles()) { r += (f ? "" : ",") + JsonEscape(n); f = false; } return r + "]"; };
-    return ok("{\"profiles\":" + o + "],\"active\":" + JsonEscape(ProfileName()) + ",\"open\":" + OpenList() + ",\"picker\":" + (picker_ ? "true" : "false") + "}");
+    return ok("{\"profiles\":" + o + "],\"emails\":" + em + ",\"active\":" + JsonEscape(ProfileName()) + ",\"open\":" + OpenList() + ",\"picker\":" + (picker_ ? "true" : "false") + "}");
   }
   if (cmd == "profileCreate") {
-    const std::string n = Str(m, "name");
-    if (!SafeProfile(n) || n == "Default") return fail(400, "use letters, numbers, space, - or _ (max 24)");
+    std::string n = Str(m, "name");
+    const std::string email = Str(m, "email");
+    const bool sign_in = m->GetType("signIn") == VTYPE_BOOL && m->GetBool("signIn");
+    if (!email.empty()) {
+      const size_t at = email.find('@');
+      const size_t dot = at == std::string::npos ? std::string::npos : email.find('.', at + 1);
+      bool bad_ch = false;
+      for (unsigned char c : email) if (c <= 0x20 || c >= 0x7f) bad_ch = true;
+      if (email.size() > 120 || at == std::string::npos || at == 0 || dot == std::string::npos || dot + 1 >= email.size() || bad_ch) {
+        return fail(400, "invalid email address");
+      }
+    }
     Store& gs = GlobalStore();
     CefRefPtr<CefValue> v = gs.Get("profiles");
     CefRefPtr<CefListValue> l = v && v->GetType() == VTYPE_LIST ? v->GetList()->Copy() : CefListValue::Create();
+    if (n.empty() && !email.empty()) {
+      // Auto-derive a clean profile name from the email prefix (e.g. alice.smith@gmail.com -> alice_smith).
+      std::string base = email.substr(0, email.find('@'));
+      for (char& c : base) {
+        const unsigned char uc = static_cast<unsigned char>(c);
+        if (!std::isalnum(uc) && c != '-' && c != '_' && c != ' ') c = '_';
+      }
+      if (base.size() > 20) base.resize(20);
+      if (base.empty() || base == "Default") base = "Google";
+      std::string cand = base;
+      int suffix = 2;
+      auto exists = [&](const std::string& x) {
+        if (x == "Default") return true;
+        for (size_t i = 0; i < l->GetSize(); ++i) if (l->GetString(i) == x) return true;
+        return false;
+      };
+      while (exists(cand) && suffix < 100) cand = base.substr(0, 20) + " " + std::to_string(suffix++);
+      n = cand;
+    } else if (n.empty() && sign_in) {
+      n = "Google";
+      int suffix = 2;
+      auto exists = [&](const std::string& x) {
+        for (size_t i = 0; i < l->GetSize(); ++i) if (l->GetString(i) == x) return true;
+        return false;
+      };
+      std::string cand = n;
+      while (exists(cand) && suffix < 100) cand = "Google " + std::to_string(suffix++);
+      n = cand;
+    }
+    if (!SafeProfile(n) || n == "Default") return fail(400, "use letters, numbers, space, - or _ (max 24)");
     for (size_t i = 0; i < l->GetSize(); ++i) if (l->GetString(i) == n) return fail(409, "exists");
     l->SetString(l->GetSize(), n);
     CefRefPtr<CefValue> nv = CefValue::Create();
     nv->SetList(l);
     gs.Set("profiles", nv);
+    if (!email.empty()) {
+      CefRefPtr<CefValue> ev = gs.Get("profile_emails");
+      CefRefPtr<CefDictionaryValue> ed = ev && ev->GetType() == VTYPE_DICTIONARY ? ev->GetDictionary()->Copy() : CefDictionaryValue::Create();
+      ed->SetString(n, email);
+      CefRefPtr<CefValue> nev = CefValue::Create();
+      nev->SetDictionary(ed);
+      gs.Set("profile_emails", nev);
+    }
     gs.Save();
-    return ok();
+    if (sign_in) {
+      std::string login_url = "https://accounts.google.com/ServiceLogin";
+      if (!email.empty()) {
+        login_url += "?Email=" + CefURIEncode(email, true).ToString();
+      }
+      if (picker_) {
+        gs.Dict("settings")->SetString("profile", n);
+        gs.Save();
+      }
+      OpenProfileWindow(n, false, login_url);
+    }
+    return ok("{\"ok\":true,\"name\":" + JsonEscape(n) + ",\"email\":" + JsonEscape(email) + "}");
   }
   if (cmd == "winCtl") return ok(WindowCtl(Str(m, "op")));
   if (cmd == "openProfilePicker") { OpenProfilePicker(); return ok(); }
