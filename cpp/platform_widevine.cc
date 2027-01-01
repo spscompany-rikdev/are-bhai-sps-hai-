@@ -103,4 +103,16 @@ std::string FindWidevineCdm(std::string* version) {
   }
   return "";
 }
+
+std::string FindWidevineCdmDir(std::string* version) {
+  const std::string lib = FindWidevineCdm(version);
+  if (lib.empty()) return "";
+  std::error_code ec;
+  fs::path lp(lib);
+  if (lp.parent_path().parent_path().filename() == "_platform_specific") {
+    const fs::path dir = lp.parent_path().parent_path().parent_path();
+    if (fs::is_regular_file(dir / "manifest.json", ec)) return dir.string();
+  }
+  return "";
+}
 }  // namespace sps::platform

@@ -55,6 +55,8 @@ bool CreateAppShortcut(const std::string& name, const std::string& url, std::str
 void RemoveAppShortcut(const std::string& name, const std::string& url);
 // Widevine CDM of an installed Chrome / Edge / Brave (path of the library, version in *version); "" when none is installed.
 std::string FindWidevineCdm(std::string* version);
+// Root directory containing manifest.json + _platform_specific/<plat>/<lib> for CefRegisterWidevineCdm; "" when none is found.
+std::string FindWidevineCdmDir(std::string* version = nullptr);
 // Starts a program and does not wait for it (the silent installer of an update).  false when it could not be started.
 bool StartDetached(const std::vector<std::string>& argv);
 std::string SelfExePath();                                           // full path of the running program

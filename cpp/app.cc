@@ -59,11 +59,14 @@ void App::OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr
   cl->AppendSwitch("disable-client-side-phishing-detection");
   cl->AppendSwitch("disable-default-apps");
   cl->AppendSwitch("metrics-recording-only");
+  cl->AppendSwitch("disable-field-trial-config");
+  cl->AppendSwitch("disable-speech-api");
+  cl->AppendSwitchWithValue("safebrowsing-disable-auto-update", "1");
   std::ifstream f(data_dir_ + "/store.json", std::ios::binary);
   std::stringstream ss;
   ss << f.rdbuf();
   const std::string st = ss.str();
-  std::string enable = "EncryptedClientHello,HttpsUpgrades", disable = "AutofillServerCommunication,OptimizationHints,MediaRouter";
+  std::string enable = "EncryptedClientHello,HttpsUpgrades", disable = "AutofillServerCommunication,OptimizationHints,MediaRouter,InterestFeedContentSuggestions,Translate,LensOverlay,PrivacySandboxAdsAPIsOverride,OptimizationGuideModelDownloading";
   auto add = [](std::string& list, const char* feature) { list += (list.empty() ? "" : ","); list += feature; };
   if (StoreBool(st, "safe_graphics", false)) {   // software drawing: no GPU (driver problems, black windows)
     for (const char* sw : {"disable-gpu", "disable-gpu-compositing", "disable-gpu-rasterization", "disable-accelerated-video-decode", "disable-accelerated-2d-canvas", "disable-gpu-memory-buffer-video-frames"}) cl->AppendSwitch(sw);
@@ -100,6 +103,8 @@ void App::OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr
     if (!wv.empty()) {
       cl->AppendSwitchWithValue("widevine-cdm-path", wv);
       if (!wv_version.empty()) cl->AppendSwitchWithValue("widevine-cdm-version", wv_version);
+      cl->AppendSwitch("enable-widevine-cdm");
+      add(enable, "EncryptedMedia");
     }
   }
   if (StoreBool(st, "threat_jitless", false)) cl->AppendSwitchWithValue("js-flags", "--jitless");   // set by the threat watch while an attack on the script engine is active
@@ -387,3 +392,14 @@ int CdpPortFromStore(const std::string& data_dir) {
   return RandomPort();
 }
 }  // namespace sps
+
+void App::OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) {
+  // Register sps:// as a standard, local, secure scheme so internal UI pages resolve cleanly.
+  registrar->AddCustomScheme(
+      "sps",
+      CEF_SCHEME_OPTION_STANDARD |
+      CEF_SCHEME_OPTION_LOCAL |
+      CEF_SCHEME_OPTION_SECURE |
+      CEF_SCHEME_OPTION_CORS_ENABLED |
+      CEF_SCHEME_OPTION_FETCH_ENABLED);
+}

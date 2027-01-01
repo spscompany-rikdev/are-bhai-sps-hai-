@@ -1,0 +1,7 @@
+# SPS Browser v89 Changes
+
+- **Free-Tier GitHub Actions (`.github/workflows/build.yml`):** Downloads and caches a prebuilt Windows x64 CEF binary distribution (with `CEF_PREBUILT_URL` variable override for codec-enabled `proprietary_codecs=true` / `ffmpeg_branding=Chrome` builds) and caps Rust/CMake jobs to 2 (`CARGO_BUILD_JOBS=2`, `--parallel 2`). Never compiles Chromium from source.
+- **Chrome Runtime Style for Tabs (`cpp/shell.cc`):** `UiViewDel::GetBrowserRuntimeStyle()` now returns `CEF_RUNTIME_STYLE_CHROME` for web/tab/extension views while keeping the outer frameless custom HTML UI shell in `CEF_RUNTIME_STYLE_ALLOY`. `PopupWinDel` defaults to `CEF_RUNTIME_STYLE_CHROME` for extension popups and `target="_blank"` windows.
+- **Zero-Cost Widevine L3 + WebView2 VMP Helper (`cpp/platform.h`, `cpp/platform_widevine.cc`, `cpp/drm_fallback.h`):** Added `FindWidevineCdmDir()` for `CefRegisterWidevineCdm`, passed `--enable-widevine-cdm`, and added `sps::drm::NeedsVmpFallback()` helper for strict VMP streaming sites.
+- **Hardened Zero Telemetry (`cpp/app.cc`):** Added `--disable-field-trial-config`, `--disable-speech-api`, `--safebrowsing-disable-auto-update=1`, and extended `--disable-features`.
+- **Custom `sps://` Scheme & `chrome://` Interception (`cpp/app.h`, `cpp/app.cc`, `cpp/shell.cc`):** Registered `sps` via `OnRegisterCustomSchemes` and intercepted `chrome://settings`, `chrome://history`, `chrome://downloads`, `chrome://bookmarks`, `chrome://newtab`, `chrome://flags`, and `chrome://version` in `OnBeforeBrowse`.

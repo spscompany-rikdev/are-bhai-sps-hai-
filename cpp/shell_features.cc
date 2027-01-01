@@ -424,7 +424,7 @@ bool Shell::OnPermission(CefRefPtr<CefBrowser> b, const std::string& origin, uin
   const std::string label = PermLabels(mask, media);
   // SPS Browser's own pages (toolbar, menu, new tab) live under file:// and use the clipboard (copy link, paste): never ask about those.
   // A normal tab that opens some local .html file is still asked.
-  const bool sps_internal_file = origin.rfind("file://", 0) == 0 && (!t || !t->internal.empty());
+  const bool sps_internal_file = IsTrusted(b) || (origin.rfind("file://", 0) == 0 && (!t || !t->internal.empty()));
   if (sps_internal_file && ((!media && label == "clipboard") || label == "microphone")) { decide(true); return true; }
   CefRefPtr<CefDictionaryValue> site = store_.Dict("perms")->HasKey(origin) ? store_.Dict("perms")->GetDictionary(origin) : nullptr;
   if (site && site->HasKey(label)) { decide(site->GetBool(label)); return true; }

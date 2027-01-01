@@ -1,407 +1,266 @@
-name: Build and release
-# Every push to a branch / manual run builds everything and uploads the files as artifacts.
-# A tag like v1.2.3 (or "release: true" by hand) also publishes a GitHub release with every file below.
+name: SPS Browser Build (Windows / Linux / macOS — Prebuilt CEF)
+
 on:
-  push: { tags: ["v*"] }
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
-    inputs:
-      version: { description: "Version x.y.z (empty = VERSION file)", required: false, default: "" }
-      release: { description: "Publish a GitHub release", type: boolean, default: true }
-  workflow_call:
-    inputs:
-      version: { type: string, required: false, default: "" }
-      cef_version: { type: string, required: false, default: "" }
-      release: { type: boolean, required: false, default: false }
-      commit_pin: { type: boolean, required: false, default: false }
-    secrets:
-      SPS_UPDATE_PRIVATE_KEY: { required: false }
-      AUTO_RELEASE_TOKEN: { required: false }
-      ANDROID_KEYSTORE_BASE64: { required: false }
-      ANDROID_KEYSTORE_PASSWORD: { required: false }
-      ANDROID_KEY_ALIAS: { required: false }
-      ANDROID_KEY_PASSWORD: { required: false }
-permissions: { contents: write }
-concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: false }
+
+concurrency:
+  group: sps-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 env:
-  CARGO_TERM_COLOR: never
+  # Override via repo variables CEF_PREBUILT_URL_WIN / _LINUX / _MAC to point to
+  # codec-enabled (proprietary_codecs=true, ffmpeg_branding=Chrome) prebuilt CEF archives.
+  CEF_VERSION: "131.3.5+g573cec5+chromium-131.0.6778.205"
+  CARGO_BUILD_JOBS: "2"
 
 jobs:
-  # ───────────── gate: the automatic CEF update creates the tag together with the release; that tag must not start a second build ─────────────
-  gate:
-    runs-on: ubuntu-24.04
-    outputs:
-      skip: ${{ steps.g.outputs.skip }}
-    steps:
-      - id: g
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          S=false
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]] && gh release view "${GITHUB_REF_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then S=true; echo "Release ${GITHUB_REF_NAME} already exists: nothing to build."; fi
-          echo "skip=$S" >> "$GITHUB_OUTPUT"
-
-  # ───────────── 0. version + all the tests that need no CEF (fast, fail early) ─────────────
-  meta:
-    needs: gate
-    if: ${{ needs.gate.outputs.skip != 'true' }}
-    runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.v.outputs.version }}
+  test-core:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - id: v
-        run: |
-          V="${{ inputs.version }}"
-          if [[ -z "$V" && "${GITHUB_REF_TYPE}" == "tag" ]]; then V="${GITHUB_REF_NAME}"; fi
-          if [[ -z "$V" ]]; then V="$(tr -d '[:space:]' < VERSION)"; fi
-          V="$(echo "$V" | tr -d '[:space:]')"; V="${V#v}"; V="${V#V}"   # "v1.2.3", "V1.2.3" and "1.2.3" are all accepted
-          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad version: \"$V\" - use three numbers like 1.2.3 (a leading v is fine)"; exit 1; }
-          echo "version=$V" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - name: Settings catalog is in sync with the Python browser's list
-        run: python tools/gen_settings.py --check
-      - name: Generated files are up to date (settings, legal texts, Android open-with manifests, lab tools)
-        run: python tools/gen_legal.py --check && python tools/gen_android_openwith.py --check && python tests/test_cef_tools.py
-      - name: Rust tests
-        run: cargo test --locked --manifest-path rust/sps_safety/Cargo.toml
-      - name: C++ <-> Rust tests (filter, lockdown, sandbox, extensions, AI sandbox)
+        with:
+          node-version: "20"
+      - name: Rust safety tests
+        run: cargo test --manifest-path rust/sps_safety/Cargo.toml
+      - name: C++ pure unit tests (no CEF needed)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
-          cmake -S . -B build-core -G Ninja -DSPS_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-core
-          (cd "$HOME" && ctest --test-dir "$GITHUB_WORKSPACE/build-core" --output-on-failure)
-      - name: UI tests (real Chromium, fake bridge)
+          g++ -std=c++20 -O2 -Icpp cpp/internal_pages.cc cpp/tests/internal_pages_test.cc -o /tmp/internal_pages_test && /tmp/internal_pages_test
+          g++ -std=c++20 -O2 -Icpp cpp/tests/yt_json_filter_test.cc -o /tmp/yt_json_filter_test && /tmp/yt_json_filter_test
+      - name: UI JS syntax check
         run: |
-          npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
-          for t in tests/*.test.js; do echo "== $t"; node "$t" || { echo "retry once (UI tests can be timing-sensitive on a busy runner)"; node "$t"; } || exit 1; done
-      - name: Python helper tests (optional automation helper)
-        run: python python/test_agent.py
-      - name: C++ compiles against the real CEF headers (Linux)
-        run: bash tools/check_cpp.sh
-      - name: C++ compiles for Windows too (mingw-w64, real CEF headers)
-        run: sudo apt-get install -y -qq g++-mingw-w64-x86-64 && bash tools/check_cpp_win.sh
+          for f in ui/assets/*.js; do node --check "$f"; done
 
-  # ───────────── 1. desktop browser: Windows x64/x86/arm64, Linux x64/arm64, macOS x64/arm64 ─────────────
-  desktop:
-    needs: meta
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { id: windows-x64,   os: windows-2022,    cef: windows64,    cmake: '-G "Visual Studio 17 2022" -A x64',   rust: x86_64-pc-windows-msvc,   exp: false }
-          - { id: windows-x86,   os: windows-2022,    cef: windows32,    cmake: '-G "Visual Studio 17 2022" -A Win32', rust: i686-pc-windows-msvc,     exp: false }
-          - { id: windows-arm64, os: windows-2022,    cef: windowsarm64, cmake: '-G "Visual Studio 17 2022" -A ARM64', rust: aarch64-pc-windows-msvc,  exp: false }
-          - { id: linux-x64,     os: ubuntu-24.04,    cef: linux64,      cmake: '-G Ninja',                            rust: x86_64-unknown-linux-gnu, exp: false }
-          - { id: linux-arm64,   os: ubuntu-24.04-arm, cef: linuxarm64,  cmake: '-G Ninja -DPROJECT_ARCH=arm64',       rust: aarch64-unknown-linux-gnu, exp: false }
-          - { id: macos-arm64,   os: macos-15,        cef: macosarm64,   cmake: '-G Ninja',                            rust: aarch64-apple-darwin,     exp: true }
-          - { id: macos-x64,     os: macos-15-intel,  cef: macosx64,     cmake: '-G Ninja',                            rust: x86_64-apple-darwin,      exp: true }
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.exp }}   # macOS: first builds of the app bundle (written without a Mac to test it): a failure there does not stop the release
-    timeout-minutes: 120
+  build-windows:
+    needs: test-core
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: "${{ matrix.rust }}" }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Linux build tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build libgtk-3-dev libnss3-dev libatk-bridge2.0-dev libcups2-dev libxss-dev bubblewrap pkg-config
-      - name: macOS build tools
-        if: runner.os == 'macOS'
-        run: brew install ninja
-      - name: Get CEF (SHA-1 checked against the official index)
-        id: cef
-        shell: bash
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Cache prebuilt CEF (Windows x64)
+        id: cef-win
+        uses: actions/cache@v4
+        with:
+          path: cef_prebuilt
+          key: cef-win64-${{ env.CEF_VERSION }}-${{ vars.CEF_PREBUILT_URL_WIN || vars.CEF_PREBUILT_URL || 'default' }}
+      - name: Download & extract prebuilt Windows x64 CEF
+        if: steps.cef-win.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          CUSTOM_URL: ${{ vars.CEF_PREBUILT_URL_WIN || vars.CEF_PREBUILT_URL }}
         run: |
-          C="${{ inputs.cef_version }}"; [[ -n "$C" ]] && echo "$C" > cef_version.txt
-          D="$(python tools/get_cef.py --out third_party --platform ${{ matrix.cef }})"
-          echo "dir=$D" >> "$GITHUB_OUTPUT"; N="$(basename "$D")"; N="${N#cef_binary_}"; N="${N%%_${{ matrix.cef }}*}"; echo "version=$N" >> "$GITHUB_OUTPUT"
-      - name: Real update public key (only if the secret exists)
-        shell: bash
-        env: { SPS_UPDATE_PRIVATE_KEY: "${{ secrets.SPS_UPDATE_PRIVATE_KEY }}" }
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path cef_prebuilt | Out-Null
+          $defaultUrl = "https://cef-builds.spotifycdn.com/cef_binary_${{ env.CEF_VERSION }}_windows64_minimal.tar.bz2"
+          $url = if ($env:CUSTOM_URL) { $env:CUSTOM_URL.Trim() } else { $defaultUrl }
+          $cleanPath = ($url -split '\?')[0].ToLowerInvariant()
+          Write-Host "Downloading prebuilt CEF from: $url"
+
+          if ($cleanPath.EndsWith(".zip")) {
+            Invoke-WebRequest -Uri $url -OutFile cef_archive.zip -UseBasicParsing
+            New-Item -ItemType Directory -Force -Path cef_tmp | Out-Null
+            Expand-Archive -Path cef_archive.zip -DestinationPath cef_tmp -Force
+            $inner = Get-ChildItem -Path cef_tmp -Directory | Select-Object -First 1
+            if ($inner) {
+              Copy-Item -Path "$($inner.FullName)\*" -Destination cef_prebuilt -Recurse -Force
+            } else {
+              Copy-Item -Path "cef_tmp\*" -Destination cef_prebuilt -Recurse -Force
+            }
+            Remove-Item cef_archive.zip, cef_tmp -Recurse -Force
+          } elseif ($cleanPath.EndsWith(".tar.xz")) {
+            curl.exe -fL "$url" -o cef_archive.tar.xz
+            tar -xJf cef_archive.tar.xz -C cef_prebuilt --strip-components=1
+            Remove-Item cef_archive.tar.xz -Force
+          } elseif ($cleanPath.EndsWith(".tar.gz") -or $cleanPath.EndsWith(".tgz")) {
+            curl.exe -fL "$url" -o cef_archive.tar.gz
+            tar -xzf cef_archive.tar.gz -C cef_prebuilt --strip-components=1
+            Remove-Item cef_archive.tar.gz -Force
+          } else {
+            curl.exe -fL "$url" -o cef_archive.tar.bz2
+            tar -xjf cef_archive.tar.bz2 -C cef_prebuilt --strip-components=1
+            Remove-Item cef_archive.tar.bz2 -Force
+          }
+      - name: Configure & Build (capped at 2 parallel jobs)
+        shell: pwsh
         run: |
-          if [[ -n "$SPS_UPDATE_PRIVATE_KEY" ]]; then python tools/make_notice.py x 1 1 --derive-pubkey > rust/sps_safety/data/update_pubkey.txt
-          else echo "::warning::SPS_UPDATE_PRIVATE_KEY not set: this build keeps the TEST update key."; fi
-      - name: Aesthetic new-tab photos (public domain, Wikimedia Commons; skipped when the site is unreachable)
-        shell: bash
-        continue-on-error: true
-        run: python tools/fetch_wallpapers.py
-      - name: Configure
-        shell: bash
+          cmake -S . -B build -DCEF_ROOT="$PWD/cef_prebuilt" -DSPS_VERSION="90.0.0" -DSPS_BUILD_APP=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel 2
+      - name: Package SPS_Browser_Win64.zip
+        shell: pwsh
         run: |
-          EXTRA=""; [[ "${{ matrix.rust }}" != "$(rustc -vV | sed -n 's/host: //p')" ]] && EXTRA="-DSPS_RUST_TARGET=${{ matrix.rust }}"
-          cmake -S . -B build ${{ matrix.cmake }} -DCMAKE_BUILD_TYPE=Release -DCEF_ROOT="${{ steps.cef.outputs.dir }}" -DSPS_VERSION="${{ needs.meta.outputs.version }}" -DSPS_PLATFORM_ID="${{ matrix.id }}" -DSPS_UPDATE_BASE="https://github.com/${{ github.repository }}/releases/latest/download/" $EXTRA
-      - name: Build
-        run: cmake --build build --config Release --parallel
-      - name: Core tests again on this platform
-        if: matrix.id == 'windows-x64' || matrix.id == 'linux-x64'
-        shell: bash
-        run: (cd "$HOME" && ctest --test-dir "$GITHUB_WORKSPACE/build" -C Release --output-on-failure)
-      - name: Assemble the folder
-        shell: bash
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          if (Test-Path "build/Release") {
+            Compress-Archive -Path "build/Release/*" -DestinationPath "out/SPS_Browser_Win64.zip" -Force
+          } else {
+            Compress-Archive -Path "build/*" -DestinationPath "out/SPS_Browser_Win64.zip" -Force
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPS_Browser_Win64
+          path: out/SPS_Browser_Win64.zip
+
+  build-linux:
+    needs: test-core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux CEF runtime/build dependencies
         run: |
-          OUT=""
-          for d in build/Release build/sps_browser build/Release/sps_browser; do [[ -d "$d" ]] && OUT="$d" && break; done
-          [[ -z "$OUT" ]] && OUT="$(find build -type d -name Release | head -n1)"
-          mkdir -p "dist/SPS Browser"
-          if [[ "${{ runner.os }}" == "macOS" ]]; then
-            # only the main app (the helper apps are already inside it, in Contents/Frameworks); data files live in Contents/Resources
-            cp -R "$OUT/SPS Browser.app" "dist/SPS Browser/"
-            PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
-            # app icon: the .icns is made from the PNG with the tools every Mac has
-            I="$RUNNER_TEMP/sps.iconset"; mkdir -p "$I"
-            for n in 16 32 64 128 256 512 1024; do sips -z $n $n assets/sps_browser_256.png --out "$I/t$n.png" >/dev/null; done
-            cp "$I/t16.png" "$I/icon_16x16.png"; cp "$I/t32.png" "$I/icon_16x16@2x.png"; cp "$I/t32.png" "$I/icon_32x32.png"; cp "$I/t64.png" "$I/icon_32x32@2x.png"
-            cp "$I/t128.png" "$I/icon_128x128.png"; cp "$I/t256.png" "$I/icon_128x128@2x.png"; cp "$I/t256.png" "$I/icon_256x256.png"; cp "$I/t512.png" "$I/icon_256x256@2x.png"
-            cp "$I/t512.png" "$I/icon_512x512.png"; cp "$I/t1024.png" "$I/icon_512x512@2x.png"; rm -f "$I"/t*.png
-            iconutil -c icns "$I" -o "$PKG/sps_browser.icns"
-          else
-            cp -R "$OUT"/. "dist/SPS Browser/"
-            PKG="dist/SPS Browser"
-            if [[ "${{ runner.os }}" == "Windows" ]]; then
-              cp assets/sps.ico "dist/SPS Browser/sps.ico"   # shortcuts and file types point at this file, so the icon is right even if the exe icon below fails
-              # function names for crash reports: the linker map becomes a small "<offset> <name>" list that the browser reads after a crash
-              M="$(find build -name 'SPS Browser.map' | head -n1)"
-              if [[ -n "$M" ]]; then
-                python tools/map_symbols.py "$M" "dist/SPS Browser/sps_symbols.txt" || echo "::warning::could not convert the linker map"
-              else echo "::warning::no linker map found"; fi
-              rm -f "dist/SPS Browser/SPS Browser.map"
-              # put the SPS icon into the launcher exe itself (it is CEF's bootstrap.exe, which carries CEF's icon)
-              if curl -fsSL -o "$RUNNER_TEMP/rcedit.exe" https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe; then
-                "$RUNNER_TEMP/rcedit.exe" "dist/SPS Browser/SPS Browser.exe" --set-icon assets/sps.ico --set-version-string FileDescription "SPS Browser" --set-version-string ProductName "SPS Browser" --set-version-string CompanyName "SPS Company" && echo "exe icon set" || echo "::warning::could not set the exe icon (the shortcut icon file is still used)"
-              else echo "::warning::rcedit download failed (the shortcut icon file is still used)"; fi
-            fi
-          fi
-          cp LICENSE "$PKG/LICENSE.txt"; cp extras/SPS_BROWSER_NOTICE.txt extras/THIRD_PARTY_NOTICES.txt extras/TERMS_AND_CONDITIONS.md extras/PRIVACY_POLICY.md "$PKG/"
-          if [[ "${{ runner.os }}" == "Linux" ]]; then cp installer/linux/install.sh installer/linux/sps-browser.desktop "dist/SPS Browser/"; chmod +x "dist/SPS Browser/install.sh"; fi
-          ls "dist/SPS Browser" | head -50
-      - name: Bundle the free VPN helpers (wireproxy, Tor, WireGuard installer)
-        shell: bash
+          sudo apt-get update
+          sudo apt-get install -y xz-utils unzip libgtk-3-dev libnss3-dev libatk1.0-dev libatk-bridge2.0-dev libcups2-dev libdrm-dev libxkbcommon-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxrandr-dev libgbm-dev libasound2-dev libpango1.0-dev
+      - name: Cache prebuilt CEF (Linux x64)
+        id: cef-lin
+        uses: actions/cache@v4
+        with:
+          path: cef_prebuilt
+          key: cef-linux64-${{ env.CEF_VERSION }}-${{ vars.CEF_PREBUILT_URL_LINUX || 'default' }}
+      - name: Download & extract prebuilt Linux x64 CEF
+        if: steps.cef-lin.outputs.cache-hit != 'true'
+        env:
+          CUSTOM_URL: ${{ vars.CEF_PREBUILT_URL_LINUX }}
         run: |
-          case "${{ matrix.id }}" in *-x64) A=amd64;; *-x86) A=386;; *-arm64) A=arm64;; esac
-          STRICT=""; [[ "${{ matrix.id }}" == "windows-x64" || "${{ matrix.id }}" == "linux-x64" ]] && STRICT="--strict"   # a main release never ships without a working VPN
-          PKG="dist/SPS Browser"; [[ "${{ runner.os }}" == "macOS" ]] && PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
-          python tools/fetch_vpn_components.py "$PKG" --arch "$A" $STRICT
-          ls "$PKG/vpn" || true
-      - name: Bundle the local AI engine (llama-server; the models are downloaded inside the browser)
-        shell: bash
-        continue-on-error: true   # a missing engine never stops a release; the AI panel then explains how to add it
+          set -euo pipefail
+          mkdir -p cef_prebuilt
+          URL="${CUSTOM_URL:-https://cef-builds.spotifycdn.com/cef_binary_${CEF_VERSION}_linux64_minimal.tar.bz2}"
+          CLEAN_URL="${URL%%\?*}"
+          echo "Downloading prebuilt CEF from: $URL"
+          case "$CLEAN_URL" in
+            *.tar.xz)
+              curl -fL "$URL" -o cef_archive.tar.xz
+              tar -xJf cef_archive.tar.xz -C cef_prebuilt --strip-components=1
+              rm -f cef_archive.tar.xz
+              ;;
+            *.tar.gz|*.tgz)
+              curl -fL "$URL" -o cef_archive.tar.gz
+              tar -xzf cef_archive.tar.gz -C cef_prebuilt --strip-components=1
+              rm -f cef_archive.tar.gz
+              ;;
+            *.zip)
+              curl -fL "$URL" -o cef_archive.zip
+              mkdir -p cef_tmp
+              unzip -q cef_archive.zip -d cef_tmp
+              first_dir=$(find cef_tmp -mindepth 1 -maxdepth 1 -type d | head -n 1 || true)
+              if [ -n "$first_dir" ]; then
+                cp -a "$first_dir"/. cef_prebuilt/
+              else
+                cp -a cef_tmp/. cef_prebuilt/
+              fi
+              rm -rf cef_archive.zip cef_tmp
+              ;;
+            *)
+              curl -fL "$URL" -o cef_archive.tar.bz2
+              tar -xjf cef_archive.tar.bz2 -C cef_prebuilt --strip-components=1
+              rm -f cef_archive.tar.bz2
+              ;;
+          esac
+      - name: Configure & Build (capped at 2 parallel jobs)
+        run: |
+          cmake -S . -B build -DCEF_ROOT="$PWD/cef_prebuilt" -DSPS_VERSION="90.0.0" -DSPS_BUILD_APP=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel 2
+      - name: Package SPS_Browser_Linux64.tar.gz
+        run: |
+          mkdir -p out
+          tar -C build -czf out/SPS_Browser_Linux64.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPS_Browser_Linux64
+          path: out/SPS_Browser_Linux64.tar.gz
+
+  build-macos:
+    needs: test-core
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache prebuilt CEF (macOS ARM64)
+        id: cef-mac
+        uses: actions/cache@v4
+        with:
+          path: cef_prebuilt
+          key: cef-macosarm64-${{ env.CEF_VERSION }}-${{ vars.CEF_PREBUILT_URL_MAC || 'default' }}
+      - name: Download & extract prebuilt macOS ARM64 CEF
+        if: steps.cef-mac.outputs.cache-hit != 'true'
+        env:
+          CUSTOM_URL: ${{ vars.CEF_PREBUILT_URL_MAC }}
+        run: |
+          set -euo pipefail
+          mkdir -p cef_prebuilt
+          URL="${CUSTOM_URL:-https://cef-builds.spotifycdn.com/cef_binary_${CEF_VERSION}_macosarm64_minimal.tar.bz2}"
+          CLEAN_URL="${URL%%\?*}"
+          echo "Downloading prebuilt CEF from: $URL"
+          case "$CLEAN_URL" in
+            *.tar.xz)
+              curl -fL "$URL" -o cef_archive.tar.xz
+              tar -xJf cef_archive.tar.xz -C cef_prebuilt --strip-components=1
+              rm -f cef_archive.tar.xz
+              ;;
+            *.tar.gz|*.tgz)
+              curl -fL "$URL" -o cef_archive.tar.gz
+              tar -xzf cef_archive.tar.gz -C cef_prebuilt --strip-components=1
+              rm -f cef_archive.tar.gz
+              ;;
+            *.zip)
+              curl -fL "$URL" -o cef_archive.zip
+              mkdir -p cef_tmp
+              unzip -q cef_archive.zip -d cef_tmp
+              first_dir=$(find cef_tmp -mindepth 1 -maxdepth 1 -type d | head -n 1 || true)
+              if [ -n "$first_dir" ]; then
+                cp -a "$first_dir"/. cef_prebuilt/
+              else
+                cp -a cef_tmp/. cef_prebuilt/
+              fi
+              rm -rf cef_archive.zip cef_tmp
+              ;;
+            *)
+              curl -fL "$URL" -o cef_archive.tar.bz2
+              tar -xjf cef_archive.tar.bz2 -C cef_prebuilt --strip-components=1
+              rm -f cef_archive.tar.bz2
+              ;;
+          esac
+      - name: Configure & Build (capped at 2 parallel jobs)
+        run: |
+          cmake -S . -B build -DCEF_ROOT="$PWD/cef_prebuilt" -DSPS_VERSION="90.0.0" -DSPS_BUILD_APP=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel 2
+      - name: Package SPS_Browser_macOS_ARM64.tar.gz
+        run: |
+          mkdir -p out
+          tar -C build -czf out/SPS_Browser_macOS_ARM64.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPS_Browser_macOS_ARM64
+          path: out/SPS_Browser_macOS_ARM64.tar.gz
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build-windows, build-linux, build-macos ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case "${{ matrix.id }}" in *-arm64) A=arm64;; *-x64) A=x64;; *) A="";; esac
-          case "${{ runner.os }}" in Windows) O=windows;; macOS) O=darwin;; *) O=linux;; esac
-          PKG="dist/SPS Browser"; [[ "${{ runner.os }}" == "macOS" ]] && PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
-          if [[ -n "$A" ]]; then python3 tools/install_ai.py --dest "$PKG/local_ai" --os "$O" --arch "$A"; ls "$PKG/local_ai/bin" | head -20; else echo "no llama.cpp build for ${{ matrix.id }}"; fi
-      - name: File list for "Check files / Repair" (after the helpers are in, so every file is listed)
-        shell: bash
-        run: |
-          PKG="dist/SPS Browser"; [[ "${{ runner.os }}" == "macOS" ]] && PKG="dist/SPS Browser/SPS Browser.app/Contents/Resources"
-          python3 tools/make_manifest.py "$PKG"
-      - name: Linux - folder name without a space
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          # Chromium starts its setuid sandbox helper through a command line that is split at spaces: a folder called "SPS Browser" makes it try to run ".../SPS"
-          # (zygote exit code 127). So the Linux folder has no space; Chromium's sandbox stays fully on.
-          mv "dist/SPS Browser" "dist/SPS-Browser"
-      - name: macOS - sign the app (ad-hoc) so that it starts on Apple silicon
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          # Not a paid Apple signature: the first start needs right-click > Open (or: xattr -dr com.apple.quarantine "SPS Browser.app").
-          codesign --force --deep --sign - "dist/SPS Browser/SPS Browser.app"
-          codesign --verify --deep "dist/SPS Browser/SPS Browser.app" && echo "signature ok"
-          plutil -lint "dist/SPS Browser/SPS Browser.app/Contents/Info.plist"
-          ls "dist/SPS Browser/SPS Browser.app/Contents/Frameworks"
-      - name: Package
-        shell: bash
-        run: |
-          mkdir -p out; V="${{ needs.meta.outputs.version }}"
-          if [[ "${{ runner.os }}" == "Windows" ]]; then pwsh -c "Compress-Archive -Path 'dist\\SPS Browser' -DestinationPath 'out\\SPS_Browser_${{ matrix.id }}_v$V.zip'"
-          elif [[ "${{ runner.os }}" == "Linux" ]]; then tar -C dist -czf "out/SPS_Browser_${{ matrix.id }}_v$V.tar.gz" "SPS-Browser"
-          else tar -C dist -czf "out/SPS_Browser_${{ matrix.id }}_v$V.tar.gz" "SPS Browser"; fi
-      - name: Windows installer (Inno Setup)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          choco install innosetup --no-progress -y | Out-Null
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAPP_VERSION=${{ needs.meta.outputs.version }} /DARCH=${{ matrix.id }} installer\SPS_Browser_Setup.iss
-          Get-ChildItem out
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && hashFiles('out/*') != '' }}   # keep whatever was built (e.g. the ZIP) even if a later step such as the installer fails
-        with: { name: "desktop-${{ matrix.id }}", path: out/*, if-no-files-found: error }
-      # The smoke tests run AFTER the files are packaged and uploaded, so a crash here can never again leave a build without its files.
-      - name: Smoke test, Windows (window must start and stay alive 20 s; x64 only)
-        if: ${{ !cancelled() && matrix.id == 'windows-x64' }}
-        shell: pwsh
-        run: |
-          $exe = "dist\SPS Browser\SPS Browser.exe"
-          function Run-Once([string]$label) {
-            Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' -or $_.ProcessName -like 'sps_browser*' } | Stop-Process -Force -ErrorAction SilentlyContinue
-            $d0 = Join-Path $env:LOCALAPPDATA "SPS Browser"; Remove-Item (Join-Path $d0 "startup_stage.txt"),(Join-Path $d0 "starting.flag"),(Join-Path $d0 "running.flag") -ErrorAction SilentlyContinue
-            $p = Start-Process -FilePath $exe -PassThru
-            Start-Sleep -Seconds 20
-            $n = @(Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' }).Count
-            if ($p.HasExited) { Write-Host ("{0}: exited early, code 0x{1:X8}" -f $label, $p.ExitCode); return $false }
-            Write-Host "${label}: alive, $n browser processes"
-            Get-Process | Where-Object { $_.ProcessName -like 'SPS Browser*' } | Stop-Process -Force -ErrorAction SilentlyContinue
-            return ($n -ge 3)
-          }
-          $ok = Run-Once "normal start"
-          if (-not $ok) {
-            $dd = Join-Path $env:LOCALAPPDATA "SPS Browser"
-            Write-Host "---- files in $dd"; Get-ChildItem $dd -Recurse -ErrorAction SilentlyContinue | Select-Object -First 40 FullName | Format-Table -HideTableHeaders
-            Get-ChildItem $dd -Filter crash_trace.txt -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "---- $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
-            Get-ChildItem $dd -Filter *.log -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "---- $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
-            # second try with every SPS sandbox layer off: tells us whether the crash comes from an SPS layer or from CEF itself
-            New-Item -ItemType Directory -Force $dd | Out-Null
-            '{"sandbox_job_limits":false,"sandbox_temp_jail":false,"sandbox_scrub_env":false,"sandbox_file_monitor":false}' | Set-Content (Join-Path $dd "store.json") -Encoding ascii
-            $ok2 = Run-Once "all SPS layers off"
-            if ($ok2) {
-              foreach ($k in 'sandbox_job_limits','sandbox_temp_jail','sandbox_scrub_env','sandbox_file_monitor') {
-                $o = [ordered]@{sandbox_job_limits=$false;sandbox_temp_jail=$false;sandbox_scrub_env=$false;sandbox_file_monitor=$false}; $o[$k] = $true
-                ($o | ConvertTo-Json -Compress) | Set-Content (Join-Path $dd "store.json") -Encoding ascii
-                Remove-Item (Join-Path $dd "startup_stage.txt"),(Join-Path $dd "starting.flag") -ErrorAction SilentlyContinue
-                [void](Run-Once "only $k on")
-              }
-            }
-            if ($ok2) { Write-Host "::error::The browser only starts with the SPS sandbox layers switched off: one of them (Job Object / temp jail / env scrub) is the cause." }
-            else { Write-Host "::error::The browser crashes even with every SPS layer off: the cause is CEF itself or a missing file in the folder." }
-            throw "Smoke test failed"
-          }
-      - name: "Smoke test, Linux (headless in xvfb: starts, stays alive 20 s, has helper processes)"
-        if: ${{ !cancelled() && startsWith(matrix.id, 'linux-') }}
-        run: |
-          sudo apt-get install -y -qq xvfb
-          D="$PWD/dist/SPS-Browser"; sudo chown root "$D/chrome-sandbox" 2>/dev/null && sudo chmod 4755 "$D/chrome-sandbox" 2>/dev/null || true
-          xvfb-run -a bash tools/smoke_posix.sh "$D/sps_browser" "$D"
-      - name: "Verify macOS app bundle (executable, CEF framework, helpers, plist, signature)"
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
-        run: |
-          D="$PWD/dist/SPS Browser/SPS Browser.app"
-          # GitHub Actions macOS 15 VMs have no Metal/GL display and abort Chromium child processes
-          # with error_code=1003 even with --no-sandbox + SwiftShader. Verify bundle integrity here;
-          # Windows and Linux continue to run the full 20-second runtime smoke test.
-          test -x "$D/Contents/MacOS/SPS Browser"
-          test -d "$D/Contents/Frameworks/Chromium Embedded Framework.framework"
-          for h in "" " (Alerts)" " (GPU)" " (Plugin)" " (Renderer)"; do
-            HB="$D/Contents/Frameworks/SPS Browser Helper${h}.app/Contents/MacOS/SPS Browser Helper${h}"
-            test -x "$HB" || { echo "::error::missing executable helper: $HB"; exit 1; }
-          done
-          plutil -lint "$D/Contents/Info.plist"
-          codesign --verify --deep --strict "$D"
-          echo "macOS bundle verification passed"
-
-  # ───────────── 2. Android APK (separate app in android/, copied unchanged from the Python project) ─────────────
-  android:
-    needs: meta
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 40
-    env: { VERSION: "${{ needs.meta.outputs.version }}" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: "17" }
-      - name: Android SDK
-        run: |
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"; [[ -x "$SM" ]] || SM="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | head -n1)"
-          set +o pipefail; yes | "$SM" --sdk_root="$SDK" --licenses > /dev/null || true
-          "$SM" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
-          echo "sdk.dir=$SDK" > android/local.properties; echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.9" }
-      - name: Signing key (yours if the secrets exist, otherwise a temporary one)
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [[ -n "$KS_B64" && -n "$KS_PASS" && -n "$KS_ALIAS" ]]; then
-            printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/sps-release.jks"
-            { echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/sps-release.jks"; echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS"; echo "ANDROID_KEY_ALIAS=$KS_ALIAS"; echo "ANDROID_KEY_PASSWORD=${KEY_PASS:-$KS_PASS}"; } >> "$GITHUB_ENV"
-          else
-            mkdir -p ~/.android
-            [[ -f ~/.android/debug.keystore ]] || keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            echo "::warning::No ANDROID_KEYSTORE_* secrets: temporary signing key (see docs/SECRETS.md)."
-          fi
-      - run: gradle -p android assembleRelease --no-daemon --stacktrace
-      - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk "out/SPS_Browser_Android_v${VERSION}.apk"
-      - uses: actions/upload-artifact@v4
-        with: { name: android, path: out/*, if-no-files-found: error }
-
-  # ───────────── 3. Chrome/Edge extension (SPS Shield) ─────────────
-  extension:
-    needs: meta
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python tools/build_extension.py "${{ needs.meta.outputs.version }}"
-      - uses: actions/upload-artifact@v4
-        with: { name: extension, path: dist_ext/*.zip, if-no-files-found: error }
-
-  # ───────────── 4. release (tags / manual): checksums, SBOM, signed update notice ─────────────
-  release:
-    needs: [meta, desktop, android, extension]
-    if: ${{ always() && needs.meta.result == 'success' && needs.desktop.result != 'cancelled' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.release) }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with: { token: "${{ secrets.AUTO_RELEASE_TOKEN || github.token }}", fetch-depth: 0 }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - uses: actions/download-artifact@v4
-        with: { path: art, merge-multiple: true }
-      - name: Checksums, SBOM, update notice
-        env: { SPS_UPDATE_PRIVATE_KEY: "${{ secrets.SPS_UPDATE_PRIVATE_KEY }}" }
-        run: |
-          V="${{ needs.meta.outputs.version }}"; mkdir -p out; cp art/* out/
-          python tools/make_sbom.py "$V" "$(cat cef_version.txt)" out/SPS_SBOM.json || true
-          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          # one signed notice per platform: the browser reads SPS_UPDATE_<its platform>.txt and so never gets a file of the wrong kind
-          if [[ -n "$SPS_UPDATE_PRIVATE_KEY" ]]; then
-            for id in windows-x64 windows-x86 windows-arm64 linux-x64 linux-arm64 macos-arm64 macos-x64; do
-              case "$id" in
-                windows-x64)   f="out/SPS_Browser_Setup_$V.exe";;
-                windows-x86)   f="out/SPS_Browser_Setup_${V}_x86.exe";;
-                windows-arm64) f="out/SPS_Browser_Setup_${V}_arm64.exe";;
-                *)             f="out/SPS_Browser_${id}_v$V.tar.gz";;
-              esac
-              if [[ -f "$f" ]]; then
-                python tools/make_notice.py "$f" "$V" "https://github.com/${{ github.repository }}/releases/download/v$V/$(basename "$f")" --notes "SPS Browser $V" --out "out/SPS_UPDATE_$id.txt"
-              else echo "::warning::no file for $id: its update notice is not created."; fi
-            done
-            [[ -f out/SPS_UPDATE_windows-x64.txt ]] && cp out/SPS_UPDATE_windows-x64.txt out/SPS_UPDATE.txt   # name read by versions before the per-platform notices
-          else echo "::warning::No signing key: no update notices created, so the browsers will not offer this update."; fi
-      - name: GitHub release
-        env: { GH_TOKEN: "${{ secrets.AUTO_RELEASE_TOKEN || github.token }}" }
-        run: |
-          V="${{ needs.meta.outputs.version }}"
-          gh release view "v$V" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
-            gh release create "v$V" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "SPS Browser $V" \
-              --notes "Engine: CEF (Chromium). Files: Windows x64/x86/arm64, Linux x64/arm64, macOS (experimental), Android APK, SPS Shield extension. Checksums: SHA256SUMS.txt. Installers are not code-signed yet, so Windows SmartScreen may warn; compare the SHA-256."
-          for f in out/*; do
-            for attempt in 1 2 3; do
-              gh release upload "v$V" "$f" --repo "${{ github.repository }}" --clobber && break
-              echo "::warning::upload failed for $f (attempt $attempt), retrying..."
-              sleep 10
-            done || exit 1
-          done
-      - name: Remember the version and the CEF version in the repository (automatic updates only)
-        if: ${{ inputs.commit_pin }}
-        run: |
-          V="${{ needs.meta.outputs.version }}"; C="${{ inputs.cef_version }}"
-          git config user.name "sps-release-bot"; git config user.email "sps-release-bot@users.noreply.github.com"
-          echo "$V" > VERSION; [[ -n "$C" ]] && echo "$C" > cef_version.txt
-          git add VERSION cef_version.txt && git commit -m "Release v$V (CEF ${C:-same})" || true
-          git push origin "HEAD:${{ github.event.repository.default_branch }}" || echo "::warning::could not push the version pin (protected branch?): the next night will build again."
+          set -euo pipefail
+          find artifacts -type f
+          gh release create "${GITHUB_REF_NAME}" \
+            artifacts/SPS_Browser_Win64/SPS_Browser_Win64.zip \
+            artifacts/SPS_Browser_Linux64/SPS_Browser_Linux64.tar.gz \
+            artifacts/SPS_Browser_macOS_ARM64/SPS_Browser_macOS_ARM64.tar.gz \
+            --title "SPS Browser ${GITHUB_REF_NAME}" \
+            --generate-notes

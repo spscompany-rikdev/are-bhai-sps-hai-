@@ -84,6 +84,26 @@ bool Shell::HandleMoreCommand(const std::string& cmd, CefRefPtr<CefDictionaryVal
 
   // ----- tab groups -----
   if (cmd == "tabGroup") {
+    if (m->HasKey("ids") && m->GetType("ids") == VTYPE_LIST) {
+      auto l = m->GetList("ids");
+      std::vector<int> ids;
+      for (size_t i = 0; i < l->GetSize() && i < 500; ++i)
+        if (l->GetType(i) == VTYPE_INT && ById(l->GetInt(i))) ids.push_back(l->GetInt(i));
+      if (ids.empty()) return fail(404, "no such tab");
+      const std::string name = Clean(Str(m, "name"), 24), color = Str(m, "color");
+      if (name.empty()) { for (int id : ids) ById(id)->group.clear(); PushState(); return ok(); }
+      CefRefPtr<CefDictionaryValue> g = store_.Dict("groups");
+      if (!g->HasKey(name)) g->SetString(name, ValidColor(color) ? color : "blue");
+      else if (ValidColor(color)) g->SetString(name, color);
+      store_.Save();
+      for (int id : ids) ById(id)->group = name;
+      std::stable_sort(tabs_.begin(), tabs_.end(), [&](const Tab& a, const Tab& b) {
+        if (a.pinned != b.pinned) return a.pinned > b.pinned;
+        return (a.group == name) < (b.group == name);
+      });
+      PushState();
+      return ok();
+    }
     Tab* x = ById(m->GetInt("id"));
     if (!x) return fail(404, "no such tab");
     const std::string name = Clean(Str(m, "name"), 24), color = Str(m, "color");

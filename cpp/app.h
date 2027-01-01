@@ -13,6 +13,7 @@ class App : public CefApp, public CefBrowserProcessHandler, public CefRenderProc
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
   void OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr<CefCommandLine> cl) override;
+  void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override;
   void OnContextInitialized() override;
   CefRefPtr<CefClient> GetDefaultClient() override;   // windows the engine opens on its own (extension pages, store dialogs): they become tabs or are closed
   bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line, const CefString& current_directory) override;

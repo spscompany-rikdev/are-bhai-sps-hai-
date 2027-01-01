@@ -295,7 +295,8 @@ bool Shell::HandleToolsCommand(const std::string& cmd, CefRefPtr<CefDictionaryVa
 
   // ---------- bulk actions on multi-selected tabs ----------
   if (cmd == "tabsBulk") {
-    const std::string act = Str(m, "action");
+    std::string act = Str(m, "action");
+    if (act.empty()) act = Str(m, "act");
     std::vector<int> ids;
     if (m->HasKey("ids") && m->GetType("ids") == VTYPE_LIST) { auto l = m->GetList("ids"); for (size_t i = 0; i < l->GetSize() && i < 500; ++i) if (l->GetType(i) == VTYPE_INT) ids.push_back(l->GetInt(i)); }
     std::vector<int> valid;

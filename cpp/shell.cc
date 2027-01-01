@@ -153,7 +153,7 @@ class UiViewDel : public CefBrowserViewDelegate {
     shell_->InheritFromOpener(id, opener);   // a link opened from a private tab is a private tab too
     return true;
   }
-  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return chrome_ ? CEF_RUNTIME_STYLE_ALLOY : CEF_RUNTIME_STYLE_CHROME; }
  private:
   CefRefPtr<Shell> shell_;
   int w_, h_;
@@ -234,7 +234,7 @@ class ChromeMv3Client : public CefClient {
 
 class PopupWinDel : public CefWindowDelegate {
  public:
-  PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h, const std::string& title = "Sign in - SPS Browser", cef_runtime_style_t style = CEF_RUNTIME_STYLE_ALLOY)
+  PopupWinDel(CefRefPtr<Shell> s, CefRefPtr<CefBrowserView> v, int w, int h, const std::string& title = "Sign in - SPS Browser", cef_runtime_style_t style = CEF_RUNTIME_STYLE_CHROME)
       : shell_(s), view_(v), w_(w), h_(h), title_(title), style_(style) {}
   void OnWindowCreated(CefRefPtr<CefWindow> w) override {
     if (!view_) return;
@@ -647,6 +647,24 @@ class Client : public CefClient, public CefDisplayHandler, public CefLoadHandler
   }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> f, CefRefPtr<CefRequest> req, bool user_gesture, bool is_redirect) override {
     if (auto r = shell_->router()) r->OnBeforeBrowse(b, f);
+    if (f && f->IsMain() && req) {
+      const std::string nav_url = req->GetURL().ToString();
+      static const std::pair<const char*, const char*> kChromeToSps[] = {
+        {"chrome://settings",   "sps://settings"},
+        {"chrome://history",    "sps://history"},
+        {"chrome://downloads",  "sps://downloads"},
+        {"chrome://bookmarks",  "sps://bookmark-manager"},
+        {"chrome://newtab",     "sps://newtab"},
+        {"chrome://flags",      "sps://controls"},
+        {"chrome://version",    "sps://version"},
+      };
+      for (const auto& [src, dst] : kChromeToSps) {
+        if (nav_url.rfind(src, 0) == 0) {
+          shell_->OpenInternal(dst);
+          return true;
+        }
+      }
+    }
     if (!f->IsMain()) {
       const std::string su = req->GetURL();
       if (internal::IsSpsUrl(su)) {
@@ -1420,11 +1438,11 @@ bool Shell::OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, in
   if (!trusted && from_tab->priv && from_tab->internal != "images") { cb->Success("{}"); return true; }  // private/guest tabs never see the user's bookmarks
 
   auto ok = [&](const std::string& json = "{}") { cb->Success(json); };
-  if (trusted && HandleSettingsCommand(cmd, m, cb)) return true;
-  if (trusted && HandleToolsCommand(cmd, m, cb, Active())) return true;
-  if (trusted && HandlePerfCommand(cmd, m, cb)) return true;
+  if ((trusted || page_cmd) && HandleSettingsCommand(cmd, m, cb)) return true;
+  if ((trusted || page_cmd) && HandleToolsCommand(cmd, m, cb, Active())) return true;
+  if ((trusted || page_cmd) && HandlePerfCommand(cmd, m, cb)) return true;
   if (HandleSiteCommand(cmd, m, cb, trusted)) return true;
-  if (HandleExtrasCommand(cmd, m, cb, trusted)) return true;
+  if (HandleExtrasCommand(cmd, m, cb, trusted || (page_cmd && cmd == "closeBlank"))) return true;
   if (!trusted && cmd.rfind("ext", 0) == 0 && HandleExtCommand(cmd, m, cb)) return true;   // the sps://extensions page
   if (!trusted && (cmd == "taskList" || cmd == "taskSleep" || cmd == "taskClose" || cmd == "taskWake" || cmd == "errorLog") && HandlePerfCommand(cmd, m, cb)) return true;   // the sps://tasks page
   if (trusted && HandleAiCommand(cmd, m, cb, Active())) return true;

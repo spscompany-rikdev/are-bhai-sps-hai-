@@ -722,7 +722,20 @@ void Shell::CheckExtensionUpdates(std::function<void(int, int, const std::string
 bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValue> m, CefRefPtr<CefMessageRouterBrowserSide::Callback> cb) {
   auto ok = [&](const std::string& j) { cb->Success(j); return true; };
   std::error_code ec;
-  if (cmd == "extPopup") {   // the page of the toolbar button: written next to the extension with the chrome.* helper added, and opened under the toolbar
+  if (cmd == "extOpenNativePopup") {   // opens an extension's real popup in a dedicated CEF_RUNTIME_STYLE_CHROME window
+    const std::string id = Str(m, "id");
+    if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok(Msg("Extension not found.", false));
+    const std::string dir = ProfileDataDir() + "/extensions/" + id;
+    CefRefPtr<CefValue> mv = CefParseJSON(ReadAll(dir + "/manifest.json", 1u << 20), JSON_PARSER_ALLOW_TRAILING_COMMAS);
+    if (!mv || mv->GetType() != VTYPE_DICTIONARY) return ok(Msg("This extension has no readable manifest.", false));
+    const bool opt = Str(m, "page") == "options";
+    std::string page = ManifestPage(mv->GetDictionary(), opt);
+    if (page.empty() || !ext::SafeRelativePath(page)) return ok("{\"ok\":false,\"none\":true}");
+    const std::string ext_url = "chrome-extension://" + id + "/" + page;
+    OpenTab(ext_url, true, false);
+    return ok("{\"ok\":true,\"url\":" + JsonEscape(ext_url) + "}");
+  }
+    if (cmd == "extPopup") {   // the page of the toolbar button: written next to the extension with the chrome.* helper added, and opened under the toolbar
     const std::string id = Str(m, "id");
     if (id.empty() || id.find_first_of("/\\.") != std::string::npos || !ExtensionInstalled(id)) return ok(Msg("Extension not found.", false));
     const std::string dir = ProfileDataDir() + "/extensions/" + id;
@@ -1009,6 +1022,9 @@ bool Shell::HandleExtCommand(const std::string& cmd, CefRefPtr<CefDictionaryValu
         const std::string r = ResolveMsg(xd, e->GetString("name"), md->GetString("default_locale"));
         if (!r.empty()) e->SetString("name", r);
       }
+      const std::string dp = ManifestPage(md, false);
+      e->SetString("default_popup", dp);
+      e->SetBool("has_popup", !dp.empty());
     }
     CefRefPtr<CefValue> v = CefValue::Create();
     v->SetList(l);

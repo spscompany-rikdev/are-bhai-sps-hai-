@@ -44,7 +44,7 @@ const std::vector<Entry>& Table() {
       {"privacy-guide", Kind::kPage, "privacy_guide", "Privacy guide", "uiSettings|getSettings|setSetting|openPage"},
       {"bookmark-manager", Kind::kPage, "bookmarks", "Bookmarks", "uiSettings|storeGet|storeSet|taskList|openUrl|openMulti|bmImport|openPage"},
       {"recently-closed", Kind::kPage, "recent", "Recently closed", "uiSettings|closedList|closedOpen|reopenWindow|snapshotSave|snapshotRestore|snapshotInfo|openPage"},
-      {"sync-manager", Kind::kPage, "sync", "Profile sync", "uiSettings|getSettings|setSetting|syncUpload|syncDownload|openPage"},
+      {"sync-manager", Kind::kPage, "sync", "Profile sync", "uiSettings|getSettings|setSetting|storeGet|storeSet|syncUpload|syncDownload|openPage"},
       {"controls", Kind::kPage, "controls", "Controls", "uiSettings|getSettings|setSetting|lockdownOn|lockdownOff|lockdownCheck|clearData|sandboxStatus|quitBrowser|drmStatus|scanFileDialog|scanLast|openPage"},
       {"themes", Kind::kPage, "controls", "Theme store", "uiSettings|getSettings|setSetting|lockdownOn|lockdownOff|lockdownCheck|clearData|sandboxStatus|quitBrowser|drmStatus|scanFileDialog|scanLast|openPage"},
       {"zoom-levels", Kind::kPage, "controls", "Per-site zoom", "uiSettings|getSettings|setSetting|lockdownOn|lockdownOff|lockdownCheck|clearData|sandboxStatus|quitBrowser|drmStatus|scanFileDialog|scanLast|openPage"},
