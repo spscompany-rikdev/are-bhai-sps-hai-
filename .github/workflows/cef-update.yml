@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs: { newer: "${{ steps.c.outputs.newer }}", latest: "${{ steps.c.outputs.latest }}", chromium: "${{ steps.c.outputs.chromium }}", next: "${{ steps.n.outputs.next }}", blocked: "${{ steps.b.outputs.blocked }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
