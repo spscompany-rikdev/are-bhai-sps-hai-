@@ -105,7 +105,7 @@ jobs:
           } else {
             Compress-Archive -Path "build/*" -DestinationPath "out/SPS_Browser_Win64.zip" -Force
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SPS_Browser_Win64
           path: out/SPS_Browser_Win64.zip
@@ -173,7 +173,7 @@ jobs:
         run: |
           mkdir -p out
           tar -C build -czf out/SPS_Browser_Linux64.tar.gz .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SPS_Browser_Linux64
           path: out/SPS_Browser_Linux64.tar.gz
@@ -237,7 +237,7 @@ jobs:
         run: |
           mkdir -p out
           tar -C build -czf out/SPS_Browser_macOS_ARM64.tar.gz .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SPS_Browser_macOS_ARM64
           path: out/SPS_Browser_macOS_ARM64.tar.gz
